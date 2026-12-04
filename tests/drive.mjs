@@ -1,7 +1,8 @@
 // La copia dei backup su Google Drive, con un Google finto (tests/drive-finto.mjs) qui dentro: il
 // collegamento con PKCE e state, i segreti cifrati e mai al browser, la copia del giorno, quella della
-// chiusura di un'emergenza e l'archivio settimanale, la ripresa dopo una connessione caduta, la pulizia
-// che tocca solo le copie di ORION, gli errori di spazio e di accesso revocato, lo scollegamento.
+// chiusura di un'emergenza e l'archivio settimanale, i backup vuoti o in chiaro saltati senza avvisi, la
+// ripresa dopo una connessione caduta, la pulizia che tocca solo le copie di ORION, gli errori di spazio e
+// di accesso revocato, lo scollegamento.
 //
 // Il server va avviato con gli indirizzi del finto e un controllo ogni pochi secondi:
 //   ORION_DRIVE_AUTH_URL=http://127.0.0.1:3095/o/oauth2/v2/auth ORION_DRIVE_TOKEN_URL=http://127.0.0.1:3095/token
@@ -10,9 +11,11 @@
 //   ORION_URL=http://localhost:3010 ORION_ADMIN_PASSWORD=... node tests/drive.mjs
 
 import 'dotenv/config';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import pg from 'pg';
+import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { accediConFetch } from './accesso-prova.mjs';
 import { ACCOUNT, servi } from './drive-finto.mjs';
@@ -103,6 +106,25 @@ try {
     verifica('la copia è identica al backup, e cifrata', copiato && copiato.contenuto.equals(locale) && cifrato(copiato.contenuto));
     const cartella = copieDi(google, 'cartella')[0];
     verifica('sta nella cartella "ORION …" creata da ORION', cartella && /^ORION /.test(cartella.name) && copiato?.parents?.includes(cartella.id), cartella);
+
+    // Un backup interrotto (vuoto) o in chiaro, più nuovo di quello buono: si salta, senza errori né avvisi.
+    const vuoto = path.join(CARTELLA_BACKUP, 'db_20991231_235958_recupero.sql.gz');
+    const inChiaro = path.join(CARTELLA_BACKUP, 'db_20991231_235959_recupero.sql.gz');
+    const nuovo = await chiama('/api/sistema/backup', { method: 'POST' });
+    try {
+        fs.writeFileSync(vuoto, '');
+        fs.writeFileSync(inChiaro, zlib.gzipSync(`-- PostgreSQL database dump\n-- ${crypto.randomBytes(3000).toString('base64')}\n`));
+        const futuro = new Date(Date.now() + 3600000);
+        for (const f of [vuoto, inChiaro]) fs.utimesSync(f, futuro, futuro);
+        verifica('con un backup vuoto e uno in chiaro più nuovi, Copia adesso parte lo stesso', (await chiama('/api/sistema/drive/copia', { method: 'POST' })).stato === 202);
+        verifica('e copia il backup cifrato più recente',
+            await aspetta(() => copieDi(google, 'giornaliero').some(f => f.name === nuovo.corpo?.file)), copieDi(google, 'giornaliero').map(f => f.name));
+        verifica('quelli vuoti o in chiaro non arrivano su Drive', !copieDi(google, 'giornaliero').some(f => /^db_2099/.test(f.name)));
+        d = (await chiama('/api/sistema/drive')).corpo;
+        verifica('e non c\'è nessun errore da segnalare', d?.esito === 'fatto' && !((await chiama('/api/sistema/avvisi')).corpo?.problemi || []).some(p => p.tipo === 'drive'), d);
+    } finally {
+        for (const f of [vuoto, inChiaro]) fs.rmSync(f, { force: true });
+    }
 
     verifica('una volta alla settimana l\'archivio dei file, cifrato',
         await aspetta(() => copieDi(google, 'settimanale').length === 1, 30000) && cifrato(copieDi(google, 'settimanale')[0].contenuto));

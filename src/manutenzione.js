@@ -12,6 +12,9 @@ import { ripristinaDatabase as ripristinaDatabaseCon, verificaArchivio } from '.
 import { MODELLI } from './voceTrascrizione.js';
 import { droneConfigurato } from './drone.js';
 import { problemaDrive } from './drive.js';
+import { cifraBackup, cifraturaPronta } from './cifratura.js';
+
+const SENZA_CHIAVE = 'Manca la chiave dei dati e un backup in chiaro non si scrive: inserisci prima la chiave di recupero dal riquadro Cifratura.';
 
 // Qualunque altro carattere è un tentativo di uscire dalla cartella.
 const NOME_BACKUP_VALIDO = /^[A-Za-z0-9._-]+\.sql\.gz$/;
@@ -245,6 +248,7 @@ export function registraRotteManutenzione(app, ctx) {
     });
 
     app.post('/api/sistema/backup', soloAdmin, async (req, res) => {
+        if (!cifraturaPronta()) return res.status(503).json({ message: SENZA_CHIAVE });
         try {
             const percorso = await eseguiBackup('manuale');
             if (!percorso) {
@@ -298,6 +302,8 @@ export function registraRotteManutenzione(app, ctx) {
                 await fs.promises.unlink(percorso).catch(() => {});
                 return res.status(400).json({ message: `File rifiutato: ${verifica.motivo}.` });
             }
+            // Senza chiave resta com'è: serve per il ripristino, e il giro orario lo cifra quando la chiave torna.
+            await cifraBackup(percorso).catch(e => logger.error(`[Manutenzione] Backup caricato non cifrato (lo riprova il giro orario): ${e.message}`));
             registraAudit(req, 'backup.caricato', { dettagli: { file: path.basename(percorso) } });
             res.json({ message: 'Archivio caricato e verificato.', file: path.basename(percorso) });
         } catch (e) {
@@ -393,12 +399,12 @@ export function registraRotteManutenzione(app, ctx) {
     async function eseguiRipristino(percorso, { ripristinaFile, chi }) {
         // Senza una via di ritorno non si comincia nemmeno.
         passo('Backup di sicurezza dei dati attuali');
-        const sicurezza = await eseguiBackup('pre-ripristino');
+        const sicurezza = cifraturaPronta() ? await eseguiBackup('pre-ripristino') : null;
         if (!sicurezza) {
             ultimoPasso('errore');
             chiudiOperazione('errore',
                 'Il backup di sicurezza non è riuscito, quindi il ripristino non è stato avviato: i dati attuali sono intatti. ' +
-                'Controlla il registro del server (di solito è pg_dump mancante o la cartella dei backup non scrivibile).');
+                (cifraturaPronta() ? 'Controlla il registro del server (di solito è pg_dump mancante o la cartella dei backup non scrivibile).' : SENZA_CHIAVE));
             return;
         }
         ultimoPasso('fatto');

@@ -303,27 +303,39 @@ export function copiaSuDrive(percorso, tipo) {
     });
 }
 
-// Quelli delle emergenze li copia la chiusura; qui i notturni (dell'agente o dell'applicazione).
+// Quelli delle emergenze li copia la chiusura; qui i notturni (dell'agente o dell'applicazione). Quelli caricati
+// a mano non sono di questa istanza. Un file vuoto o in chiaro si salta per il precedente buono: è un caso
+// previsto (backup interrotto, o di prima della cifratura), e lo si scrive nel registro, una volta.
+const scartatiGiaDetti = new Set();
 async function backupDelGiorno() {
-    let migliore = null;
+    const candidati = [];
     for (const cartellaBackup of [CARTELLA_BACKUP_CRON, CARTELLA_BACKUP_APP]) {
         let nomi = [];
         try { nomi = await fs.promises.readdir(cartellaBackup); } catch { continue; }
         for (const nome of nomi) {
             const letto = leggiNomeBackup(nome);
-            if (!letto || /^(emergenza|simulazione)-/.test(letto.motivo || '')) continue;
+            if (!letto || /^(emergenza|simulazione)-|^caricato$/.test(letto.motivo || '')) continue;
             const percorso = path.join(cartellaBackup, nome);
-            const { mtimeMs } = await fs.promises.stat(percorso).catch(() => ({ mtimeMs: 0 }));
-            if (!migliore || mtimeMs > migliore.mtimeMs) migliore = { percorso, mtimeMs };
+            const info = await fs.promises.stat(percorso).catch(() => null);
+            if (info?.isFile()) candidati.push({ percorso, mtimeMs: info.mtimeMs, byte: info.size });
         }
     }
-    return migliore;
+    candidati.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    for (const c of candidati) {
+        if (c.byte >= 1000 && await fileCifrato(c.percorso).catch(() => false)) return { percorso: c.percorso, mtimeMs: c.mtimeMs };
+        if (!scartatiGiaDetti.has(c.percorso)) {
+            scartatiGiaDetti.add(c.percorso);
+            logger.warn(`[Drive] ${path.basename(c.percorso)} non si copia (${c.byte < 1000 ? `${c.byte} byte` : 'non cifrato'}): si guarda il backup precedente.`);
+        }
+    }
+    return null;
 }
 
 // Il controllo periodico: le copie delle emergenze rimaste indietro, il backup del giorno, l'archivio della settimana.
 export async function controlloDrive({ fermo = () => false } = {}) {
     const config = await leggi(CHIAVE_CONFIG);
-    if (!config.token || fermo()) return;
+    // Senza chiave non c'è niente di copiabile: si aspetta in silenzio, e se dura arriva l'avviso delle copie ferme.
+    if (!config.token || fermo() || !cifraturaPronta()) return;
     const stato = await leggi(CHIAVE_STATO);
     for (const d of stato.da_copiare || []) await copiaSuDrive(d.percorso, d.tipo);
     const ultimoGiorno = Date.parse(stato.ultimo_giornaliero_il || 0) || 0;
@@ -336,10 +348,20 @@ export async function controlloDrive({ fermo = () => false } = {}) {
 }
 
 // Per gli avvisi agli amministratori: null se va tutto bene o Drive non è collegato.
+const ORE_COPIE_FERME = 48;
 export async function problemaDrive() {
     const [config, stato] = await Promise.all([leggi(CHIAVE_CONFIG), leggi(CHIAVE_STATO)]);
-    if (!config.token || stato.esito !== 'errore') return null;
-    return { tipo: stato.problema || 'copia', testo: stato.errore || 'La copia su Google Drive non è riuscita.' };
+    if (!config.token) return null;
+    if (stato.esito === 'errore') return { tipo: stato.problema || 'copia', testo: stato.errore || 'La copia su Google Drive non è riuscita.' };
+    const ultima = Date.parse(stato.ultimo_giornaliero_il || config.collegato_il || 0) || 0;
+    if (ultima && Date.now() - ultima > ORE_COPIE_FERME * 3600000) {
+        return {
+            tipo: 'ferme',
+            testo: `Su Google Drive non arriva una copia del database dal ${new Date(ultima).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' })}: ` +
+                'sul server non c\'è un backup cifrato nuovo da copiare. Controlla la sezione Backup e il riquadro Cifratura della pagina Sistema.'
+        };
+    }
+    return null;
 }
 
 const indirizzoRitorno = (req) => `${req.protocol}://${req.get('host')}/api/sistema/drive/ritorno`;
@@ -464,8 +486,9 @@ export function registraRotteDrive(app, { soloAdmin, registraAudit, fermo = () =
         const config = await leggi(CHIAVE_CONFIG);
         if (!config.token) return res.status(409).json({ message: 'Google Drive non è collegato.' });
         if (fermo()) return res.status(409).json({ message: 'C\'è una manutenzione in corso: la copia si fa dopo.' });
+        if (!cifraturaPronta()) return res.status(409).json({ message: 'Manca la chiave dei dati: su Drive va solo materiale cifrato. Inserisci la chiave di recupero dal riquadro Cifratura.' });
         const delGiorno = await backupDelGiorno();
-        if (!delGiorno) return res.status(409).json({ message: 'Sul server non c\'è ancora un backup da copiare: fanne uno dalla sezione Backup.' });
+        if (!delGiorno) return res.status(409).json({ message: 'Sul server non c\'è ancora un backup cifrato da copiare: fanne uno dalla sezione Backup.' });
         registraAudit(req, 'drive.copia_chiesta', { dettagli: { file: path.basename(delGiorno.percorso) } });
         copiaSuDrive(delGiorno.percorso, 'giornaliero');
         res.status(202).json({ message: `Copia di ${path.basename(delGiorno.percorso)} avviata: la pagina dice quando è finita.` });

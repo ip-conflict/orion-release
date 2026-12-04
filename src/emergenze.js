@@ -278,6 +278,12 @@ export async function chiudiEmergenza(req, { tieni = null, interrotta = false } 
 // Prima il resoconto, poi il backup, che così lo contiene.
 function completaChiusura(chiusa, req, interrotta) {
     const simulazione = chiusa.simulazione === true;
+    const dopoIlBackup = (percorso) => {
+        if (!percorso) return;
+        registraAudit(req, 'backup.eseguito', { tipo: 'emergenza', id: chiusa.id, dettagli: { motivo: 'chiusura emergenza', file: path.basename(percorso) } });
+        // Su Drive si tengono per sempre solo quelli delle emergenze vere; una simulazione vale come copia del giorno.
+        copiaSuDrive(percorso, simulazione ? 'giornaliero' : 'emergenza');
+    };
     salvaResocontoEmergenza(chiusa.id, req.user.username)
         .then(async nomeFile => {
             if (nomeFile) registraAudit(req, 'emergenza.resoconto_generato', { tipo: 'emergenza', id: chiusa.id, dettagli: { file: nomeFile } });
@@ -285,14 +291,10 @@ function completaChiusura(chiusa, req, interrotta) {
                 await sciogliSquadraCoc(chiusa.id, req);
                 await chiudiSquadreVuote(chiusa.id, req).catch(e => logger.error('[Squadre] Chiusura delle squadre vuote non riuscita:', e));
             }
-            return eseguiBackupDatabase(`${simulazione ? 'simulazione' : 'emergenza'}-${chiusa.code}`.replace(/[^A-Za-z0-9_-]/g, '_'));
+            // Senza chiave il backup parte quando torna, e allora segue la stessa strada.
+            return eseguiBackupDatabase(`${simulazione ? 'simulazione' : 'emergenza'}-${chiusa.code}`.replace(/[^A-Za-z0-9_-]/g, '_'), { poi: dopoIlBackup });
         })
-        .then(percorso => {
-            if (!percorso) return;
-            registraAudit(req, 'backup.eseguito', { tipo: 'emergenza', id: chiusa.id, dettagli: { motivo: 'chiusura emergenza', file: path.basename(percorso) } });
-            // Su Drive si tengono per sempre solo quelli delle emergenze vere; una simulazione vale come copia del giorno.
-            copiaSuDrive(percorso, simulazione ? 'giornaliero' : 'emergenza');
-        })
+        .then(dopoIlBackup)
         .catch(e => logger.error('[Chiusura] Resoconto o backup non riusciti:', e));
 }
 

@@ -6,12 +6,11 @@ import zlib from 'zlib';
 import { dbDatabase, dbHost, dbPort, dbUser } from './db.js';
 import { spawn } from 'child_process';
 import { pipeline } from 'stream/promises';
-import { cifraturaPronta, flussoCifrato } from './cifratura.js';
-import { RADICE_DATI } from './percorsi.js';
+import { cifraturaPronta, flussoCifrato, quandoLaChiaveEPronta } from './cifratura.js';
+import { CARTELLA_BACKUP_APP, RADICE_DATI } from './percorsi.js';
 import { leggiNomeBackup, nomeBackup } from './nomiBackup.js';
 
-// Una cartella sua: quelli di cron, scritti da root, non li può cancellare.
-export const CARTELLA_BACKUP_APP = process.env.ORION_BACKUP_DIR || path.join(RADICE_DATI, 'backup', 'auto');
+export { CARTELLA_BACKUP_APP };
 export const CARTELLA_BACKUP_CRON = process.env.ORION_BACKUP_NOTTE_DIR || path.join(RADICE_DATI, 'backup', 'notte');
 const GIORNI_BACKUP = parseInt(process.env.ORION_BACKUP_RETENTION_DAYS, 10) || 30;
 const ORE_MAX_SENZA_BACKUP = 20;
@@ -27,15 +26,39 @@ export function impostaManutenzione(stato) {
 let backupInCorso = false;
 let backupDisabilitato = false; // impostato se la cartella non è scrivibile
 
-export async function eseguiBackupDatabase(motivo) {
+// La chiave manca solo quando i dati sono già cifrati: un dump in chiaro li scoprirebbe tutti. Si aspetta
+// la chiave senza avvisare nessuno; se non torna, l'avviso dei backup fermi arriva da sé dopo 48 ore.
+const rimandati = new Map(); // motivo -> chi aspetta il percorso
+function rimandaAllaChiave(motivo, poi) {
+    if (!rimandati.has(motivo)) {
+        rimandati.set(motivo, []);
+        logger.warn(`[Backup] Backup "${motivo}" rimandato: la chiave dei dati non è disponibile e in chiaro non si scrive. Parte quando la chiave torna.`);
+        quandoLaChiaveEPronta(async () => {
+            const inAttesa = rimandati.get(motivo);
+            rimandati.delete(motivo);
+            const percorso = await eseguiBackupDatabase(motivo);
+            if (percorso) for (const f of inAttesa) await Promise.resolve().then(() => f(percorso)).catch(e => logger.error(`[Backup] Dopo il backup "${motivo}":`, e));
+        });
+    }
+    if (poi) rimandati.get(motivo).push(poi);
+}
+
+export async function eseguiBackupDatabase(motivo, { poi } = {}) {
     if (backupDisabilitato || backupInCorso) return null;
+    if (!cifraturaPronta()) {
+        rimandaAllaChiave(motivo, poi);
+        return null;
+    }
     backupInCorso = true;
     const inizio = Date.now();
+    let temporaneo = null;
 
     try {
         await fs.promises.mkdir(CARTELLA_BACKUP_APP, { recursive: true });
 
         const percorsoFile = path.join(CARTELLA_BACKUP_APP, nomeBackup(motivo));
+        // Col nome vero solo a lavoro finito: la copia su Drive e gli elenchi non vedono mai un file a metà.
+        temporaneo = `${percorsoFile}.tmp`;
 
         // La password nell'ambiente, non negli argomenti: 'ps' li mostra a tutti.
         const processoDump = spawn('pg_dump', [
@@ -52,21 +75,16 @@ export async function eseguiBackupDatabase(motivo) {
                 : rifiuta(new Error(`pg_dump terminato con codice ${codice}: ${erroriDump.trim().slice(0, 300)}`)));
         });
 
-        // Senza chiave resta in chiaro.
-        const passi = [processoDump.stdout, zlib.createGzip()];
-        if (cifraturaPronta()) passi.push(flussoCifrato());
-        else logger.warn('[Backup] Chiave dei dati non disponibile: backup in chiaro.');
         await Promise.all([
-            pipeline(...passi, fs.createWriteStream(percorsoFile)),
+            pipeline(processoDump.stdout, zlib.createGzip(), flussoCifrato(), fs.createWriteStream(temporaneo)),
             uscitaDump
         ]);
 
         // Un dump troncato è peggio di nessun dump.
-        const info = await fs.promises.stat(percorsoFile);
-        if (info.size < 1000) {
-            await fs.promises.unlink(percorsoFile).catch(() => {});
-            throw new Error(`il file prodotto è troppo piccolo (${info.size} byte)`);
-        }
+        const info = await fs.promises.stat(temporaneo);
+        if (info.size < 1000) throw new Error(`il file prodotto è troppo piccolo (${info.size} byte)`);
+        await fs.promises.rename(temporaneo, percorsoFile);
+        temporaneo = null;
 
         const secondi = ((Date.now() - inizio) / 1000).toFixed(1);
         logger.info(`[Backup] Backup del database completato (${motivo}) in ${secondi}s: ${percorsoFile} (${Math.round(info.size / 1024)} KB)`);
@@ -86,6 +104,7 @@ export async function eseguiBackupDatabase(motivo) {
         }
         return null;
     } finally {
+        if (temporaneo) await fs.promises.unlink(temporaneo).catch(() => {});
         backupInCorso = false;
     }
 }
@@ -95,10 +114,12 @@ async function rimuoviBackupScaduti() {
         const limite = Date.now() - GIORNI_BACKUP * 24 * 3600 * 1000;
         const elenco = await fs.promises.readdir(CARTELLA_BACKUP_APP);
         for (const nome of elenco) {
-            if (!leggiNomeBackup(nome)) continue;
+            // Un .tmp vecchio è di un backup interrotto (riavvio, memoria finita): non diventerà mai un backup.
+            const interrotto = nome.endsWith('.sql.gz.tmp');
+            if (!interrotto && !leggiNomeBackup(nome)) continue;
             const percorso = path.join(CARTELLA_BACKUP_APP, nome);
             const info = await fs.promises.stat(percorso);
-            if (info.mtimeMs < limite) {
+            if (info.mtimeMs < (interrotto ? Date.now() - 24 * 3600 * 1000 : limite)) {
                 await fs.promises.unlink(percorso);
                 logger.debug(`[Backup] Rimosso backup scaduto: ${nome}`);
             }

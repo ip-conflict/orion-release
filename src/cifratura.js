@@ -7,7 +7,9 @@ import path from 'path';
 import logger from './logger.js';
 import bcrypt from 'bcrypt';
 import { pool } from './db.js';
-import { RADICE_DATI } from './percorsi.js';
+import { pipeline } from 'stream/promises';
+import { CARTELLA_BACKUP_APP, RADICE_DATI } from './percorsi.js';
+import { leggiNomeBackup } from './nomiBackup.js';
 import {
     MAGIA, apriFileCon, cifraCon, decifraCon, eCifrato, flussoCifratoCon,
     leggiChiaveDiRecupero, leggiFileChiaveDa, scriviChiaveDiRecupero
@@ -91,6 +93,18 @@ export function usaChiaveDelFile() {
 }
 
 export const cifraturaPronta = () => stato === 'pronta';
+
+const inAttesaDellaChiave = [];
+export function quandoLaChiaveEPronta(lavoro) {
+    if (stato === 'pronta') return Promise.resolve().then(lavoro);
+    inAttesaDellaChiave.push(lavoro);
+}
+// Uno alla volta: sono backup, e due insieme si scarterebbero a vicenda.
+async function eseguiLavoriInAttesa() {
+    for (const lavoro of inAttesaDellaChiave.splice(0)) {
+        await Promise.resolve().then(lavoro).catch(e => logger.error('[Cifratura] Lavoro in attesa della chiave non riuscito:', e));
+    }
+}
 export const statoCifratura = () => stato;
 
 export class ChiaveNonDisponibile extends Error {
@@ -118,6 +132,7 @@ export async function inserisciChiaveDiRecupero(testo) {
     chiave = k; stato = 'pronta';
     logger.warn('[Cifratura] Chiave dei dati rimessa dalla chiave di recupero.');
     await cifraSegretiInChiaro().catch(e => logger.error('[Cifratura] Segreti non cifrati:', e));
+    eseguiLavoriInAttesa();
     return { ok: true, message: 'Chiave rimessa: file e backup cifrati si leggono di nuovo.' };
 }
 
@@ -183,6 +198,35 @@ export async function cifraFile(percorso) {
     await fs.promises.writeFile(temporaneo, cifra(dati), { mode: info.mode & 0o777 });
     await fs.promises.rename(temporaneo, percorso);
     return true;
+}
+
+// I backup arrivano a centinaia di MB: si cifrano a flusso, e tengono la loro data, che decide ordine e scadenza.
+export async function cifraBackup(percorso) {
+    if (!chiave) return false;
+    const info = await fs.promises.stat(percorso);
+    if (info.size < 1000 || await fileCifrato(percorso)) return false;
+    const temporaneo = `${percorso}.cifra-${process.pid}.tmp`;
+    try {
+        await pipeline(fs.createReadStream(percorso), flussoCifratoCon(chiave), fs.createWriteStream(temporaneo, { mode: info.mode & 0o777 }));
+        await fs.promises.utimes(temporaneo, info.atime, info.mtime);
+        await fs.promises.rename(temporaneo, percorso);
+    } catch (e) {
+        await fs.promises.unlink(temporaneo).catch(() => {});
+        throw e;
+    }
+    return true;
+}
+
+async function backupInChiaro() {
+    let nomi;
+    try { nomi = await fs.promises.readdir(CARTELLA_BACKUP_APP); } catch { return []; }
+    const trovati = [];
+    for (const nome of nomi.filter(n => leggiNomeBackup(n))) {
+        const p = path.join(CARTELLA_BACKUP_APP, nome);
+        const info = await fs.promises.stat(p).catch(() => null);
+        if (info?.isFile() && info.size >= 1000 && !(await fileCifrato(p).catch(() => true))) trovati.push({ percorso: p, mtimeMs: info.mtimeMs });
+    }
+    return trovati;
 }
 
 // Un errore non fa fallire il caricamento: il file resta in chiaro e lo prende il giro orario.
@@ -267,6 +311,14 @@ export async function cifraFileInChiaro({ etaMinimaMs = 2 * 60 * 1000 } = {}) {
         }
     };
     for (const c of CARTELLE_PROTETTE) await visita(c);
+    for (const b of await backupInChiaro()) {
+        if (adesso - b.mtimeMs < etaMinimaMs) continue;
+        try {
+            if (await cifraBackup(b.percorso)) cifrati++;
+        } catch (e) {
+            logger.error(`[Cifratura] Backup ${path.basename(b.percorso)} non cifrato:`, e);
+        }
+    }
     if (cifrati) logger.info(`[Cifratura] Cifrati ${cifrati} file rimasti in chiaro.`);
     return cifrati;
 }
@@ -311,6 +363,7 @@ export function registraRotteCifratura(app, { soloAdmin, registraAudit }) {
                 }
             };
             for (const c of CARTELLE_PROTETTE) await conta(c);
+            inChiaro += (await backupInChiaro()).length;
             res.json({ stato, recupero_salvato: await recuperoSalvato(), file_in_chiaro: inChiaro, file_chiave: FILE_CHIAVE });
         } catch (e) {
             logger.error('Errore stato cifratura:', e);

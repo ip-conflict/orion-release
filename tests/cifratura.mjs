@@ -1,6 +1,6 @@
 // La cifratura vista dal disco: un certificato caricato non è in chiaro ma si
 // riscarica uguale; un backup è cifrato, si verifica, e una sua copia alterata
-// viene rifiutata; la chiave di recupero si mostra solo con la password e
+// viene rifiutata; uno caricato in chiaro si cifra; la chiave di recupero si mostra solo con la password e
 // decifra davvero i backup; la password della posta nel database è cifrata.
 //
 // Va lanciata sulla stessa macchina del server (guarda i file sul disco), su
@@ -97,7 +97,17 @@ const uscita = path.join(fs.mkdtempSync('/tmp/orion-cifratura-'), 'dump.sql.gz')
 execFileSync('node', [path.join(RADICE, 'scripts', 'decifra-backup.mjs'), fileBackup, uscita], { env: { ...process.env, ORION_CHIAVE_RECUPERO: recupero } });
 const testo = zlib.gunzipSync(fs.readFileSync(uscita)).toString('utf8', 0, 2000);
 verifica('con la chiave di recupero il backup si decifra fuori da ORION', /PostgreSQL database dump/.test(testo), testo.slice(0, 80));
+const inChiaro = new FormData();
+inChiaro.append('archivio', new Blob([fs.readFileSync(uscita)]), 'dump.sql.gz');
+const caricatoInChiaro = await api('/api/sistema/backup/carica', { method: 'POST', body: inChiaro });
+const fileCaricato = path.join(cartella, caricatoInChiaro.corpo?.file || 'x');
+verifica('un backup caricato in chiaro si accetta e sul disco resta cifrato', caricatoInChiaro.stato === 200 && fs.existsSync(fileCaricato) && cifrato(fileCaricato), caricatoInChiaro);
+v = (await api(`/api/sistema/backup/app/${caricatoInChiaro.corpo?.file}/verifica`, { method: 'POST' })).corpo;
+verifica('e si verifica ancora', v?.valido === true, v);
+fs.rmSync(fileCaricato, { force: true });
 fs.rmSync(path.dirname(uscita), { recursive: true, force: true });
+// Solo i suoi: la batteria riavvia il server fra una prova e l'altra, e un backup interrotto così lascia il suo .tmp.
+verifica('il backup finito non lascia il suo file a metà', !fs.existsSync(`${fileBackup}.tmp`));
 
 const prima = (await pool.query("SELECT setting_value FROM branding_settings WHERE setting_key = 'smtp_pass'")).rows[0]?.setting_value ?? null;
 await api('/api/branding/settings', { method: 'PUT', body: { smtp_pass: 'segreta-di-prova' } });

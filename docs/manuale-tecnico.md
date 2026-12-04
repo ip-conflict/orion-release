@@ -669,7 +669,7 @@ nell'app (tipo `backup_problema`, categoria personale) e una email:
 | Disco esterno, dove l'agente l'ha preparato (`agente/stato/disco.json`) | Non collegato all'ultimo giro, copia non riuscita, o ultima copia più vecchia di 7 giorni |
 | Spazio libero nella cartella dei dati (`fs.statfs`) | Meno del 10% o meno di 2 GB (`ORION_SPAZIO_MINIMO_MB`) |
 | Chiave di recupero (`cifratura_recupero_salvata`) | Non conservata 7 giorni dopo la creazione della chiave dei dati |
-| Copia su Google Drive, se collegato | Ultima copia non riuscita, accesso scaduto o revocato, spazio di Drive finito |
+| Copia su Google Drive, se collegato | Ultima copia non riuscita, accesso scaduto o revocato, spazio di Drive finito, nessuna copia del giorno da più di 48 ore |
 
 Per ogni problema parte un avviso al giorno finché resta. Lo stato sta
 nell'impostazione interna `avvisi_sistema` (`{ tipo: { dal, avvisato_il } }`),
@@ -715,9 +715,13 @@ indietro, copia il backup più recente di `backup/notte` o `backup/auto` se
 dall'ultima copia del giorno sono passate venti ore e il backup è più nuovo, e
 una volta alla settimana carica un archivio di `uploads`, `protected_uploads`
 (senza le riprese del drone) e `loghi`, fatto con `tar` e cifrato mentre si
-carica, senza file temporanei. Su Drive va solo materiale cifrato: un backup
-in chiaro non si copia, e senza la chiave dei dati la copia aspetta. Le copie
-passano da una coda sola, e non partono durante una manutenzione.
+carica, senza file temporanei. Su Drive va solo materiale cifrato. Come copia
+del giorno si prende il backup più recente che sia cifrato e non vuoto: uno in
+chiaro o vuoto si salta per il precedente, lo si scrive una volta nel registro
+e non si avvisa nessuno, perché è un caso previsto; i backup caricati a mano
+(`_caricato`) non si copiano. Senza la chiave dei dati il controllo aspetta in
+silenzio; se le copie del giorno restano ferme per 48 ore parte l'avviso. Le
+copie passano da una coda sola, e non partono durante una manutenzione.
 
 Il caricamento è quello a riprese di Drive (`uploadType=resumable`), a pezzi
 di 8 MB: se la connessione cade o Google risponde 5xx, si chiede a Google fin
@@ -878,6 +882,19 @@ tag rende evidente anche un file alterato. I file in chiaro di prima restano
 leggibili e un giro orario li cifra; i caricamenti nuovi si cifrano subito
 dopo il controllo del contenuto, e le rotte li mandano decifrati
 (`inviaFile`).
+
+I backup dell'applicazione (`eseguiBackupDatabase`) si scrivono su un
+`.sql.gz.tmp` e prendono il nome vero solo a lavoro finito, così nessuno vede
+un file a metà; un `.tmp` rimasto da un backup interrotto si cancella dopo un
+giorno. Un backup in chiaro non si scrive mai: se la chiave manca (cosa che
+succede solo quando i dati sono già cifrati) quello di recupero o della
+chiusura di un'emergenza si rimanda e parte quando si inserisce la chiave di
+recupero, quello a richiesta e quello di sicurezza prima di un ripristino
+rispondono che manca la chiave. Il rinvio non avvisa nessuno: se la chiave non
+torna, dopo 48 ore arriva l'avviso dei backup fermi. Il giro orario cifra anche
+i backup rimasti in chiaro in `backup/auto` (di prima della cifratura, o
+caricati a mano senza chiave), a flusso e tenendo la loro data; un backup
+caricato a mano si cifra subito dopo il controllo.
 
 La chiave sta in `chiave/chiave-dati.key` nella cartella dell'istanza
 (`ORION_CHIAVE_FILE`), 600, creata al primo avvio. Non è nel database e non
