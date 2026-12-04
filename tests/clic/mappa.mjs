@@ -54,6 +54,15 @@ controlla('la strada chiusa è salvata come linea', tutti.some(e => e.tipo === '
 
 await p.goto(BASE + '/parete.html'); await assesta(p, 2500);
 controlla('lo schermo a parete disegna strade e zone', await p.locator('#mappa-parete path.leaflet-interactive, #mappa-parete svg path').count() >= 2);
+const riquadroParete = await p.locator('#mappa-parete').boundingBox();
+await p.mouse.move(riquadroParete.x + riquadroParete.width / 2, riquadroParete.y + riquadroParete.height / 2);
+await p.mouse.down(); await p.mouse.move(riquadroParete.x + riquadroParete.width / 2 - 180, riquadroParete.y + riquadroParete.height / 2 - 90, { steps: 8 }); await p.mouse.up();
+await assesta(p, 600);
+const vistaSpostata = await p.evaluate(() => localStorage.getItem('orion.parete.vista'));
+await p.reload(); await assesta(p, 2500);
+await p.evaluate(() => document.dispatchEvent(new CustomEvent('ws:reload_reports'))); await assesta(p, 1500);
+controlla('la parete tiene la vista sistemata a mano e non si sposta da sola', !!vistaSpostata && await p.evaluate(() => localStorage.getItem('orion.parete.vista')) === vistaSpostata);
+await p.evaluate(() => localStorage.removeItem('orion.parete.vista'));
 await p.goto(BASE + '/centro-operativo.html'); await assesta(p, 2500);
 await p.click('#close-emergency-btn'); await assesta(p, 1000);
 const finestra = await p.textContent('.chiusura-emergenza');

@@ -376,3 +376,18 @@
 .elenco-versioni .versione-dettagli { display: block; font-size: 0.82rem; color: var(--text-secondary, var(--text-color)); opacity: 0.85; }
 .elenco-versioni .vuoto { border-top: none; font-size: 0.88rem; }
 #modale-ritorno .spiegazione { font-size: 0.88rem; line-height: 1.5; color: var(--text-secondary, var(--text-color)); margin: 8px 0 14px; }
+
+.debug-moduli { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.debug-modulo { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-color); font-size: .9rem; }
+.debug-modulo.acceso { border-color: var(--warning-color); }
+.debug-modulo select { font-size: .85rem; }
+.filtri-registro { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; align-items: end; margin-bottom: 10px; }
+.filtri-registro .campo span { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
+.filtri-registro select, .filtri-registro input { width: 100%; box-sizing: border-box; }
+.registro-righe { max-height: 480px; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-color);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .8rem; line-height: 1.5; padding: 8px 10px; }
+.registro-riga { white-space: pre-wrap; word-break: break-word; padding: 1px 0; }
+.registro-riga .ora { color: var(--text-muted); }
+.registro-riga.error .livello { color: var(--danger-text); font-weight: 700; }
+.registro-riga.warn .livello { color: var(--warning-text); font-weight: 700; }
+.registro-riga.debug .livello { color: var(--text-muted); }

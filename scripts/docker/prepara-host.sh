@@ -21,7 +21,15 @@ if [ ! -f /etc/docker/daemon.json ]; then
 fi
 systemctl enable --now docker nginx
 
-ufw allow OpenSSH
+# Il profilo "OpenSSH" di ufw c'è solo con il pacchetto openssh-server, e non conosce una porta cambiata:
+# si aprono le porte su cui sshd ascolta davvero, più quella della sessione in corso, per non chiudersi fuori.
+porte_ssh=$( { command -v sshd > /dev/null && sshd -T 2> /dev/null | awk '$1 == "port" { print $2 }'; \
+    [ -n "${SSH_CONNECTION:-}" ] && echo "${SSH_CONNECTION##* }"; } | sort -u || true)
+if [ -n "$porte_ssh" ]; then
+    for porta in $porte_ssh; do ufw allow "$porta/tcp" comment SSH > /dev/null; done
+else
+    echo "SSH non è installato: il firewall non lo apre. Se lo installi dopo: sudo ufw allow OpenSSH"
+fi
 ufw allow 'Nginx Full'
 ufw --force enable
 rm -f /etc/nginx/sites-enabled/default

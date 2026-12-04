@@ -17,7 +17,7 @@ dotenv.config({ quiet: true });
 
 const RADICE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CARTELLA_PROVE = path.join(RADICE, 'tests');
-const NON_SUITE = new Set(['accesso-prova', 'batteria', 'bollettino-finto', 'container', 'drive-finto', 'google-finto', 'mediamtx-finto', 'posta-finta', 'voce-app-prepara']);
+const NON_SUITE = new Set(['accesso-prova', 'batteria', 'bollettino-finto', 'container', 'drive-finto', 'google-finto', 'mediamtx-finto', 'posta-finta', 'telegram-finto', 'voce-app-prepara']);
 const CON_EMERGENZA = new Set(['voce', 'voce-sala', 'voce-trascrizione', 'websocket-app']);
 const TEMPO_MASSIMO_MS = 7 * 60 * 1000;
 // Insieme fanno due terzi del tempo e aspettano davvero (pagine nel browser, codici e sessioni che scadono):
@@ -72,6 +72,7 @@ const ambiente = {
     ORION_DRONE_API: process.env.ORION_DRONE_API || 'http://127.0.0.1:3096',
     ORION_DRONE_WEBRTC: process.env.ORION_DRONE_WEBRTC || 'http://127.0.0.1:3096',
     ORION_DRONE_HLS: process.env.ORION_DRONE_HLS || 'http://127.0.0.1:3096',
+    ORION_DRONE_SRT_PORTA: process.env.ORION_DRONE_SRT_PORTA || '8890',
     ORION_DRONE_REGISTRAZIONI: process.env.ORION_DRONE_REGISTRAZIONI || path.join(USCITA, 'drone-registrazioni'),
     ORION_DRONE_RIPOSO_MS: '1500',
     ORION_DRONE_RACCOLTA_MS: '2000',
@@ -85,7 +86,13 @@ const ambiente = {
 // I controlli orari che queste prove guardano girano ogni pochi secondi solo per loro: nelle altre manderebbero avvisi veri.
 const AMBIENTE_DELLA_PROVA = {
     'avvisi-backup': { ORION_CONTROLLO_BACKUP_MS: '2000', ORION_SPAZIO_MINIMO_MB: '999999999', ORION_AGENTE_DIR: path.join(USCITA, 'agente-avvisi') },
-    drive: { ORION_DRIVE_CONTROLLO_MS: '3000' }
+    drive: { ORION_DRIVE_CONTROLLO_MS: '3000' },
+    posta: { ORION_POSTA_ATTESA_MS: '2500' },
+    registri: { ORION_DEBUG_ORA_MS: '4000', ORION_DRONE_REGISTRO: path.join(USCITA, 'mediamtx.log') },
+    drone: { ORION_DRONE_REGISTRO: path.join(USCITA, 'mediamtx-drone.log') },
+    'canali-permanenti': { ORION_CANALI_PULIZIA_MS: '2000' },
+    telegram: { ORION_TELEGRAM_URL: 'http://127.0.0.1:3094', ORION_TELEGRAM_AGGIORNA_MS: '500' },
+    voce: { ORION_SOS_ALLARGA_MS: '3000' }
 };
 
 async function salute() {

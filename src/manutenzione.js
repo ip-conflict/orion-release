@@ -24,7 +24,7 @@ const PAROLA_CONFERMA = 'RIPRISTINA';
 
 // La versione di scripts/docker/orion-agente.sh che questa versione di ORION si aspetta: l'agente
 // sta sull'host e non si aggiorna con l'immagine.
-const AGENTE_ATTESO = 3;
+const AGENTE_ATTESO = 4;
 const INSTALLA_AGENTE = 'sudo scripts/docker/prepara-host.sh';
 
 export function registraRotteManutenzione(app, ctx) {
@@ -961,7 +961,8 @@ export function registraRotteManutenzione(app, ctx) {
         if (!agente) return { configurato: false, installabile: false, motivo: 'ORION non gira nei container: MediaMTX si installa a mano, come spiega il manuale tecnico ("Il drone").' };
         const stato = await statoAgente();
         if (!stato.vivo) return { configurato: false, installabile: false, motivo: 'L\'agente sul server non risponde: avvisa chi gestisce il server.' };
-        if (!stato.sa.includes('drone')) {
+        // L'agente 3 sa installare il drone ma non porta drone-converti.sh: MediaMTX partirebbe senza.
+        if (!stato.sa.includes('drone') || stato.versione < 4) {
             return { configurato: false, installabile: false, motivo: `L'agente sul server è di una versione che non sa installare il drone: chi gestisce il server lo aggiorni, dalla cartella di questa versione di ORION, con ${INSTALLA_AGENTE}` };
         }
         if (stato.politica === 'bloccati') return { configurato: false, installabile: false, motivo: 'Chi gestisce il server ha bloccato le modifiche a questa installazione.' };

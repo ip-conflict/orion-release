@@ -2,6 +2,7 @@
 import winston from 'winston';
 import path from 'path';
 import { RADICE_DATI } from './percorsi.js';
+import { trasportoRegistro } from './registroMemoria.js';
 
 
 const levels = {
@@ -36,6 +37,7 @@ const format = winston.format.combine(
 
 const transports = [
   new winston.transports.Console({
+    level: level(),
     format: format, // Applica il formato colorato
   }),
   new winston.transports.File({
@@ -44,13 +46,16 @@ const transports = [
     format: winston.format.combine(winston.format.timestamp(), winston.format.json()), // Formato JSON per i file
   }),
   new winston.transports.File({
+    level: level(),
     filename: path.join(RADICE_DATI, 'logs', 'all.log'),
     format: winston.format.combine(winston.format.timestamp(), winston.format.json()),
   }),
+  trasportoRegistro(),
 ];
 
+// Le righe "info" servono al registro della pagina Sistema; console e file restano al livello di prima.
 const logger = winston.createLogger({
-  level: level(),
+  level: level() === 'debug' ? 'debug' : 'info',
   levels,
   transports,
   exceptionHandlers: [

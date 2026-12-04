@@ -1,7 +1,7 @@
 // Il server decide chi vede cosa: la pagina mostra quello che riceve.
 quandoPronto(() => {
     const $ = (id) => document.getElementById(id);
-    const RUOLI = [['volontario', 'Volontari'], ['coordinatore', 'Coordinatori'], ['segreteria', 'Segreteria'], ['magazziniere', 'Magazzinieri'], ['admin', 'Amministratori']];
+    const RUOLI = [['volontario', 'Volontari'], ['coordinatore', 'Coordinatori'], ['segreteria', 'Segreteria'], ['magazziniere', 'Magazzinieri'], ['operatore_radio', 'Operatori radio'], ['admin', 'Amministratori']];
     const NOMI_RUOLI = Object.fromEntries(RUOLI);
     const FORMATI = {
         'application/pdf': ['PDF', 'fa-file-pdf'], 'image/jpeg': ['Immagine', 'fa-file-image'], 'image/png': ['Immagine', 'fa-file-image'],

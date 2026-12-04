@@ -170,8 +170,8 @@ async function quadroDisponibilita(req, ctx) {
 async function scriviDisponibilita(ctx, userId, campi, chi, esecutore = pool) {
     const col = colonna(ctx);
     const r = await esecutore.query(`
-        INSERT INTO disponibilita (${col}, user_id, stato, risposta, minuti_ritardo, risposto_il, arrivo_previsto, arrivato_il, congedato_il, nota, aggiornato_da)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        INSERT INTO disponibilita (${col}, user_id, stato, risposta, minuti_ritardo, risposto_il, arrivo_previsto, arrivato_il, congedato_il, nota, aggiornato_da, via)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         ON CONFLICT (${col}, user_id) WHERE ${col} IS NOT NULL DO UPDATE SET
             stato = EXCLUDED.stato,
             risposta = COALESCE(EXCLUDED.risposta, disponibilita.risposta),
@@ -185,11 +185,55 @@ async function scriviDisponibilita(ctx, userId, campi, chi, esecutore = pool) {
             congedato_il = CASE WHEN EXCLUDED.stato = 'congedato' THEN EXCLUDED.congedato_il
                                 WHEN EXCLUDED.stato = 'arrivato' THEN NULL ELSE disponibilita.congedato_il END,
             nota = COALESCE(EXCLUDED.nota, disponibilita.nota),
-            aggiornato_il = NOW(), aggiornato_da = EXCLUDED.aggiornato_da
+            aggiornato_il = NOW(), aggiornato_da = EXCLUDED.aggiornato_da,
+            via = CASE WHEN EXCLUDED.risposta IS NOT NULL THEN EXCLUDED.via ELSE disponibilita.via END
         RETURNING *`,
         [ctx.id, userId, campi.stato, campi.risposta ?? null, campi.minuti_ritardo ?? null, campi.risposto_il ?? null,
-         campi.arrivo_previsto ?? null, campi.arrivato_il ?? null, campi.congedato_il ?? null, campi.nota ?? null, chi]);
+         campi.arrivo_previsto ?? null, campi.arrivato_il ?? null, campi.congedato_il ?? null, campi.nota ?? null, chi, campi.via ?? null]);
     return r.rows[0];
+}
+
+// La risposta a una chiamata, dall'app, dal web o da Telegram (`via`): le stesse regole per tutti.
+export async function rispondiAllaChiamata(req, id, corpo, via = null) {
+    const risposta = corpo.risposta;
+    if (!Number.isInteger(id) || !RISPOSTE.includes(risposta)) return { stato: 400, corpo: { message: 'Rispondi "arrivo", "ritardo" o "no".' } };
+    const minuti = risposta === 'ritardo' ? parseInt(corpo.minuti, 10) : null;
+    if (risposta === 'ritardo' && (!Number.isInteger(minuti) || minuti < 5 || minuti > 720)) return { stato: 400, corpo: { message: 'Indica fra quanti minuti arrivi (da 5 a 720).' } };
+    const c = (await pool.query(
+        `SELECT c.* FROM chiamate c JOIN chiamate_persone cp ON cp.chiamata_id = c.id AND cp.user_id = $2 WHERE c.id = $1`,
+        [id, req.user.id])).rows[0];
+    if (!c) return { stato: 404, corpo: { message: 'Chiamata non trovata.' } };
+    const ctx = await contestoDa({ body: {}, query: c.attivita_id ? { attivita_id: c.attivita_id } : {} });
+    if (!ctx || !ctx.aperto || (ctx.tipo === 'emergenza' && ctx.id !== c.emergency_id)) {
+        return { stato: 409, corpo: { message: 'La chiamata è chiusa: l\'emergenza o l\'attività è finita.' } };
+    }
+    const prima = (await pool.query(`SELECT stato FROM disponibilita WHERE ${colonna(ctx)} = $1 AND user_id = $2`, [ctx.id, req.user.id])).rows[0];
+    const stato = prima?.stato === 'arrivato' ? 'arrivato' : (risposta === 'no' ? 'non_disponibile' : 'in_arrivo');
+    const d = await scriviDisponibilita(ctx, req.user.id, {
+        stato, risposta, minuti_ritardo: minuti, risposto_il: new Date(),
+        arrivo_previsto: risposta === 'ritardo' ? new Date(Date.now() + minuti * 60000) : null,
+        nota: testo(corpo.nota, LIMITE.nota), via
+    }, nomeDi(req.user));
+    await notifiche.scadi({ tipo: 'chiamata', riferimento: { tipo: 'chiamata', id }, userId: req.user.id });
+    registraAudit(req, 'chiamata.risposta', { tipo: ctx.tipo, id: ctx.id, dettagli: { chiamata: id, risposta, minuti, via } });
+    avvisaClienti('reload_disponibili');
+    alRispondere.forEach(f => f('chiamata', id));
+    return { stato: 200, corpo: { stato: d.stato, risposta: d.risposta, minuti_ritardo: d.minuti_ritardo, arrivo_previsto: d.arrivo_previsto, arrivato_il: d.arrivato_il } };
+}
+
+const alRispondere = new Set();
+const allaChiamata = new Set();
+// Telegram si aggancia qui senza che le chiamate debbano conoscerlo.
+export function quandoSiRisponde(f) { alRispondere.add(f); }
+export function quandoSiChiama(f) { allaChiamata.add(f); }
+
+export async function contaRisposteChiamata(id) {
+    const r = await pool.query(
+        `SELECT d.risposta, COUNT(*)::int AS quanti FROM chiamate c
+           JOIN chiamate_persone cp ON cp.chiamata_id = c.id
+           JOIN disponibilita d ON d.user_id = cp.user_id AND (d.emergency_id = c.emergency_id OR d.attivita_id = c.attivita_id)
+          WHERE c.id = $1 AND d.risposta IS NOT NULL GROUP BY d.risposta`, [id]);
+    return Object.fromEntries(r.rows.map(x => [x.risposta, x.quanti]));
 }
 
 export async function intervalliInSede(emergencyId, esecutore = pool) {
@@ -296,6 +340,7 @@ export function registraRotteChiamate(app) {
             avvisaClienti('reload_disponibili');
             const persone = (await pool.query(`${SQL_INTERNI} AND u.id = ANY($1::int[])`, [daChiamare.map(p => p.id)])).rows;
             avvisa(ctx, chiamata, persone).catch(e => logger.error('[Chiamata] Avvisi non inviati:', e));
+            if (corpo.telegram !== false) allaChiamata.forEach(f => f({ chiamata, ctx, criterio, persone: daChiamare.map(p => p.id) }));
         } catch (e) {
             logger.error('Errore POST /api/chiamate:', e);
             if (!res.headersSent) res.status(500).json({ message: 'Errore nel mandare la chiamata.' });
@@ -390,31 +435,9 @@ export function registraRotteChiamate(app) {
     });
 
     app.post('/api/chiamate/:id/risposta', soloInterni, async (req, res) => {
-        const id = parseInt(req.params.id, 10);
-        const risposta = req.body?.risposta;
-        if (!Number.isInteger(id) || !RISPOSTE.includes(risposta)) return res.status(400).json({ message: 'Rispondi "arrivo", "ritardo" o "no".' });
-        const minuti = risposta === 'ritardo' ? parseInt(req.body?.minuti, 10) : null;
-        if (risposta === 'ritardo' && (!Number.isInteger(minuti) || minuti < 5 || minuti > 720)) return res.status(400).json({ message: 'Indica fra quanti minuti arrivi (da 5 a 720).' });
         try {
-            const c = (await pool.query(
-                `SELECT c.* FROM chiamate c JOIN chiamate_persone cp ON cp.chiamata_id = c.id AND cp.user_id = $2 WHERE c.id = $1`,
-                [id, req.user.id])).rows[0];
-            if (!c) return res.status(404).json({ message: 'Chiamata non trovata.' });
-            const ctx = await contestoDa({ body: {}, query: c.attivita_id ? { attivita_id: c.attivita_id } : {} });
-            if (!ctx || !ctx.aperto || (ctx.tipo === 'emergenza' && ctx.id !== c.emergency_id)) {
-                return res.status(409).json({ message: 'La chiamata è chiusa: l\'emergenza o l\'attività è finita.' });
-            }
-            const prima = (await pool.query(`SELECT stato FROM disponibilita WHERE ${colonna(ctx)} = $1 AND user_id = $2`, [ctx.id, req.user.id])).rows[0];
-            const stato = prima?.stato === 'arrivato' ? 'arrivato' : (risposta === 'no' ? 'non_disponibile' : 'in_arrivo');
-            const d = await scriviDisponibilita(ctx, req.user.id, {
-                stato, risposta, minuti_ritardo: minuti, risposto_il: new Date(),
-                arrivo_previsto: risposta === 'ritardo' ? new Date(Date.now() + minuti * 60000) : null,
-                nota: testo(req.body?.nota, LIMITE.nota)
-            }, nomeDi(req.user));
-            await notifiche.scadi({ tipo: 'chiamata', riferimento: { tipo: 'chiamata', id }, userId: req.user.id });
-            registraAudit(req, 'chiamata.risposta', { tipo: ctx.tipo, id: ctx.id, dettagli: { chiamata: id, risposta, minuti } });
-            avvisaClienti('reload_disponibili');
-            res.json({ stato: d.stato, risposta: d.risposta, minuti_ritardo: d.minuti_ritardo, arrivo_previsto: d.arrivo_previsto, arrivato_il: d.arrivato_il });
+            const esito = await rispondiAllaChiamata(req, parseInt(req.params.id, 10), req.body || {});
+            res.status(esito.stato).json(esito.corpo);
         } catch (e) {
             logger.error('Errore POST /api/chiamate/:id/risposta:', e);
             res.status(500).json({ message: 'Errore nel salvare la risposta.' });

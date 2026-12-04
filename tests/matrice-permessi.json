@@ -1849,6 +1849,58 @@
     },
     {
       "metodo": "GET",
+      "percorso": "/api/sistema/registro",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "negato",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/sistema/registro/scarica",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "negato",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "PUT",
+      "percorso": "/api/sistema/registro/debug",
+      "corpo": {
+        "modulo": "nessuno",
+        "ore": 1
+      },
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "negato",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "400"
+      }
+    },
+    {
+      "metodo": "GET",
       "percorso": "/api/drone/dirette/999999/registrazioni",
       "attese": {
         "anonimo": "negato",
@@ -1861,6 +1913,118 @@
         "magazziniere": "404",
         "esterno": "negato",
         "amministratore": "404"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/sistema/telegram",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "negato",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/telegram/mio",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "ok",
+        "volontario_squadra": "ok",
+        "coc": "ok",
+        "funzione": "ok",
+        "coordinatore": "ok",
+        "segreteria": "ok",
+        "magazziniere": "ok",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/voce/canali-permanenti",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "ok",
+        "volontario_squadra": "ok",
+        "coc": "ok",
+        "funzione": "ok",
+        "coordinatore": "ok",
+        "segreteria": "ok",
+        "magazziniere": "ok",
+        "esterno": "ok",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/voce/persone-invitabili?canale=0",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "ok",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/tesserino/mio",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "ok",
+        "volontario_squadra": "ok",
+        "coc": "ok",
+        "funzione": "ok",
+        "coordinatore": "ok",
+        "segreteria": "ok",
+        "magazziniere": "ok",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/tesserini/persone",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "ok",
+        "segreteria": "ok",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/tesserini/:utente_bersaglio",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "ok",
+        "segreteria": "ok",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "ok"
       }
     }
   ]

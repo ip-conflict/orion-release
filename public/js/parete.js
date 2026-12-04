@@ -1,5 +1,6 @@
 // Lo schermo a parete: legge e basta, si aggiorna da solo con gli eventi della sala.
 (function () {
+    const CHIAVE_VISTA = 'orion.parete.vista';
     const $ = (id) => document.getElementById(id);
     let mappa = null, livelloSegnalazioni = null, livelloSquadre = null, livelloElementi = null;
     let impostazioni = {};
@@ -12,9 +13,24 @@
         $('parete-ora').textContent = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
     }
 
+    function vistaSalvata() {
+        try {
+            const v = JSON.parse(localStorage.getItem(CHIAVE_VISTA));
+            return Number.isFinite(v?.lat) && Number.isFinite(v?.lon) && Number.isFinite(v?.zoom) ? v : null;
+        } catch { return null; }
+    }
+
+    // La mappa non si sposta mai da sola, perché chi la guarda da lontano si orienta sui posti che conosce;
+    // se in sala la si sistema a mano, quella vista resta per questo schermo.
     function preparaMappa() {
-        const centro = [Number(impostazioni.map_center_lat) || 42.5, Number(impostazioni.map_center_lon) || 12.5];
-        mappa = L.map('mappa-parete', { zoomControl: false, attributionControl: true }).setView(centro, Number(impostazioni.map_zoom_level) || 13);
+        const salvata = vistaSalvata();
+        const centro = salvata ? [salvata.lat, salvata.lon] : [Number(impostazioni.map_center_lat) || 42.5, Number(impostazioni.map_center_lon) || 12.5];
+        const zoom = salvata ? salvata.zoom : Number(impostazioni.map_zoom_level) || 13;
+        mappa = L.map('mappa-parete', { zoomControl: false, attributionControl: true }).setView(centro, zoom);
+        mappa.on('moveend', () => {
+            const c = mappa.getCenter();
+            try { localStorage.setItem(CHIAVE_VISTA, JSON.stringify({ lat: c.lat, lon: c.lng, zoom: mappa.getZoom() })); } catch { /* resta per questa volta */ }
+        });
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         }).addTo(mappa);
@@ -31,7 +47,7 @@
         $('conto-aperte').textContent = aperte.length;
         $('conto-con-squadra').textContent = conSquadra.length;
         $('conto-da-assegnare').textContent = daAssegnare.length;
-        const punti = [];
+        const lato = (alta) => Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize) * (alta ? 2.6 : 2.15));
         for (const r of aperte) {
             const lat = Number(r.latitude), lon = Number(r.longitude);
             if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) continue;
@@ -39,12 +55,10 @@
             const numero = document.createElement('div');
             numero.className = classi;
             numero.textContent = String(r.emergency_report_number ?? r.id);
-            const lato = r.priority === 'High' ? 46 : 38;
-            L.marker([lat, lon], { icon: L.divIcon({ className: '', html: numero.outerHTML, iconSize: [lato, lato], iconAnchor: [lato / 2, lato / 2] }), interactive: false })
+            const l = lato(r.priority === 'High');
+            L.marker([lat, lon], { icon: L.divIcon({ className: '', html: numero.outerHTML, iconSize: [l, l], iconAnchor: [l / 2, l / 2] }), interactive: false })
                 .addTo(livelloSegnalazioni);
-            punti.push([lat, lon]);
         }
-        return punti;
     }
 
     function disegnaSquadre(squadre, posizioni) {
@@ -98,29 +112,68 @@
         }
     }
 
-    // Il primo drone in onda va nel riquadro: la parete non ha pulsanti, sceglie da sé.
-    let droneVisto = null, droneVisione = null;
-    async function aggiornaDrone() {
-        const box = $('parete-drone');
-        let inOnda = null;
+    // Tutti i droni in onda, uno accanto all'altro nella fascia in basso: la parete non ha pulsanti, li mostra da sé.
+    const dirette = new Map();
+    const RIPROVA_DRONE_MS = 15_000;
+
+    function riquadroDrone(drone) {
+        const riquadro = document.createElement('figure');
+        riquadro.className = 'parete-diretta';
+        riquadro.dataset.chiave = String(drone.id);
+        const video = document.createElement('video');
+        video.autoplay = true; video.muted = true; video.playsInline = true;
+        const nome = document.createElement('figcaption');
+        nome.className = 'parete-drone-nome';
+        nome.textContent = drone.nome;
+        const nota = document.createElement('span');
+        nota.className = 'parete-drone-nota';
+        nota.textContent = 'Collegamento alla diretta…';
+        riquadro.append(video, nome, nota);
+        return { riquadro, video, nota };
+    }
+
+    async function apriDiretta(drone) {
+        const d = dirette.get(drone.id);
+        d.nota.hidden = false;
+        d.nota.textContent = 'Collegamento alla diretta…';
+        try {
+            d.visione = await DroneVideo.guarda(drone.id, d.video, {
+                suFine: () => { d.visione = null; d.riprova = setTimeout(() => dirette.has(drone.id) && apriDiretta(drone), 3000); }
+            });
+            d.nota.hidden = true;
+        } catch (e) {
+            // Il riquadro resta con il nome: il drone è in onda anche se qui il video non arriva, e si riprova da soli.
+            console.error('[Parete] Diretta non visibile:', e);
+            d.nota.textContent = 'Video non visibile: riprovo';
+            d.riprova = setTimeout(() => dirette.has(drone.id) && apriDiretta(drone), RIPROVA_DRONE_MS);
+        }
+    }
+
+    async function aggiornaDroni() {
+        let inOnda = [];
         try {
             const stato = emergenza ? await fetchApi('/api/drone/stato') : null;
-            if (stato?.attivo) inOnda = ((await fetchApi('/api/drone/dirette'))?.chiavi || []).find(k => k.in_onda) || null;
-        } catch { inOnda = null; }
-        if (inOnda?.id === droneVisto) return;
-        droneVisione?.chiudi();
-        droneVisione = null;
-        droneVisto = inOnda?.id ?? null;
-        box.hidden = !inOnda;
-        if (!inOnda || !window.DroneVideo) return;
-        $('parete-drone-nome').textContent = inOnda.nome;
-        try {
-            droneVisione = await DroneVideo.guarda(inOnda.id, $('parete-drone-video'), { suFine: () => { droneVisto = null; setTimeout(aggiornaDrone, 3000); } });
-        } catch (e) {
-            // Resta segnato come visto: la parete non riprova a ogni evento, ma al prossimo cambio di drone.
-            console.error('[Parete] Drone non visibile:', e);
-            box.hidden = true;
+            if (stato?.attivo) inOnda = ((await fetchApi('/api/drone/dirette'))?.chiavi || []).filter(k => k.in_onda);
+        } catch { return; }
+        const fascia = $('parete-droni');
+        const ancora = new Set(inOnda.map(k => k.id));
+        for (const [id, d] of dirette) {
+            if (ancora.has(id)) continue;
+            clearTimeout(d.riprova);
+            d.visione?.chiudi();
+            d.riquadro.remove();
+            dirette.delete(id);
         }
+        for (const drone of inOnda) {
+            if (dirette.has(drone.id) || !window.DroneVideo) continue;
+            dirette.set(drone.id, riquadroDrone(drone));
+            fascia.append(dirette.get(drone.id).riquadro);
+            apriDiretta(drone);
+        }
+        const prima = fascia.hidden;
+        fascia.hidden = dirette.size === 0;
+        fascia.style.setProperty('--dirette', String(Math.max(1, dirette.size)));
+        if (prima !== fascia.hidden) mappa.invalidateSize();
     }
 
     async function aggiorna() {
@@ -140,12 +193,8 @@
             ]);
             disegnaSquadre(Array.isArray(squadre) ? squadre : [], Array.isArray(posizioni) ? posizioni : []);
             disegnaElementi(elementi?.emergenza || []);
-            const punti = disegnaSegnalazioni(segnalazioni?.reports || []);
-            aggiornaDrone();
-            if (punti.length && !mappa._adattata) {
-                mappa.fitBounds(punti, { padding: [60, 60], maxZoom: 15 });
-                mappa._adattata = true;
-            }
+            disegnaSegnalazioni(segnalazioni?.reports || []);
+            aggiornaDroni();
         } catch (e) {
             console.error('[Parete] Aggiornamento non riuscito:', e);
         }

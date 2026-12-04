@@ -41,9 +41,10 @@ const concedi = (id, inPiu) => chiama(`/api/admin/users/${id}/permessi`, { metho
 
 try {
     const catalogo = (await chiama('/api/permessi/catalogo', { token: admin })).corpo;
-    verifica('il catalogo ha dieci permessi in quattro categorie', catalogo?.permessi?.length === 10 && catalogo.categorie.length === 4, catalogo?.categorie);
-    verifica('il coordinatore ha i quattro permessi delle emergenze e le attività',
-        JSON.stringify(catalogo?.pacchetti?.coordinatore) === JSON.stringify(['emergenze.apertura', 'emergenze.archivio', 'emergenze.piano', 'emergenze.funzioni', 'gruppo.attivita']));
+    verifica('il catalogo ha tredici permessi in cinque categorie', catalogo?.permessi?.length === 13 && catalogo.categorie.length === 5, catalogo?.categorie);
+    verifica('il coordinatore ha i quattro permessi delle emergenze, le attività, la radio e i tesserini',
+        JSON.stringify(catalogo?.pacchetti?.coordinatore) === JSON.stringify(['emergenze.apertura', 'emergenze.archivio', 'emergenze.piano', 'emergenze.funzioni', 'gruppo.attivita', 'voce.sala', 'voce.canali', 'volontari.tesserini']));
+    verifica('l\'operatore radio ha solo la sala radio', JSON.stringify(catalogo?.pacchetti?.operatore_radio) === JSON.stringify(['voce.sala']), catalogo?.pacchetti);
 
     const v = await nuovo('Vol');
     const me = (await chiama('/api/me/status', { token: v.token })).corpo;
@@ -68,7 +69,7 @@ try {
 
     await chiama(`/api/users/${v.id}`, { method: 'PUT', token: admin, body: { nome: `Vol${suffisso}`, cognome: 'Permessi', ruoli: ['volontario', 'coordinatore'] } });
     const coord = (await chiama('/api/me/status', { token: v.token })).corpo;
-    verifica('diventato coordinatore, ha i permessi delle emergenze', coord?.role === 'coordinatore' && coord.permessi?.length === 5, coord);
+    verifica('diventato coordinatore, ha i permessi delle emergenze', coord?.role === 'coordinatore' && coord.permessi?.length === 8, coord);
     verifica("e consulta l'archivio", (await chiama('/api/admin/emergencies/closed', { token: v.token })).stato === 200);
     verifica('ma non la gestione degli account', (await chiama(`/api/users/${esterno.id}`, { method: 'PUT', token: v.token, body: { nome: 'X', cognome: 'Y', ruoli: ['volontario'] } })).stato === 403);
     await chiama(`/api/users/${v.id}`, { method: 'PUT', token: admin, body: { nome: `Vol${suffisso}`, cognome: 'Permessi', ruoli: ['volontario'] } });

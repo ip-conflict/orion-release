@@ -47,8 +47,10 @@ services:
       ORION_DRONE_SEGRETO: ${ORION_DRONE_SEGRETO:-}
       ORION_DRONE_RTMP_PORTA: ${ORION_DRONE_PORTA_RTMP:-1935}
       ORION_DRONE_WEBRTC_PORTA: ${ORION_DRONE_PORTA_WEBRTC:-8189}
+      ORION_DRONE_SRT_PORTA: ${ORION_DRONE_PORTA_SRT:-}
       ORION_DRONE_HLS: http://drone:8888
       ORION_DRONE_REGISTRAZIONI: /drone-registrazioni
+      ORION_DRONE_REGISTRO: /drone-registro/mediamtx.log
     volumes:
       - ./dati:/dati
       - ./chiave:/chiave
@@ -58,6 +60,7 @@ services:
       - ./agente/richieste:/agente/richieste
       - ./agente/stato:/agente/stato:ro
       - ./drone/registrazioni:/drone-registrazioni
+      - ./drone/registro:/drone-registro
     ports: ["127.0.0.1:${ORION_PORTA:?}:3000"]
     depends_on:
       db:
@@ -66,10 +69,12 @@ services:
     mem_limit: ${ORION_MEMORIA:-1g}
     logging: *log
 
-  # Il drone: si accende con COMPOSE_PROFILES=drone (attiva-drone.sh). RTMP e WebRTC sono le uniche
+  # Il drone: si accende con COMPOSE_PROFILES=drone (attiva-drone.sh). RTMP, SRT e WebRTC sono le uniche
   # porte pubbliche; l'API e il WHEP restano nella rete dei container, solo per ORION.
   drone:
-    image: ${ORION_MEDIAMTX_IMMAGINE:-bluenviron/mediamtx:1.15.3}
+    # La versione con ffmpeg: converte per la sala il video dei droni che i browser non mostrano (H.265, B-frame).
+    # Dalla 1.21.1 MediaMTX regge i SEI staccati dei DJI, che prima bloccavano il WebRTC sul primo fotogramma.
+    image: ${ORION_MEDIAMTX_IMMAGINE:-bluenviron/mediamtx:1.21.4-ffmpeg}
     profiles: [drone]
     restart: unless-stopped
     user: "${ORION_UID:?}:${ORION_UID:?}"
@@ -79,16 +84,25 @@ services:
     environment:
       MTX_AUTHHTTPADDRESS: http://app:3000/api/drone/autorizza?s=${ORION_DRONE_SEGRETO:-}
       MTX_WEBRTCADDITIONALHOSTS: ${ORION_DRONE_HOST:-}
+      ORION_DRONE_SEGRETO: ${ORION_DRONE_SEGRETO:-}
       # Il browser riceve questa porta nei candidati: dentro e fuori deve essere la stessa.
       MTX_WEBRTCLOCALUDPADDRESS: :${ORION_DRONE_PORTA_WEBRTC:-8189}
+      MTX_SRT: ${ORION_DRONE_SRT:-no}
+      ORION_DRONE_CONVERTI: ${ORION_DRONE_CONVERTI:-auto}
+      # Con debug MediaMTX scrive di più; si cambia solo a container fermo: dall'API chiuderebbe le dirette in corso.
+      MTX_LOGLEVEL: ${ORION_DRONE_LOG_LIVELLO:-info}
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro
+      - ./drone-converti.sh:/orion/drone-converti.sh:ro
       - ./drone/registrazioni:/registrazioni
+      - ./drone/registro:/registro
     ports:
       - "${ORION_DRONE_PORTA_RTMP:-1935}:1935/tcp"
       - "${ORION_DRONE_PORTA_WEBRTC:-8189}:${ORION_DRONE_PORTA_WEBRTC:-8189}/udp"
+      # Senza porta SRT riservata resta su una porta a caso di 127.0.0.1: un'istanza di prima non si scontra con le altre.
+      - "${ORION_DRONE_SRT_ASCOLTO:-127.0.0.1}:${ORION_DRONE_PORTA_SRT:-}:8890/udp"
     networks: [drone]
-    mem_limit: ${ORION_MEMORIA_DRONE:-256m}
+    mem_limit: ${ORION_MEMORIA_DRONE:-1g}
     logging: *log
 
 networks:

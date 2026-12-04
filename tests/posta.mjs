@@ -1,7 +1,8 @@
 // La posta non esce mai in chiaro verso un server che non è sulla stessa macchina, e le email dei link arrivano giuste.
 //   ORION_URL=http://localhost:3010 ORION_ADMIN_PASSWORD=... node tests/posta.mjs
 // Avvia tests/posta-finta.mjs sulla porta ORION_POSTA_PORTA (di serie 2527), sulla stessa macchina del server.
-// Cambia le impostazioni della posta e le rimette; crea ed elimina un volontario.
+// Cambia le impostazioni della posta e le rimette; crea ed elimina un volontario. Con il server avviato con
+// ORION_POSTA_ATTESA_MS=2500 prova anche un server di posta che conferma troppo tardi (porta successiva).
 
 import { avviaPostaFinta } from './posta-finta.mjs';
 import { accediConFetch, PASSWORD_PROVA, PASSWORD_PROVA_NUOVA } from './accesso-prova.mjs';
@@ -84,6 +85,21 @@ try {
     const scarto = Math.abs(mediana(esistente) - mediana(inesistente));
     verifica('il recupero risponde nello stesso tempo per chi esiste e chi no (scarto sotto i 50 ms)', scarto < 50,
         `${Math.round(mediana(esistente))} ms contro ${Math.round(mediana(inesistente))} ms`);
+
+    if (process.env.ORION_POSTA_ATTESA_MS) {
+        // Antispam e controllo dei link: il server prende il messaggio e lo conferma dopo l'attesa di ORION.
+        const lenta = avviaPostaFinta(PORTA + 1, undefined, { ritardoMs: Number(process.env.ORION_POSTA_ATTESA_MS) + 2500 });
+        await lenta.pronto;
+        try {
+            await chiama('/api/branding/settings', { method: 'PUT', token: admin, body: { ...smtp, smtp_host: '127.0.0.1', smtp_port: String(PORTA + 1) } });
+            const tardi = await chiama(`/api/admin/users/${creato.id}/reset-password`, { method: 'POST', token: admin, body: {} });
+            verifica('con un server che conferma tardi ORION non dice che l\'email non è partita', tardi.stato === 200 && tardi.corpo?.emailSent === false
+                && /ha ricevuto l'email ma non ha confermato/.test(tardi.corpo?.emailError || '') && !/connettersi/.test(tardi.corpo?.emailError || ''), tardi.corpo);
+            verifica('e infatti il messaggio è arrivato al server', lenta.messaggi().some(m => /Ripristino Password/.test(m)), lenta.messaggi().length);
+        } finally {
+            await lenta.chiudi();
+        }
+    }
 } finally {
     if (creato?.id) await chiama(`/api/users/${creato.id}`, { method: 'DELETE', token: admin, body: { beni: [] } });
     await chiama('/api/branding/settings', { method: 'PUT', token: admin, body: {

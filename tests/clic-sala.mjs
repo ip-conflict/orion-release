@@ -216,8 +216,10 @@ async function moduli() {
             await p.click('#top-menu-btn'); await assesta(p, 400);
             const voci = (await p.locator('#menu-scorrevole .sidebar-menu li:visible a').allTextContents()).map(t => t.trim());
             await p.keyboard.press('Escape');
-            const sbagliate = Object.entries(VOCE_MENU).filter(([m, etichetta]) => voci.includes(etichetta) !== accesi[m]).map(([, e]) => e);
-            verifica(`${nome}: il menu ha solo le voci dei moduli accesi`, sbagliate.length === 0, voci.join('|'));
+            // Le funzioni si preparano prima di accendere il modulo: chi le organizza le trova nel menu anche a modulo spento.
+            const attesa = (m) => (m === 'funzioni' ? true : accesi[m]);
+            const sbagliate = Object.entries(VOCE_MENU).filter(([m, etichetta]) => voci.includes(etichetta) !== attesa(m)).map(([, e]) => e);
+            verifica(`${nome}: il menu ha solo le voci dei moduli accesi, più Funzioni da preparare`, sbagliate.length === 0, voci.join('|'));
             verifica(`${nome}: pulsante Funzioni della sala`, await p.isVisible('#funzioni-btn') === accesi.funzioni);
             verifica(`${nome}: Orion Voice in sala`, (await p.locator('#pannello-voce').count() > 0) === accesi.voce);
             for (const [m, pg] of Object.entries(PAGINA)) {

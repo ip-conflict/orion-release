@@ -7,12 +7,14 @@ export const GENERALE = 'generale';
 export const AVVISI = 'avvisi';
 export const canaleSquadra = (id) => `squadra:${id}`;
 export const canaleDiretto = (userId) => `diretto:${userId}`;
+export const canalePermanente = (id) => `permanente:${id}`;
 
 export function tipoCanale(id) {
     if (id === GENERALE) return 'generale';
     if (id === AVVISI) return 'avviso';
     if (/^squadra:\d+$/.test(id)) return 'squadra';
     if (/^diretto:\d+$/.test(id)) return 'diretto';
+    if (/^permanente:\d+$/.test(id)) return 'permanente';
     return null;
 }
 
@@ -22,7 +24,7 @@ export function ruoloVoce(profilo) {
     const esterno = profilo.ruoli.includes('esterno');
     return {
         esterno,
-        sala: profilo.squadra?.coc === true,
+        sala: profilo.squadra?.coc === true || (!esterno && profilo.permessi.includes('voce.sala')),
         coordinatore: !esterno && profilo.permessi.includes('emergenze.apertura'),
         caposquadra: profilo.squadra?.coc === false && profilo.squadra.caposquadra === true
     };
@@ -31,31 +33,66 @@ export function ruoloVoce(profilo) {
 // Il volontario parla sulla sua squadra; il generale lo sentono tutti, ma ci parlano solo sala,
 // chi coordina e capisquadra, perché non diventi il traffico di tutte le squadre. Gli avvisi
 // arrivano a tutti, ma li manda solo chi coordina.
-export function canaliDi(profilo, { squadre = [], diretti = [] } = {}) {
+// Con perSquadra spento (le associazioni piccole) le squadre non hanno un canale: tutti parlano sul generale.
+// I canali permanenti si aggiungono a quelli dell'emergenza; durante un'emergenza chi è in squadra li
+// ha in pausa, e il tasto grande resta sulla squadra.
+export function canaliDi(profilo, { squadre = [], diretti = [], emergenza = true, permanenti = false, perSquadra = true } = {}) {
     const r = ruoloVoce(profilo);
     const canali = new Map();
     const aggiungi = (id, nome, parla, extra = {}) => {
         const prima = canali.get(id);
         canali.set(id, { ...prima, ...extra, id, tipo: tipoCanale(id), nome: prima?.nome ?? nome, parla: parla || prima?.parla === true });
     };
+    const mieiPermanenti = permanenti ? profilo.permanenti || [] : [];
+    const casa = mieiPermanenti.find(c => c.id === profilo.voce_casa) || mieiPermanenti[0];
+    const inPausa = emergenza && !!profilo.squadra && !profilo.squadra.coc;
+    const aggiungiPermanenti = () => {
+        for (const c of mieiPermanenti) {
+            aggiungi(canalePermanente(c.id), c.nome, true, { primo_piano: !emergenza && c === casa, responsabile: c.responsabile, in_pausa: inPausa });
+        }
+    };
+    if (!emergenza) {
+        aggiungiPermanenti();
+        return [...canali.values()];
+    }
 
     const squadra = profilo.squadra && !profilo.squadra.coc ? profilo.squadra : null;
-    if (squadra) aggiungi(canaleSquadra(squadra.id), squadra.nome_radio, !(r.esterno && profilo.voce_parla === false), { primo_piano: true });
-
-    if (r.sala) {
-        for (const s of squadre) aggiungi(canaleSquadra(s.id), s.nome_radio, true);
+    const parlaInSquadra = !(r.esterno && profilo.voce_parla === false);
+    if (perSquadra) {
+        if (squadra) aggiungi(canaleSquadra(squadra.id), squadra.nome_radio, parlaInSquadra, { primo_piano: true });
+        if (r.sala) {
+            for (const s of squadre) aggiungi(canaleSquadra(s.id), s.nome_radio, true);
+        }
+        if (r.sala || r.coordinatore || squadra) aggiungi(GENERALE, 'Generale', r.sala || r.coordinatore || r.caposquadra);
+    } else if (r.sala || r.coordinatore || squadra) {
+        aggiungi(GENERALE, 'Generale', r.sala || r.coordinatore || (squadra && parlaInSquadra), squadra ? { primo_piano: true } : {});
     }
-    if (r.sala || r.coordinatore || squadra) aggiungi(GENERALE, 'Generale', r.sala || r.coordinatore || r.caposquadra);
     if (r.sala || r.coordinatore || squadra) aggiungi(AVVISI, 'Avvisi a tutti', r.sala || r.coordinatore);
 
     for (const d of diretti) {
         if (d.user_id === profilo.id) aggiungi(canaleDiretto(d.user_id), 'Diretto con la sala', true);
         else if (r.sala || r.coordinatore) aggiungi(canaleDiretto(d.user_id), d.nome, true);
     }
+    aggiungiPermanenti();
     return [...canali.values()];
 }
 
+// Chi ascolta soltanto (l'esterno senza "Può parlare") l'emergenza la manda lo stesso sul suo canale: la squadra,
+// il diretto, o il generale quando è l'unico canale (primo_piano). Sugli altri generali e sugli avvisi no, arriverebbe a tutti.
+export function puoParlareSu(info, priorita) {
+    if (!info) return false;
+    if (info.parla) return true;
+    return priorita === 'emergenza' && (['squadra', 'diretto'].includes(info.tipo) || (info.tipo === 'generale' && info.primo_piano === true));
+}
+
+// Non disturbare scaduto vale come in ascolto: lo scadere non aspetta il giro che lo scrive nel database.
+export function statoVoceDi(profilo) {
+    const scaduto = profilo.voce_stato_fino && new Date(profilo.voce_stato_fino) <= new Date();
+    return scaduto ? 'in_ascolto' : (profilo.voce_stato || 'in_ascolto');
+}
+
 export function prioritaConsentita(profilo, canale, priorita) {
+    if (tipoCanale(canale) === 'permanente') return priorita === 'normale';
     const r = ruoloVoce(profilo);
     if (priorita === 'emergenza') return true;
     if (canale === AVVISI) return priorita === 'alta';
@@ -63,11 +100,21 @@ export function prioritaConsentita(profilo, canale, priorita) {
     return priorita === 'normale';
 }
 
-// Chi può aprire un canale diretto, e con chi: con chiunque sia in una squadra.
 export const apreDiretti = (profilo) => {
     const r = ruoloVoce(profilo);
     return r.sala || r.coordinatore;
 };
+// Anche un coordinatore fuori dalle squadre: la sala deve poterlo chiamare mentre è in giro.
+export const riceveDiretti = (profilo) => profilo.attivo === true
+    && ((profilo.squadra && !profilo.squadra.coc) || ruoloVoce(profilo).coordinatore);
+
+export function nomeRuoloVoce(profilo) {
+    const r = ruoloVoce(profilo);
+    if (r.coordinatore) return 'Coordinatore';
+    if (r.sala) return 'Sala radio';
+    if (r.caposquadra) return 'Caposquadra';
+    return r.esterno ? 'Esterno' : 'Volontario';
+}
 
 export async function leggiProfili(pool, ids) {
     if (!ids.length) return new Map();
@@ -75,6 +122,10 @@ export async function leggiProfili(pool, ids) {
         SELECT u.id, u.username, u.nome, u.cognome,
                COALESCE(u.is_active, true) AND u.eliminato_il IS NULL AS attivo,
                (EXTRACT(EPOCH FROM u.sessioni_valide_dal) * 1000)::bigint AS valide_dal, u.voce_parla,
+               u.voce_stato, u.voce_stato_fino, u.voce_casa,
+               COALESCE((SELECT json_agg(json_build_object('id', c.id, 'nome', c.nome, 'responsabile', m.responsabile, 'entrato_il', m.entrato_il) ORDER BY c.nome)
+                           FROM voce_canali_membri m JOIN voce_canali c ON c.id = m.canale_id
+                          WHERE m.user_id = u.id AND c.chiuso_il IS NULL AND (c.scade_il IS NULL OR c.scade_il > NOW())), '[]'::json) AS permanenti,
                ARRAY(SELECT ruolo::text FROM utenti_ruoli WHERE user_id = u.id) AS ruoli,
                ARRAY(SELECT permesso FROM utenti_permessi WHERE user_id = u.id) AS permessi_in_piu,
                sm.squadra_id, sm.caposquadra, sm.joined_at, s.nome_radio, s.coc
@@ -90,6 +141,7 @@ export async function leggiProfili(pool, ids) {
         attivo: u.attivo === true,
         valide_dal: u.valide_dal == null ? null : Number(u.valide_dal),
         voce_parla: u.voce_parla !== false,
+        voce_stato: u.voce_stato, voce_stato_fino: u.voce_stato_fino, voce_casa: u.voce_casa, permanenti: u.permanenti,
         ruoli: u.ruoli,
         permessi: permessiDi(u.ruoli, u.permessi_in_piu),
         squadra: u.squadra_id ? {
@@ -110,5 +162,6 @@ export async function leggiDiretti(pool, emergencyId) {
     return (await pool.query(`
         SELECT d.user_id, TRIM(CONCAT(u.nome, ' ', u.cognome)) AS nome
           FROM voce_diretti d JOIN users u ON u.id = d.user_id
-         WHERE d.emergency_id = $1 AND d.chiuso_il IS NULL AND COALESCE(u.is_active, true) AND u.eliminato_il IS NULL`, [emergencyId])).rows;
+         WHERE d.emergency_id = $1 AND d.chiuso_il IS NULL AND COALESCE(u.is_active, true) AND u.eliminato_il IS NULL
+         ORDER BY d.aperto_il DESC`, [emergencyId])).rows;
 }

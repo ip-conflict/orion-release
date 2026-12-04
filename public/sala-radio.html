@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sala radio - ORION</title>
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <script src="/js/sala-radio-tema.js"></script>
+    <link rel="stylesheet" href="/css/theme.css">
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/css/componenti.css">
+    <link rel="stylesheet" href="/css/voce.css">
+    <link rel="stylesheet" href="/css/sala-radio.css">
+</head>
+<body data-voce="sala-radio" class="sala-radio">
+    <header class="sr-testa">
+        <a href="/centro-operativo.html" class="sr-icona" title="Torna al centro operativo" aria-label="Torna al centro operativo"><i class="fas fa-arrow-left" aria-hidden="true"></i></a>
+        <h1>Sala radio</h1>
+        <span id="sr-emergenza" class="sr-emergenza"></span>
+        <span id="sr-collegamento" class="sr-collegamento" role="status"></span>
+        <span class="sr-spazio"></span>
+        <button type="button" id="sr-rubrica-btn" class="sr-bottone"><i class="fas fa-address-book" aria-hidden="true"></i> Rubrica · <span id="sr-in-ascolto">0</span> in ascolto</button>
+        <button type="button" id="sr-avviso-btn" class="sr-bottone"><i class="fas fa-bullhorn" aria-hidden="true"></i> Avviso a tutti…</button>
+        <button type="button" id="sr-impostazioni-btn" class="sr-icona" title="Impostazioni della sala radio" aria-label="Impostazioni della sala radio"><i class="fas fa-sliders" aria-hidden="true"></i></button>
+        <button type="button" id="sr-schermo-btn" class="sr-icona" title="Schermo intero" aria-label="Schermo intero"><i class="fas fa-expand" aria-hidden="true"></i></button>
+    </header>
+
+    <div id="sr-avvisi" class="sr-avvisi" data-avvisi aria-live="polite"></div>
+    <div id="sr-fasce" class="sr-fasce"></div>
+    <div id="sr-vuota" class="sr-vuota" hidden></div>
+
+    <div id="sr-pagina" class="sr-pagina" hidden>
+        <div id="sr-sos-presi" class="sr-sos-presi"></div>
+        <section id="sr-ti-parla" class="sr-ti-parla" aria-live="polite"></section>
+        <main class="sr-corpo">
+            <section class="sr-colonna" aria-labelledby="sr-titolo-squadre">
+                <h2 id="sr-titolo-squadre">Canali</h2>
+                <ul id="sr-squadre" class="sr-elenco"></ul>
+            </section>
+            <section class="sr-colonna" aria-labelledby="sr-titolo-persone">
+                <h2 id="sr-titolo-persone">Persone</h2>
+                <div id="sr-persone"></div>
+            </section>
+            <section class="sr-scelto" aria-label="Canale scelto">
+                <div id="sr-riquadro"></div>
+                <h2 id="sr-storico-titolo">Storico del Generale</h2>
+                <ol id="sr-storico" class="sr-storico"></ol>
+            </section>
+        </main>
+        <footer class="sr-piede">
+            <button type="button" id="sr-generale" class="sr-tasto-generale"></button>
+        </footer>
+    </div>
+
+    <aside id="sr-rubrica" class="sr-cassetto" hidden aria-labelledby="sr-titolo-rubrica">
+        <div class="sr-cassetto-testa">
+            <h2 id="sr-titolo-rubrica">Rubrica</h2>
+            <button type="button" id="sr-rubrica-chiudi" class="sr-icona" aria-label="Chiudi la rubrica"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+        </div>
+        <input type="search" id="sr-rubrica-cerca" placeholder="Cerca per nome o squadra" aria-label="Cerca nella rubrica">
+        <ul id="sr-rubrica-elenco" class="sr-elenco"></ul>
+    </aside>
+
+    <dialog id="sr-avviso" class="sr-dialogo" aria-labelledby="sr-titolo-avviso">
+        <h2 id="sr-titolo-avviso">Avviso a tutti</h2>
+        <p>Lo sentono tutti, squadre e sala, con priorità alta: interrompe chi sta ascoltando altro.</p>
+        <div id="sr-avviso-tasto"></div>
+        <form method="dialog"><button class="sr-bottone">Chiudi</button></form>
+    </dialog>
+
+    <dialog id="sr-impostazioni" class="sr-dialogo" aria-labelledby="sr-titolo-impostazioni">
+        <h2 id="sr-titolo-impostazioni">Impostazioni della sala radio</h2>
+        <fieldset>
+            <legend>Quando arriva un messaggio mentre ne suona un altro</legend>
+            <label><input type="radio" name="sr-coda" value="subito"> Suona appena possibile, uno dopo l'altro</label>
+            <label><input type="radio" name="sr-coda" value="silenzio"> Suona solo quando nessuno sta parlando</label>
+            <label><input type="radio" name="sr-coda" value="a_mano"> Resta da ascoltare: lo suono io dallo storico</label>
+            <p class="sr-nota">Un SOS suona sempre, davanti a tutto.</p>
+        </fieldset>
+        <fieldset>
+            <legend>Il suono</legend>
+            <label>Squadre e diretti in cuffia
+                <select id="sr-lato">
+                    <option value="-0.7">a sinistra</option>
+                    <option value="0.7">a destra</option>
+                    <option value="0">al centro</option>
+                </select>
+            </label>
+            <label>Volume di squadre e diretti rispetto al Generale
+                <input type="range" id="sr-livello" min="0.3" max="1" step="0.05">
+            </label>
+            <label>Volume generale
+                <input type="range" id="sr-volume" min="0" max="1.5" step="0.05">
+            </label>
+        </fieldset>
+        <fieldset>
+            <legend>Aspetto</legend>
+            <label><input type="radio" name="sr-tema" value="dark"> Scuro</label>
+            <label><input type="radio" name="sr-tema" value="light"> Chiaro</label>
+        </fieldset>
+        <form method="dialog"><button class="sr-bottone">Chiudi</button></form>
+    </dialog>
+
+    <script src="/vendor/js-cookie/js.cookie.min.js"></script>
+    <script src="/js/apiHelper.js"></script>
+    <script src="/websocket.js"></script>
+    <script type="module" src="/js/sala-radio.js"></script>
+</body>
+</html>

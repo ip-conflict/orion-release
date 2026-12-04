@@ -1,7 +1,11 @@
-# MediaMTX per il drone di un'istanza ORION: riceve la diretta in RTMP, la dà alla sala in WebRTC
-# passando da ORION, registra per l'emergenza. Chi può trasmettere e guardare lo decide ORION
+# MediaMTX per il drone di un'istanza ORION: riceve la diretta in RTMP, la rende leggibile ai browser
+# (drone-converti.sh), la dà alla sala in WebRTC passando da ORION, registra per l'emergenza. Chi può trasmettere e guardare lo decide ORION
 # (authHTTPAddress, messo da compose.yaml con il segreto dell'istanza).
+# Il registro va anche su file, che ORION mostra nella pagina Sistema. Il livello resta info: cambiarlo
+# da API ricarica i server e stacca i droni in onda.
 logLevel: info
+logDestinations: [stdout, file]
+logFile: /registro/mediamtx.log
 
 authMethod: http
 authHTTPExclude:
@@ -16,7 +20,11 @@ metrics: no
 pprof: no
 playback: no
 
-rtsp: no
+# Solo dentro il container, per drone-converti.sh: legge drone/<chiave> e scrive sala/<chiave>.
+rtsp: yes
+rtspAddress: 127.0.0.1:8554
+rtspTransports: [tcp]
+rtspEncryption: "no"
 # HLS per l'app: passa da ORION sulla 443 (rotta /api/drone/dirette/:id/hls), la porta resta nella rete dei container.
 hls: yes
 hlsAddress: :8888
@@ -25,7 +33,9 @@ hlsVariant: lowLatency
 hlsSegmentCount: 7
 hlsSegmentDuration: 1s
 hlsPartDuration: 200ms
+# SRT si accende da compose (MTX_SRT) solo quando attiva-drone.sh ha riservato e aperto la sua porta.
 srt: no
+srtAddress: :8890
 rtmp: yes
 rtmpAddress: :1935
 rtmpEncryption: "no"
@@ -41,7 +51,7 @@ pathDefaults:
   # Chi ha la chiave non butta fuori il drone in onda per trasmettere al suo posto (di serie MediaMTX lo lascia fare).
   overridePublisher: no
   # Le registrazioni le raccoglie ORION, che le cifra e le lega all'emergenza: qui non scadono da sole.
-  record: yes
+  record: no
   recordPath: /registrazioni/%path/%Y-%m-%d_%H-%M-%S-%f
   recordFormat: fmp4
   recordPartDuration: 1s
@@ -50,4 +60,11 @@ pathDefaults:
   recordDeleteAfter: 0s
 
 paths:
-  "~^drone/[A-Za-z0-9_-]{24,64}$":
+  # Quello che manda il pilota: lo si guarda solo finché sala/ non è pronto.
+  "~^drone/([A-Za-z0-9_-]{24,64})$":
+    # runOnReady e non runOnAvailable, il nome nuovo: la 1.15.3, a cui si può tornare con ORION_MEDIAMTX_IMMAGINE, non lo conosce.
+    runOnReady: sh /orion/drone-converti.sh
+    runOnReadyRestart: yes
+  # Lo stesso video, copiato o convertito in H.264 senza B-frame: si guarda e si registra questo.
+  "~^sala/([A-Za-z0-9_-]{24,64})$":
+    record: yes

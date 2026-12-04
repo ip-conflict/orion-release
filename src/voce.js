@@ -10,14 +10,15 @@ import { haRuolo, tokenSuperato } from './autenticazione.js';
 import { ChiaveNonDisponibile, cifra, inviaFile } from './cifratura.js';
 import { pool } from './db.js';
 import { RADICE_DATI } from './percorsi.js';
-import { haPermesso } from './permessi.js';
+import { haPermesso, sqlHaPermesso } from './permessi.js';
 import { impronta } from './pubbliche.js';
 import { activeEmergency } from './statoEmergenza.js';
 import { aggiungiPercorsoUpgrade, avvisaClienti, utenteDiSessione } from './tempoReale.js';
 import {
-    AVVISI, apreDiretti, canaleDiretto, canaliDi, leggiDiretti, leggiProfili, leggiSquadre,
-    numeroCanale, prioritaConsentita, ruoloVoce, tipoCanale
+    AVVISI, apreDiretti, canaleDiretto, puoParlareSu, canalePermanente, canaleSquadra, canaliDi, leggiDiretti, leggiProfili, leggiSquadre,
+    nomeRuoloVoce, numeroCanale, prioritaConsentita, riceveDiretti, ruoloVoce, statoVoceDi, tipoCanale
 } from './voceCanali.js';
+import { ACTIVE_REPORT_STATUSES_BACKEND, ETICHETTA_STATO_SQUADRA } from './costanti.js';
 import { campioniPacchetto, scriviOggOpus } from './voceOgg.js';
 import { DURATA_MASSIMA_MS, creaParola } from './voceParola.js';
 import { leggiConfigSegreteria } from './configSegreteria.js';
@@ -52,6 +53,9 @@ const MAX_TOKEN_PER_PERSONA = 3;
 // accumulerebbero riaprendo il collegamento. Chi perde la rete ne lascia uno, che poi riprende.
 const MAX_APERTI_PER_PERSONA = 3;
 const CHIUSURA = { spenta: 4000, altroTelefono: 4001, emergenzaChiusa: 4002, sessione: 4003 };
+// Passato questo tempo senza che la sala lo prenda in carico, l'SOS arriva anche a coordinatori e capisquadra.
+const ALLARGA_SOS_MS = Number(process.env.ORION_SOS_ALLARGA_MS) || 30_000;
+let notificheVoce = null;
 
 const wssVoce = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 });
 const parola = creaParola();
@@ -59,11 +63,42 @@ const trasmissioni = new Map();
 const inviiRecenti = new Map();
 const richiesteRecenti = new Map();
 let ultimoStatoModulo = { valore: false, letto: 0 };
-let contesto = { squadre: [], diretti: [] };
+let contesto = { squadre: [], diretti: [], emergenza: false, permanenti: false, perSquadra: true };
+let ultimoStatoCanali = { valore: false, letto: 0 };
+let ultimoStatoSquadre = { valore: true, letto: 0 };
 
 // Chi spegne la voce dalle Impostazioni non deve aspettare che scada la lettura tenuta da parte.
 export function dimenticaStatoModuloVoce() {
     ultimoStatoModulo = { valore: false, letto: 0 };
+    ultimoStatoCanali = { valore: false, letto: 0 };
+    ultimoStatoSquadre = { valore: true, letto: 0 };
+}
+
+export async function moduloCanaliAcceso() {
+    if (Date.now() - ultimoStatoCanali.letto < 5_000) return ultimoStatoCanali.valore;
+    const r = await pool.query("SELECT setting_value FROM branding_settings WHERE setting_key = 'voce_canali_enabled'");
+    ultimoStatoCanali = { valore: String(r.rows[0]?.setting_value) === 'true', letto: Date.now() };
+    return ultimoStatoCanali.valore;
+}
+
+// Di serie ogni squadra ha il suo canale: chi non lo vuole lo spegne, e non scrive niente finché non lo tocca.
+export async function canaliDiSquadraAccesi() {
+    if (Date.now() - ultimoStatoSquadre.letto < 5_000) return ultimoStatoSquadre.valore;
+    const r = await pool.query("SELECT setting_value FROM branding_settings WHERE setting_key = 'voce_canali_squadra'");
+    ultimoStatoSquadre = { valore: String(r.rows[0]?.setting_value) !== 'false', letto: Date.now() };
+    return ultimoStatoSquadre.valore;
+}
+
+async function aggiornaContesto() {
+    const emergenza = activeEmergency;
+    const [permanenti, perSquadra] = await Promise.all([moduloCanaliAcceso(), canaliDiSquadraAccesi()]);
+    if (!emergenza) {
+        contesto = { squadre: [], diretti: [], emergenza: false, permanenti, perSquadra };
+        return contesto;
+    }
+    const [squadre, diretti] = await Promise.all([leggiSquadre(pool), leggiDiretti(pool, emergenza.id)]);
+    contesto = { squadre, diretti, emergenza: true, permanenti, perSquadra };
+    return contesto;
 }
 
 export async function moduloVoceAcceso() {
@@ -80,14 +115,15 @@ function tokenVoceDa(intestazione) {
     return token && token.length <= 200 ? token : null;
 }
 
-async function leggiTokenVoce(token, emergencyId) {
+// Vale per la persona, non per un'emergenza: quali canali le spettano lo decide il server ogni volta.
+async function leggiTokenVoce(token) {
     const r = await pool.query(
         `SELECT t.id, t.user_id, (EXTRACT(EPOCH FROM t.creato_il) * 1000)::bigint AS creato
            FROM token_voce t JOIN users u ON u.id = t.user_id
-          WHERE t.impronta = $1 AND t.emergency_id = $2
+          WHERE t.impronta = $1
             AND COALESCE(u.is_active, true) AND u.eliminato_il IS NULL
             AND (u.sessioni_valide_dal IS NULL OR t.creato_il >= u.sessioni_valide_dal)`,
-        [impronta(token), emergencyId]);
+        [impronta(token)]);
     return r.rows[0] || null;
 }
 
@@ -97,11 +133,24 @@ const inviaJson = (ws, dati) => {
     }
 };
 const collegati = () => [...wssVoce.clients].filter(ws => ws.voce?.profilo && ws.readyState === 1);
-const chiAscolta = (canale) => collegati().filter(ws => ws.voce.canali.has(canale));
+
+// Chi è in non disturbare o assente non riceve in diretta: i messaggi restano da ascoltare e arrivano
+// quando torna in ascolto. In emergenza passano solo quelli d'emergenza; i canali permanenti mai, e per
+// chi è in squadra tacciono finché l'emergenza è aperta. Le postazioni web della sala non hanno stati.
+function riceveOra(ws, canale, priorita) {
+    const p = ws.voce.profilo;
+    const permanente = tipoCanale(canale) === 'permanente';
+    if (permanente && contesto.emergenza && p.squadra && !p.squadra.coc) return false;
+    if (!ws.voce.app) return true;
+    const stato = statoVoceDi(p);
+    if (stato === 'in_ascolto') return true;
+    return stato === 'non_disturbare' && !permanente && priorita === 'emergenza';
+}
+const chiAscolta = (canale, priorita = null) => collegati().filter(ws => ws.voce.canali.has(canale) && riceveOra(ws, canale, priorita));
 const diSala = (ws) => { const r = ruoloVoce(ws.voce.profilo); return r.sala || r.coordinatore; };
 
-function rispondiAChiAscolta(canale, dati, tranne = null) {
-    for (const ws of chiAscolta(canale)) if (ws !== tranne) inviaJson(ws, dati);
+function rispondiAChiAscolta(canale, dati, tranne = null, priorita = null) {
+    for (const ws of chiAscolta(canale, priorita)) if (ws !== tranne) inviaJson(ws, dati);
 }
 
 function metaMessaggio(m, extra = {}) {
@@ -163,17 +212,25 @@ async function nuovaTrasmissione(ws, { uuid, canale, priorita, differito, etaMs,
     const emergenza = activeEmergency;
     const tipo = tipoCanale(canale);
     const quando = new Date(Date.now() - (differito ? etaMs : 0)).toISOString();
-    const squadraCanale = tipo === 'squadra' ? numeroCanale(canale) : null;
-    const nomeRadio = squadraCanale ? (contesto.squadre.find(s => s.id === squadraCanale)?.nome_radio ?? null) : null;
+    // Senza canali di squadra chi è in squadra parla sul generale: il messaggio va lo stesso nel diario della sua segnalazione.
+    const squadraDiChiParla = !contesto.perSquadra && tipo === 'generale' && profilo.squadra && !profilo.squadra.coc ? profilo.squadra.id : null;
+    const squadraDelMessaggio = tipo === 'squadra' ? numeroCanale(canale) : squadraDiChiParla;
+    const permanente = tipo === 'permanente' ? numeroCanale(canale) : null;
+    const nomeRadio = squadraDelMessaggio ? (contesto.squadre.find(s => s.id === squadraDelMessaggio)?.nome_radio ?? null) : null;
     const { rows: [m] } = await pool.query(
         `INSERT INTO voce_messaggi (uuid, emergency_id, canale, tipo, squadra_id, nome_radio, persona_id, autore_id, autore_nome,
-                                    autore_squadra, da_sala, report_id, priorita, differito, registrato_il, simulazione, latitudine, longitudine)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+                                    autore_squadra, da_sala, report_id, priorita, differito, registrato_il, simulazione, latitudine, longitudine,
+                                    canale_permanente_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
          RETURNING *`,
-        [uuid, emergenza.id, canale, tipo, squadraCanale, nomeRadio, tipo === 'diretto' ? numeroCanale(canale) : null,
-            profilo.id, profilo.nome, profilo.squadra?.nome_radio ?? null, diSala(ws),
-            await segnalazioneDellaSquadra(squadraCanale, quando), priorita, differito, quando, emergenza.simulazione === true,
-            coordinata(posizione?.lat, 90), coordinata(posizione?.lon, 180)]);
+        [uuid, permanente ? null : emergenza.id, canale, tipo, squadraDelMessaggio, nomeRadio, tipo === 'diretto' ? numeroCanale(canale) : null,
+            profilo.id, profilo.nome, profilo.squadra?.nome_radio ?? null, permanente ? false : diSala(ws),
+            await segnalazioneDellaSquadra(squadraDelMessaggio, quando), priorita, differito, quando, !permanente && emergenza.simulazione === true,
+            permanente ? null : coordinata(posizione?.lat, 90), permanente ? null : coordinata(posizione?.lon, 180), permanente]);
+    if (priorita === 'emergenza' && !permanente) {
+        await pool.query('INSERT INTO voce_sos (messaggio_id, emergency_id) VALUES ($1, $2)', [m.id, emergenza.id]);
+        avvisaClienti('voce_sos', { emergency_id: emergenza.id });
+    }
     const t = { uuid, id: m.id, canale, riga: m, pacchetti: [], ws, userId: profilo.id, diretta: !differito, chiusa: false, timer: null,
         inizio: Date.now(), ultimo: Date.now(), ripreso: differito };
     trasmissioni.set(uuid, t);
@@ -204,13 +261,10 @@ async function chiedeLaParola(ws, richiesta) {
     }
     // L'audio era nella memoria di un server che nel frattempo è ripartito: il telefono lo rimanda da capo.
     if (gia.rows[0]) await pool.query("DELETE FROM voce_messaggi WHERE id = $1 AND stato = 'in_diretta'", [gia.rows[0].id]);
-    if (!activeEmergency) return rifiuta('emergenza', 'L\'emergenza è chiusa.');
+    if (!activeEmergency && tipoCanale(canale) !== 'permanente') return rifiuta('emergenza', 'L\'emergenza è chiusa.');
 
     const info = ws.voce.canali.get(canale);
-    // Chi ascolta soltanto la squadra (l'esterno senza "Può parlare") l'emergenza la manda lo stesso;
-    // sul generale e sugli avvisi no, arriverebbe a tutti.
-    const emergenzaDaChiAscolta = priorita === 'emergenza' && ['squadra', 'diretto'].includes(info?.tipo);
-    if (!info || (!info.parla && !emergenzaDaChiAscolta)) return rifiuta('canale', 'Su questo canale non puoi parlare.');
+    if (!puoParlareSu(info, priorita)) return rifiuta('canale', 'Su questo canale non puoi parlare.');
     if (!prioritaConsentita(ws.voce.profilo, canale, priorita)) return rifiuta('priorita', 'Questa priorità non è per te.');
     if (ws.voce.trasmissione && !ws.voce.trasmissione.chiusa) return rifiuta('richiesta', 'Stai già parlando.');
 
@@ -242,7 +296,7 @@ async function chiedeLaParola(ws, richiesta) {
     }
     inviaJson(ws, { t: 'parla_ok', uuid, id: t.id, ricevuti: 0 });
     t.annunciato = true;
-    rispondiAChiAscolta(canale, { t: 'inizio', messaggio: metaMessaggio(t.riga) }, ws);
+    rispondiAChiAscolta(canale, { t: 'inizio', messaggio: metaMessaggio(t.riga) }, ws, t.riga.priorita);
     annunciaParola(canale);
 }
 
@@ -265,7 +319,7 @@ function riceviPacchetto(ws, dati) {
         trama.writeUInt32BE(t.id, 0);
         trama.writeUInt16BE(seq, 4);
         pacchetto.copy(trama, 6);
-        for (const altro of chiAscolta(t.canale)) {
+        for (const altro of chiAscolta(t.canale, t.riga.priorita)) {
             if (altro !== ws) {
                 try { altro.send(trama, { binary: true }); } catch { /* si riconnette */ }
             }
@@ -297,12 +351,14 @@ async function annullaTrasmissione(ws, { uuid }) {
     if (t.eco) return;
     if (t.diretta && parola.rilascia(t.canale, t.uuid)) annunciaParola(t.canale);
     await pool.query("DELETE FROM voce_messaggi WHERE id = $1 AND stato = 'in_diretta'", [t.id]);
-    if (t.annunciato) rispondiAChiAscolta(t.canale, { t: 'annullato', id: t.id });
+    if (t.annunciato) rispondiAChiAscolta(t.canale, { t: 'annullato', id: t.id }, null, t.riga.priorita);
     inviaJson(ws, { t: 'annullato', uuid });
 }
 
 async function scriviAudio(t) {
-    const relativo = path.join(String(t.riga.emergency_id), `${t.uuid}.ogg`);
+    const relativo = t.riga.canale_permanente_id
+        ? path.join('canali', String(t.riga.canale_permanente_id), `${t.uuid}.ogg`)
+        : path.join(String(t.riga.emergency_id), `${t.uuid}.ogg`);
     const percorso = path.join(CARTELLA_VOCE, relativo);
     const ogg = scriviOggOpus(t.pacchetti, { seriale: t.id, etichette: { TITLE: `${t.riga.autore_nome} ${t.riga.registrato_il}` } });
     let dati = ogg;
@@ -358,7 +414,7 @@ async function chiudiTrasmissione(t, stato, { parolaGiaPresa = false } = {}) {
     if (durata < DURATA_MINIMA_MS) {
         await pool.query("DELETE FROM voce_messaggi WHERE id = $1 AND stato = 'in_diretta'", [t.id]);
         // Chi aveva ricevuto l'inizio lo toglie, anche se nel frattempo la diretta era stata lasciata.
-        if (t.annunciato) rispondiAChiAscolta(t.canale, { t: 'annullato', id: t.id });
+        if (t.annunciato) rispondiAChiAscolta(t.canale, { t: 'annullato', id: t.id }, null, t.riga.priorita);
         inviaJson(t.ws, { t: 'annullato', uuid: t.uuid, motivo: 'breve' });
         return;
     }
@@ -369,9 +425,10 @@ async function chiudiTrasmissione(t, stato, { parolaGiaPresa = false } = {}) {
     const { rows: [m] } = await pool.query(
         `UPDATE voce_messaggi SET stato = $2, durata_ms = $3, file = $4, arrivato_il = NOW(), ritardo_ms = $5 WHERE id = $1 RETURNING *`,
         [t.id, stato, durata, file, ritardo]);
-    inviaJson(t.ws, { t: 'salvato', uuid: t.uuid, id: m.id, stato });
-    if (t.diretta) rispondiAChiAscolta(t.canale, { t: 'fine', id: m.id, durata_ms: durata, stato }, t.ws);
-    else rispondiAChiAscolta(t.canale, { t: 'messaggio', messaggio: metaMessaggio(m) }, t.ws);
+    // Chi parla non riceve né l'inizio né il messaggio degli altri: con i dati qui, lo vede subito nel suo storico.
+    inviaJson(t.ws, { t: 'salvato', uuid: t.uuid, id: m.id, stato, messaggio: metaMessaggio(m) });
+    if (t.diretta) rispondiAChiAscolta(t.canale, { t: 'fine', id: m.id, durata_ms: durata, stato }, t.ws, m.priorita);
+    else rispondiAChiAscolta(t.canale, { t: 'messaggio', messaggio: metaMessaggio(m) }, t.ws, m.priorita);
     scriviNeiDiari(m).catch(e => logger.error(`[Voce] Messaggio ${m.id} non scritto nel diario:`, e));
     accodaTrascrizione(m.id).catch(e => logger.error(`[Voce] Messaggio ${m.id} non messo in coda per la trascrizione:`, e));
 }
@@ -381,7 +438,7 @@ function lasciaLaDiretta(t) {
     t.diretta = false;
     t.ripreso = true;
     if (parola.rilascia(t.canale, t.uuid)) annunciaParola(t.canale);
-    rispondiAChiAscolta(t.canale, { t: 'fine', id: t.id, stato: 'in_ritardo' });
+    rispondiAChiAscolta(t.canale, { t: 'fine', id: t.id, stato: 'in_ritardo' }, null, t.riga.priorita);
 }
 
 // Chi perde la rete a metà frase lascia libero il canale; il messaggio resta aperto e si
@@ -491,17 +548,35 @@ async function comando(ws, testo) {
     }
 }
 
+// I messaggi che una persona può leggere: quelli dell'emergenza aperta sui suoi canali (l'esterno da quando
+// è entrato in squadra) e quelli dei canali permanenti di cui fa parte, da quando ci è entrata.
+const DOVE_MESSAGGI = (p) => `m.canale = ANY($${p}::text[]) AND m.stato <> 'in_diretta'
+    AND ((m.emergency_id = $${p + 1} AND ($${p + 2}::timestamp IS NULL OR m.registrato_il >= $${p + 2}::timestamp))
+      OR EXISTS (SELECT 1 FROM voce_canali_membri vm WHERE vm.canale_id = m.canale_permanente_id AND vm.user_id = $${p + 3}
+                                                        AND m.registrato_il >= vm.entrato_il))`;
+const parametriMessaggi = (profilo, canali) => [canali, activeEmergency?.id ?? null,
+    profilo.ruoli.includes('esterno') ? profilo.squadra?.entrato_il ?? null : null, profilo.id];
+
 async function mandaPersi(ws, ultimo) {
-    const emergenza = activeEmergency;
     const canali = [...ws.voce.canali.keys()];
-    if (!emergenza || !canali.length) return inviaJson(ws, { t: 'persi', messaggi: [] });
-    const dal = ws.voce.profilo.ruoli.includes('esterno') ? ws.voce.profilo.squadra?.entrato_il ?? null : null;
+    if (!canali.length) return inviaJson(ws, { t: 'persi', messaggi: [] });
     const { rows } = await pool.query(
-        `${SELECT_MESSAGGIO}
-          WHERE m.emergency_id = $1 AND m.canale = ANY($2::text[]) AND m.id > $3 AND m.stato <> 'in_diretta'
-            AND ($4::timestamp IS NULL OR m.registrato_il >= $4::timestamp)
-          ORDER BY m.id DESC LIMIT 100`, [emergenza.id, canali, ultimo, dal]);
+        `${SELECT_MESSAGGIO} WHERE ${DOVE_MESSAGGI(2)} AND m.id > $1 ORDER BY m.id DESC LIMIT 100`,
+        [ultimo, ...parametriMessaggi(ws.voce.profilo, canali)]);
     inviaJson(ws, { t: 'persi', messaggi: rows.reverse().map(m => metaMessaggio(m)) });
+}
+
+// Si confronta con quello già detto al telefono: uno stato scaduto vale già "in ascolto" quando lo si legge.
+function annunciaStato(ws) {
+    const stato = statoVoceDi(ws.voce.profilo);
+    if (stato === ws.voce.statoAnnunciato) return;
+    ws.voce.statoAnnunciato = stato;
+    inviaJson(ws, { t: 'mio_stato', ...statoPersonale(ws.voce.profilo) });
+}
+
+function statoPersonale(profilo) {
+    const stato = statoVoceDi(profilo);
+    return { stato, stato_fino: stato === 'in_ascolto' ? null : profilo.voce_stato_fino ?? null, casa: profilo.voce_casa ?? null };
 }
 
 function statoPer(ws) {
@@ -509,7 +584,7 @@ function statoPer(ws) {
     return {
         t: 'stato',
         emergenza: activeEmergency ? { id: activeEmergency.id, codice: activeEmergency.code, simulazione: activeEmergency.simulazione === true } : null,
-        utente: { id: ws.voce.profilo.id, nome: ws.voce.profilo.nome, ...ruoloVoce(ws.voce.profilo) },
+        utente: { id: ws.voce.profilo.id, nome: ws.voce.profilo.nome, ...ruoloVoce(ws.voce.profilo), ...statoPersonale(ws.voce.profilo) },
         canali,
         parola: Object.fromEntries(canali.map(c => [c.id, parola.di(c.id)]).filter(([, chi]) => chi)
             .map(([id, chi]) => [id, { nome: chi.nome, squadra: chi.squadra, sala: chi.sala, priorita: chi.priorita }]))
@@ -551,8 +626,14 @@ async function collegato(ws) {
     const profilo = (await leggiProfili(pool, [ws.voce.userId])).get(ws.voce.userId);
     if (!profilo?.attivo) return ws.close(CHIUSURA.sessione, 'account');
     ws.voce.profilo = profilo;
+    if (contesto.emergenza !== !!activeEmergency) await aggiornaContesto();
     ws.voce.canali = new Map(canaliDi(profilo, contesto).map(c => [c.id, c]));
+    if (!ws.voce.canali.size) {
+        inviaJson(ws, { t: 'chiuso', motivo: 'emergenza_chiusa', messaggio: 'Nessun canale per te: la voce si spegne.' });
+        return ws.close(CHIUSURA.emergenzaChiusa, 'senza canali');
+    }
     ws.voce.firmaCanali = JSON.stringify([...ws.voce.canali.values()]);
+    ws.voce.statoAnnunciato = statoVoceDi(profilo);
     inviaJson(ws, statoPer(ws));
     // Agli altri si mandano solo i cambiamenti: chi arriva adesso ha bisogno del quadro intero.
     if (diSala(ws)) inviaJson(ws, { t: 'presenze', canali: calcolaPresenze() });
@@ -568,17 +649,17 @@ async function gestisciUpgrade(request, socket, head) {
     try {
         if (!(await moduloVoceAcceso())) return rifiuta('404 Not Found');
         const emergenza = activeEmergency;
-        if (!emergenza) return rifiuta('409 Conflict');
+        if (!emergenza && !(await moduloCanaliAcceso())) return rifiuta('409 Conflict');
         const tokenVoce = tokenVoceDa(request.headers.authorization);
         let voce;
         if (tokenVoce) {
-            const t = await leggiTokenVoce(tokenVoce, emergenza.id);
+            const t = await leggiTokenVoce(tokenVoce);
             if (!t) return rifiuta('401 Unauthorized');
-            voce = { userId: t.user_id, app: true, creato: Number(t.creato), emergencyId: emergenza.id };
+            voce = { userId: t.user_id, app: true, creato: Number(t.creato), emergencyId: emergenza?.id ?? null };
         } else {
             const utente = (await utenteDiSessione(request))?.utente;
             if (!utente) return rifiuta('401 Unauthorized');
-            voce = { userId: utente.id, app: request.headers['x-orion-client'] === 'app', sessione: utente, emergencyId: emergenza.id };
+            voce = { userId: utente.id, app: request.headers['x-orion-client'] === 'app', sessione: utente, emergencyId: emergenza?.id ?? null };
         }
         wssVoce.handleUpgrade(request, socket, head, (ws) => {
             ws.voce = { ...voce, canali: new Map(), trasmissione: null };
@@ -624,7 +705,7 @@ function calcolaPresenze() {
     const metti = (id, membri) => {
         presenze[id] = { in_ascolto: telefoni.get(id)?.size || 0, membri, postazioni: postazioni.get(id) || 0 };
     };
-    for (const s of contesto.squadre) metti(`squadra:${s.id}`, s.membri);
+    if (contesto.perSquadra) for (const s of contesto.squadre) metti(canaleSquadra(s.id), s.membri);
     for (const d of contesto.diretti) metti(canaleDiretto(d.user_id), 1);
     metti('generale', null);
     metti(AVVISI, null);
@@ -652,18 +733,8 @@ async function controllaCollegati() {
     const acceso = await moduloVoceAcceso();
     const emergenza = activeEmergency;
     if (!acceso) return chiudiTutti(CHIUSURA.spenta, 'voce_spenta', 'La voce è stata spenta dall\'amministratore.');
-    for (const ws of collegati()) {
-        if (!emergenza || ws.voce.emergencyId !== emergenza.id) {
-            inviaJson(ws, { t: 'chiuso', motivo: 'emergenza_chiusa', messaggio: 'L\'emergenza è chiusa: la voce si spegne.' });
-            ws.close(CHIUSURA.emergenzaChiusa, 'emergenza chiusa');
-        }
-    }
-    if (!emergenza) {
-        contesto = { squadre: [], diretti: [] };
-        return;
-    }
-    const [squadre, diretti] = await Promise.all([leggiSquadre(pool), leggiDiretti(pool, emergenza.id)]);
-    contesto = { squadre, diretti };
+    await aggiornaContesto();
+    await pool.query("UPDATE users SET voce_stato = 'in_ascolto', voce_stato_fino = NULL WHERE voce_stato_fino IS NOT NULL AND voce_stato_fino <= NOW()");
     const persone = collegati();
     const profili = await leggiProfili(pool, [...new Set(persone.map(ws => ws.voce.userId))]);
     for (const ws of persone) {
@@ -675,7 +746,21 @@ async function controllaCollegati() {
             continue;
         }
         ws.voce.profilo = profilo;
+        // Tornata in ascolto, anche per una scadenza: il telefono chiede i messaggi tenuti da parte.
+        annunciaStato(ws);
         const canali = canaliDi(profilo, contesto);
+        if (!canali.length) {
+            inviaJson(ws, { t: 'chiuso', motivo: 'emergenza_chiusa', messaggio: emergenza ? 'Non hai più canali: la voce si spegne.' : 'L\'emergenza è chiusa: la voce si spegne.' });
+            ws.close(CHIUSURA.emergenzaChiusa, 'senza canali');
+            continue;
+        }
+        if ((ws.voce.emergencyId ?? null) !== (emergenza?.id ?? null)) {
+            ws.voce.emergencyId = emergenza?.id ?? null;
+            ws.voce.canali = new Map(canali.map(c => [c.id, c]));
+            ws.voce.firmaCanali = JSON.stringify(canali);
+            inviaJson(ws, statoPer(ws));
+            continue;
+        }
         const firma = JSON.stringify(canali);
         if (firma === ws.voce.firmaCanali) continue;
         ws.voce.canali = new Map(canali.map(c => [c.id, c]));
@@ -698,6 +783,88 @@ async function controllaCollegati() {
         else parola.rilascia(scaduta.canale, scaduta.uuid);
     }
     mandaPresenze();
+}
+
+const oraItaliana = (d) => new Date(d).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: process.env.TZ || 'Europe/Rome' });
+
+async function scriviInSala(emergencyId, testo, autore = null) {
+    const { rows: [voce] } = await pool.query(
+        `INSERT INTO diario_sala (emergency_id, testo, autore_id, autore_nome) VALUES ($1, $2, $3, $4)
+         RETURNING id, testo, autore_nome, creata_il`, [emergencyId, testo, autore?.id ?? null, autore?.nome ?? null]);
+    avvisaClienti('nota_sala', { emergency_id: emergencyId, voce });
+}
+
+// Coordinatori e capisquadra dell'emergenza, tranne chi ha chiesto aiuto.
+async function chiDeveSaperloDelSos(autoreId) {
+    const { condizione, parametri } = sqlHaPermesso('emergenze.apertura', 2);
+    const { rows } = await pool.query(
+        `SELECT u.id FROM users u
+          WHERE COALESCE(u.is_active, true) AND u.eliminato_il IS NULL AND u.id <> $1
+            AND (${condizione}
+                 OR EXISTS (SELECT 1 FROM squadra_membri sm JOIN squadre s ON s.id = sm.squadra_id
+                             WHERE sm.username = u.username AND sm.caposquadra AND NOT s.coc))`,
+        [autoreId ?? 0, ...parametri]);
+    return rows.map(r => r.id);
+}
+
+async function allargaSos() {
+    const emergenza = activeEmergency;
+    if (!notificheVoce || !emergenza) return;
+    const { rows } = await pool.query(
+        `UPDATE voce_sos s SET allargato_il = NOW() FROM voce_messaggi m
+          WHERE m.id = s.messaggio_id AND s.emergency_id = $1 AND s.presa_il IS NULL AND s.chiuso_il IS NULL
+            AND s.allargato_il IS NULL AND s.creato_il < NOW() - make_interval(secs => $2)
+          RETURNING s.id, m.id AS messaggio_id, m.autore_id, m.autore_nome, m.autore_squadra, s.creato_il`,
+        [emergenza.id, ALLARGA_SOS_MS / 1000]);
+    for (const sos of rows) {
+        const chi = `${sos.autore_nome}${sos.autore_squadra ? ` (${sos.autore_squadra})` : ''}`;
+        const avvisati = await notificheVoce.notificaA(await chiDeveSaperloDelSos(sos.autore_id), {
+            tipo: 'sos',
+            titolo: `SOS di ${chi}: la sala non ha ancora risposto`,
+            testo: `Ha chiesto aiuto alle ${oraItaliana(sos.creato_il)}. Chiama la sala o la persona.`,
+            riferimento: { tipo: 'voce', id: sos.messaggio_id },
+            chiave: `sos-${sos.id}`
+        });
+        logger.warn(`[Voce] SOS di ${chi} non preso in carico: avvisate ${avvisati} persone fra coordinatori e capisquadra.`);
+        await scriviInSala(emergenza.id, `SOS di ${chi} non preso in carico dopo ${Math.round(ALLARGA_SOS_MS / 1000)} secondi: avvisati ${avvisati} fra coordinatori e capisquadra`);
+    }
+}
+
+// Dopo un invito accettato, un'uscita o un cambio di stato: senza aspettare il giro dei controlli.
+export async function aggiornaPersonaVoce(userId) {
+    const sue = collegati().filter(ws => ws.voce.userId === userId);
+    if (!sue.length) return;
+    const profilo = (await leggiProfili(pool, [userId])).get(userId);
+    if (!profilo) return;
+    for (const ws of sue) {
+        ws.voce.profilo = profilo;
+        annunciaStato(ws);
+        const canali = canaliDi(profilo, contesto);
+        if (!canali.length) {
+            inviaJson(ws, { t: 'chiuso', motivo: 'emergenza_chiusa', messaggio: 'Non hai più canali: la voce si spegne.' });
+            ws.close(CHIUSURA.emergenzaChiusa, 'senza canali');
+            continue;
+        }
+        const firma = JSON.stringify(canali);
+        if (firma === ws.voce.firmaCanali) continue;
+        ws.voce.canali = new Map(canali.map(c => [c.id, c]));
+        ws.voce.firmaCanali = firma;
+        inviaJson(ws, { t: 'canali', canali });
+    }
+}
+
+// Audio e trascrizione di un canale permanente non restano oltre la sua durata.
+export async function pulisciCanaliPermanenti() {
+    const { rows } = await pool.query(
+        `DELETE FROM voce_messaggi m USING voce_canali c
+          WHERE m.canale_permanente_id = c.id AND m.registrato_il < NOW() - make_interval(days => c.conservazione_giorni)
+          RETURNING m.file`);
+    for (const r of rows) {
+        if (!r.file) continue;
+        const percorso = path.join(CARTELLA_VOCE, r.file);
+        if (percorso.startsWith(CARTELLA_VOCE + path.sep)) await fs.promises.rm(percorso, { force: true }).catch(() => {});
+    }
+    if (rows.length) logger.info(`[Voce] Cancellati ${rows.length} messaggi dei canali permanenti oltre la loro durata.`);
 }
 
 export function avviaVoce() {
@@ -726,12 +893,15 @@ export function avviaVoce() {
                 rimastiAMeta = false;
             }
             await controllaCollegati();
+            await allargaSos();
         } catch (e) {
             logger.error('[Voce] Controllo dei collegamenti non riuscito:', e);
         } finally {
             inCorso = false;
         }
     }, CONTROLLO_MS).unref();
+    setInterval(() => pulisciCanaliPermanenti().catch(e => logger.error('[Voce] Pulizia dei canali permanenti non riuscita:', e)),
+        Number(process.env.ORION_CANALI_PULIZIA_MS) || 3_600_000).unref();
 }
 
 async function profiloDi(req) {
@@ -740,12 +910,14 @@ async function profiloDi(req) {
 
 async function canaliDellaRichiesta(req) {
     const profilo = await profiloDi(req);
-    if (!profilo || !activeEmergency) return { profilo, canali: new Map() };
-    if (!contesto.squadre.length) contesto = { squadre: await leggiSquadre(pool), diretti: await leggiDiretti(pool, activeEmergency.id) };
+    if (!profilo) return { profilo, canali: new Map() };
+    if (contesto.emergenza !== !!activeEmergency || (activeEmergency && !contesto.squadre.length)) await aggiornaContesto();
+    else contesto = { ...contesto, permanenti: await moduloCanaliAcceso(), perSquadra: await canaliDiSquadraAccesi() };
     return { profilo, canali: new Map(canaliDi(profilo, contesto).map(c => [c.id, c])) };
 }
 
-export function registraRotteVoce(app) {
+export function registraRotteVoce(app, { notifiche = null } = {}) {
+    notificheVoce = notifiche;
     async function soloSeAcceso(req, res, next) {
         try {
             if (await moduloVoceAcceso()) return next();
@@ -771,11 +943,12 @@ export function registraRotteVoce(app) {
         try {
             const { profilo, canali } = await canaliDellaRichiesta(req);
             res.json({
-                attiva: !!activeEmergency && canali.size > 0,
+                attiva: canali.size > 0,
                 emergenza: activeEmergency ? { id: activeEmergency.id, codice: activeEmergency.code, simulazione: activeEmergency.simulazione === true } : null,
                 ruolo: profilo ? ruoloVoce(profilo) : null,
                 canali: [...canali.values()],
-                apre_diretti: profilo ? apreDiretti(profilo) : false
+                apre_diretti: profilo ? apreDiretti(profilo) : false,
+                ...(profilo ? statoPersonale(profilo) : {})
             });
         } catch (e) {
             logger.error('Errore GET /api/voce/stato:', e);
@@ -785,20 +958,23 @@ export function registraRotteVoce(app) {
 
     app.post('/api/voce/token', soloSeAcceso, async (req, res) => {
         const emergenza = activeEmergency;
-        if (!emergenza) return res.status(409).json({ message: 'La voce c\'è solo a emergenza aperta.' });
+        if (!emergenza && !(await moduloCanaliAcceso())) return res.status(409).json({ message: 'La voce c\'è solo a emergenza aperta.' });
         const dispositivo = typeof req.body?.dispositivo === 'string' ? req.body.dispositivo.slice(0, 100) : null;
         const token = crypto.randomBytes(32).toString('base64url');
         try {
             const { canali } = await canaliDellaRichiesta(req);
-            if (!canali.size) return res.status(403).json({ message: 'Non sei in una squadra: la voce non ha canali per te.' });
+            if (!canali.size) {
+                if (!emergenza) return res.status(409).json({ message: 'La voce c\'è solo a emergenza aperta o in un canale permanente.' });
+                return res.status(403).json({ message: 'Non sei in una squadra: la voce non ha canali per te.' });
+            }
             await pool.query(
                 'INSERT INTO token_voce (user_id, emergency_id, impronta, dispositivo) VALUES ($1, $2, $3, $4)',
-                [req.user.id, emergenza.id, impronta(token), dispositivo]);
+                [req.user.id, emergenza?.id ?? null, impronta(token), dispositivo]);
             await pool.query(
                 `DELETE FROM token_voce WHERE user_id = $1 AND id NOT IN
-                   (SELECT id FROM token_voce WHERE user_id = $1 AND emergency_id = $2 ORDER BY creato_il DESC LIMIT $3)`,
-                [req.user.id, emergenza.id, MAX_TOKEN_PER_PERSONA]);
-            res.status(201).json({ voce: token, emergenza_id: emergenza.id });
+                   (SELECT id FROM token_voce WHERE user_id = $1 ORDER BY creato_il DESC LIMIT $2)`,
+                [req.user.id, MAX_TOKEN_PER_PERSONA]);
+            res.status(201).json({ voce: token, emergenza_id: emergenza?.id ?? null });
         } catch (e) {
             logger.error('Errore POST /api/voce/token:', e);
             res.status(500).json({ message: 'Errore nel preparare la voce per questo telefono.' });
@@ -806,21 +982,16 @@ export function registraRotteVoce(app) {
     });
 
     app.get('/api/voce/messaggi', soloSeAcceso, async (req, res) => {
-        const emergenza = activeEmergency;
-        if (!emergenza) return res.json({ messaggi: [] });
         const prima = req.query.prima === undefined ? null : Number.parseInt(req.query.prima, 10);
         const limite = Math.min(Math.max(Number.parseInt(req.query.limite, 10) || 50, 1), 200);
         try {
             const { profilo, canali } = await canaliDellaRichiesta(req);
             const richiesti = req.query.canale ? [String(req.query.canale)].filter(c => canali.has(c)) : [...canali.keys()];
             if (!richiesti.length) return res.json({ messaggi: [] });
-            const dal = profilo.ruoli.includes('esterno') ? profilo.squadra?.entrato_il ?? null : null;
             const { rows } = await pool.query(
                 `${SELECT_MESSAGGIO}
-                  WHERE m.emergency_id = $1 AND m.canale = ANY($2::text[]) AND m.stato <> 'in_diretta'
-                    AND ($3::int IS NULL OR m.id < $3) AND ($5::timestamp IS NULL OR m.registrato_il >= $5::timestamp)
-                    AND ${FILTRO_TESTO('$6')}
-                  ORDER BY m.id DESC LIMIT $4`, [emergenza.id, richiesti, Number.isInteger(prima) ? prima : null, limite, dal, testoCercato(req)]);
+                  WHERE ${DOVE_MESSAGGI(4)} AND ($1::int IS NULL OR m.id < $1) AND ${FILTRO_TESTO('$3')}
+                  ORDER BY m.id DESC LIMIT $2`, [Number.isInteger(prima) ? prima : null, limite, testoCercato(req), ...parametriMessaggi(profilo, richiesti)]);
             res.json({ messaggi: rows.reverse().map(m => metaMessaggio(m)) });
         } catch (e) {
             logger.error('Errore GET /api/voce/messaggi:', e);
@@ -832,11 +1003,17 @@ export function registraRotteVoce(app) {
         const id = Number.parseInt(req.params.id, 10);
         if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Messaggio non valido.' });
         try {
-            const m = (await pool.query('SELECT id, emergency_id, canale, file, registrato_il FROM voce_messaggi WHERE id = $1', [id])).rows[0];
+            const m = (await pool.query('SELECT id, emergency_id, canale_permanente_id, canale, file, registrato_il FROM voce_messaggi WHERE id = $1', [id])).rows[0];
             if (!m?.file) return res.status(404).json({ message: 'Messaggio non trovato.' });
             const inCorso = activeEmergency && m.emergency_id === activeEmergency.id;
             let consentito = false;
-            if (inCorso) {
+            // Un canale permanente lo sentono solo i suoi membri: nessun permesso, nemmeno l'archivio, apre gli altri.
+            if (m.canale_permanente_id) {
+                const membro = await pool.query('SELECT 1 FROM voce_canali_membri WHERE canale_id = $1 AND user_id = $2 AND entrato_il <= $3',
+                    [m.canale_permanente_id, req.user.id, m.registrato_il]);
+                if (!membro.rowCount || !(await moduloCanaliAcceso())) return res.status(403).json({ message: 'Questo messaggio non è per te.' });
+                consentito = true;
+            } else if (inCorso) {
                 const { profilo, canali } = await canaliDellaRichiesta(req);
                 const dal = profilo?.ruoli.includes('esterno') ? profilo.squadra?.entrato_il : null;
                 consentito = canali.has(m.canale) && (!dal || new Date(m.registrato_il) >= new Date(dal));
@@ -900,7 +1077,8 @@ export function registraRotteVoce(app) {
             const io = profili.get(req.user.id);
             const persona = profili.get(userId);
             if (!io || !apreDiretti(io)) return res.status(403).json({ message: 'I canali diretti li apre la sala.' });
-            if (!persona?.attivo || !persona.squadra || persona.squadra.coc) return res.status(404).json({ message: 'La persona non è in una squadra.' });
+            if (userId === io.id) return res.status(400).json({ message: 'Un canale diretto con sé stessi non serve.' });
+            if (!persona || !riceveDiretti(persona)) return res.status(404).json({ message: 'La persona non è in una squadra.' });
             await pool.query(
                 `INSERT INTO voce_diretti (emergency_id, user_id, aperto_da) VALUES ($1, $2, $3)
                  ON CONFLICT (emergency_id, user_id) WHERE chiuso_il IS NULL DO NOTHING`, [emergenza.id, userId, req.user.id]);
@@ -962,6 +1140,71 @@ export function registraRotteVoce(app) {
         }
     });
 
+    // La pagina Sala radio: le squadre con quello che stanno facendo, le persone da chiamare e chi
+    // ha la voce accesa. Chi è collegato si legge dai collegamenti, non dal database.
+    app.get('/api/voce/sala', soloSeAcceso, async (req, res) => {
+        try {
+            const io = await diSalaLaRichiesta(req);
+            if (!io) return res.status(403).json({ message: 'La sala radio è per chi fa la sala.' });
+            const emergenza = activeEmergency;
+            const collegamento = new Map();
+            for (const ws of collegati()) {
+                const prima = collegamento.get(ws.voce.profilo.id);
+                collegamento.set(ws.voce.profilo.id, prima === 'app' || ws.voce.app ? 'app' : 'web');
+            }
+            const { rows: inSquadra } = await pool.query(
+                `SELECT DISTINCT u.id FROM squadra_membri sm JOIN users u ON u.username = sm.username
+                  WHERE COALESCE(u.is_active, true) AND u.eliminato_il IS NULL`);
+            const profili = await leggiProfili(pool, [...new Set([...inSquadra.map(r => r.id), ...collegamento.keys()])]);
+            const diretti = await leggiDiretti(pool, emergenza.id);
+            const aperti = new Set(diretti.map(d => d.user_id));
+            const persona = (p) => ({
+                id: p.id, nome: p.nome, ruolo: nomeRuoloVoce(p),
+                squadra: p.squadra && !p.squadra.coc ? p.squadra.nome_radio : null,
+                collegato: collegamento.get(p.id) || null,
+                diretto: p.id !== io.id && riceveDiretti(p),
+                canale: aperti.has(p.id) ? canaleDiretto(p.id) : null
+            });
+            const tutti = [...profili.values()].filter(p => p.attivo).sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
+
+            const { rows: impegni } = await pool.query(
+                `SELECT DISTINCT ON (a.squadra_id) a.squadra_id, a.stato, r.title, r.location_address
+                   FROM report_team_assignments a JOIN reports r ON r.id = a.report_id
+                  WHERE r.emergency_id = $1 AND r.status = ANY($2::varchar[]) AND a.removed_at IS NULL
+                    AND a.stato NOT IN ('conclusa', 'rientrata')
+                  ORDER BY a.squadra_id, a.assigned_at DESC`, [emergenza.id, ACTIVE_REPORT_STATUSES_BACKEND]);
+            const impegno = new Map(impegni.map(i => [i.squadra_id, i]));
+            const perSquadra = await canaliDiSquadraAccesi();
+            const squadre = (await leggiSquadre(pool)).map(s => {
+                const i = impegno.get(s.id);
+                return {
+                    canale: perSquadra ? canaleSquadra(s.id) : null, id: s.id, nome_radio: s.nome_radio, nome: s.nome,
+                    stato: i ? ETICHETTA_STATO_SQUADRA[i.stato] || i.stato : 'libera',
+                    dove: i ? (i.location_address || i.title || '').trim() || null : null,
+                    membri: tutti.filter(p => p.squadra?.id === s.id)
+                        .map(p => ({ id: p.id, nome: p.nome, caposquadra: p.squadra.caposquadra, collegato: collegamento.get(p.id) || null }))
+                };
+            });
+
+            const coordinatori = tutti.filter(p => p.id !== io.id && ruoloVoce(p).coordinatore
+                && (collegamento.has(p.id) || (p.squadra && !p.squadra.coc)));
+            const capisquadra = tutti.filter(p => ruoloVoce(p).caposquadra && !coordinatori.includes(p));
+            const giaInVista = new Set([...coordinatori, ...capisquadra].map(p => p.id));
+            const recenti = diretti.filter(d => !giaInVista.has(d.user_id) && profili.has(d.user_id)).map(d => profili.get(d.user_id));
+            res.json({
+                canali_squadra: perSquadra,
+                squadre,
+                coordinatori: coordinatori.map(persona),
+                capisquadra: capisquadra.map(persona),
+                recenti: recenti.map(persona),
+                rubrica: tutti.filter(p => p.id !== io.id).map(persona)
+            });
+        } catch (e) {
+            logger.error('Errore GET /api/voce/sala:', e);
+            res.status(500).json({ message: 'Errore nel leggere la sala radio.' });
+        }
+    });
+
     app.post('/api/voce/messaggi/:id/presa-in-carico', soloSeAcceso, async (req, res) => {
         const id = Number.parseInt(req.params.id, 10);
         if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'Messaggio non valido.' });
@@ -975,6 +1218,9 @@ export function registraRotteVoce(app) {
                 const gia = (await pool.query('SELECT presa_da_nome FROM voce_messaggi WHERE id = $1', [id])).rows[0];
                 return res.status(409).json({ message: gia?.presa_da_nome ? `L'ha già presa in carico ${gia.presa_da_nome}.` : 'Messaggio non trovato.' });
             }
+            await pool.query('UPDATE voce_sos SET presa_da_id = $2, presa_da_nome = $3, presa_il = NOW() WHERE messaggio_id = $1', [m.id, profilo.id, profilo.nome]);
+            await notificheVoce?.scadi({ tipo: 'sos', riferimento: { tipo: 'voce', id: m.id } });
+            avvisaClienti('voce_sos', { emergency_id: m.emergency_id });
             const testo = `${profilo.nome} prende in carico l'emergenza vocale di ${m.autore_nome}${m.autore_squadra ? ` (${m.autore_squadra})` : ''}`;
             const { rows: [voce] } = await pool.query(
                 `INSERT INTO diario_sala (emergency_id, testo, autore_id, autore_nome) VALUES ($1, $2, $3, $4)
@@ -988,6 +1234,58 @@ export function registraRotteVoce(app) {
         } catch (e) {
             logger.error(`Errore POST /api/voce/messaggi/${id}/presa-in-carico:`, e);
             res.status(500).json({ message: 'Presa in carico non registrata.' });
+        }
+    });
+
+    // Gli SOS ancora aperti, presi in carico o no: la mappa li segna finché chi li ha presi non li chiude.
+    app.get('/api/voce/sos', soloSeAcceso, async (req, res) => {
+        try {
+            if (!(await diSalaLaRichiesta(req))) return res.json({ sos: [] });
+            const { rows } = await pool.query(
+                `SELECT s.id, s.messaggio_id, s.creato_il, s.presa_da_id, s.presa_da_nome, s.presa_il, s.allargato_il,
+                        m.autore_id, m.autore_nome, m.autore_squadra, m.squadra_id, m.latitudine, m.longitudine,
+                        p.latitude AS squadra_lat, p.longitude AS squadra_lon
+                   FROM voce_sos s JOIN voce_messaggi m ON m.id = s.messaggio_id
+                   LEFT JOIN posizioni_squadre p ON p.squadra_id = m.squadra_id
+                  WHERE s.emergency_id = $1 AND s.chiuso_il IS NULL ORDER BY s.id`, [activeEmergency.id]);
+            res.json({ sos: rows.map(r => ({
+                id: r.id, messaggio_id: r.messaggio_id, creato_il: r.creato_il, allargato_il: r.allargato_il,
+                autore: { id: r.autore_id, nome: r.autore_nome, squadra: r.autore_squadra },
+                presa: r.presa_il ? { id: r.presa_da_id, nome: r.presa_da_nome, il: r.presa_il } : null,
+                mia: r.presa_da_id === req.user.id,
+                posizione: r.latitudine != null ? { lat: Number(r.latitudine), lon: Number(r.longitudine) }
+                    : r.squadra_lat != null ? { lat: Number(r.squadra_lat), lon: Number(r.squadra_lon), della_squadra: true } : null
+            })) });
+        } catch (e) {
+            logger.error('Errore GET /api/voce/sos:', e);
+            res.status(500).json({ message: 'Errore nel leggere gli SOS.' });
+        }
+    });
+
+    app.post('/api/voce/sos/:id/chiudi', soloSeAcceso, async (req, res) => {
+        const id = Number.parseInt(req.params.id, 10);
+        if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ message: 'SOS non valido.' });
+        const nota = typeof req.body?.nota === 'string' ? req.body.nota.trim().slice(0, 500) : '';
+        try {
+            const profilo = await diSalaLaRichiesta(req);
+            if (!profilo) return res.status(403).json({ message: 'Gli SOS li chiude la sala.' });
+            const { rows: [sos] } = await pool.query(
+                `UPDATE voce_sos s SET chiuso_il = NOW(), chiuso_da_nome = $3, nota = NULLIF($4, '')
+                   FROM voce_messaggi m
+                  WHERE s.id = $1 AND m.id = s.messaggio_id AND s.chiuso_il IS NULL AND s.presa_da_id = $2
+                  RETURNING s.emergency_id, m.autore_nome, m.autore_squadra`, [id, profilo.id, profilo.nome, nota]);
+            if (!sos) {
+                const r = (await pool.query('SELECT presa_da_nome, presa_il, chiuso_il FROM voce_sos WHERE id = $1', [id])).rows[0];
+                const perche = !r ? 'SOS non trovato.' : r.chiuso_il ? 'È già chiuso.' : !r.presa_il ? 'Prima va preso in carico.' : `Lo chiude chi l'ha preso in carico: ${r.presa_da_nome}.`;
+                return res.status(r ? 409 : 404).json({ message: perche });
+            }
+            await scriviInSala(sos.emergency_id, `${profilo.nome} chiude l'SOS di ${sos.autore_nome}${sos.autore_squadra ? ` (${sos.autore_squadra})` : ''}${nota ? `: ${nota}` : ''}`, profilo);
+            registraAudit(req, 'voce.sos_chiuso', { tipo: 'voce', id, dettagli: { nota: nota || null } });
+            avvisaClienti('voce_sos', { emergency_id: sos.emergency_id });
+            res.json({ ok: true });
+        } catch (e) {
+            logger.error(`Errore POST /api/voce/sos/${id}/chiudi:`, e);
+            res.status(500).json({ message: 'SOS non chiuso.' });
         }
     });
 

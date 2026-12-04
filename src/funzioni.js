@@ -197,6 +197,25 @@ export function registraRotteFunzioni(app, ctx) {
         }
     });
 
+    // Una funzione che ha già lavorato si spegne e basta: incarichi e note del diario restano agli atti con la sua sigla.
+    app.delete('/api/admin/funzioni/:id', richiedePermesso('emergenze.funzioni'), async (req, res) => {
+        const id = intero(req.params.id);
+        if (!id) return res.status(400).json({ message: 'Funzione non valida.' });
+        try {
+            const usata = await pool.query(
+                `SELECT EXISTS (SELECT 1 FROM incarichi WHERE funzione_id = $1) OR EXISTS (SELECT 1 FROM report_updates WHERE funzione_id = $1) AS usata`, [id]);
+            if (usata.rows[0].usata) return res.status(409).json({ message: 'Questa funzione ha già avuto incarichi o note in un\'emergenza: si può spegnere, non eliminare.' });
+            const { rows } = await pool.query('DELETE FROM funzioni WHERE id = $1 RETURNING sigla, nome', [id]);
+            if (!rows[0]) return res.status(404).json({ message: 'Funzione non trovata.' });
+            registraAudit(req, 'funzione.eliminata', { tipo: 'funzione', id, dettagli: rows[0] });
+            avvisaClienti('reload_funzioni');
+            res.json({ eliminata: true });
+        } catch (e) {
+            logger.error('Errore DELETE /api/admin/funzioni:', e);
+            res.status(500).json({ message: 'Errore nell\'eliminare la funzione.' });
+        }
+    });
+
     // A emergenza aperta ogni operatore interno, ma solo per gli accessi temporanei.
     async function puoGestireMembro(req, userId) {
         if (haPermesso(req, 'emergenze.funzioni')) return { ok: true };

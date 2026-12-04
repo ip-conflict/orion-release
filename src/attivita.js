@@ -266,6 +266,52 @@ async function leggiCampi(corpo, client) {
     return { campi, persone, regia: campi.simulazione ? regia : [] };
 }
 
+// La risposta a un'attività, dall'app, dal web o da Telegram (`via`): le stesse regole per tutti.
+export async function rispondiAllAttivita(req, id, corpo, via = null) {
+    const risposta = corpo.risposta;
+    if (!Number.isInteger(id) || !['si', 'no'].includes(risposta)) return { stato: 400, corpo: { message: 'Rispondi "si" o "no".' } };
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        // Chi aderisce per ultimo a un'attività aperta non supera i posti.
+        await client.query('SELECT id FROM attivita WHERE id = $1 FOR UPDATE', [id]);
+        const a = await leggiAttivita(req, id, client);
+        if (!a) { await client.query('ROLLBACK'); return { stato: 404, corpo: { message: 'Attività non trovata.' } }; }
+        if (!a.puo_rispondere) {
+            await client.query('ROLLBACK');
+            return { stato: 409, corpo: { message: a.stato === 'annullata' ? "L'attività è stata annullata." : 'Non si risponde più: l\'attività è finita o non sei convocato.' } };
+        }
+        if (risposta === 'si' && a.convocazione === 'aperta' && a.posti && a.mia_risposta !== 'si' && a.si >= a.posti) {
+            await client.query('ROLLBACK');
+            return { stato: 409, corpo: { message: 'I posti sono esauriti.', posti_esauriti: true } };
+        }
+        await client.query(
+            `INSERT INTO attivita_persone (attivita_id, user_id, risposta, risposto_il, nota, via) VALUES ($1, $2, $3, NOW(), $4, $5)
+             ON CONFLICT (attivita_id, user_id) DO UPDATE SET risposta = EXCLUDED.risposta, risposto_il = NOW(), nota = EXCLUDED.nota, via = EXCLUDED.via`,
+            [id, req.user.id, risposta, testo(corpo.nota, LIMITE.nota), via]);
+        await client.query('COMMIT');
+    } catch (e) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw e;
+    } finally {
+        client.release();
+    }
+    await notifiche.scadi({ tipo: 'convocazione', riferimento: { tipo: 'attivita', id }, userId: req.user.id });
+    alRispondereAttivita.forEach(f => f('attivita', id));
+    return { stato: 200, corpo: await leggiAttivita(req, id) };
+}
+
+const alRispondereAttivita = new Set();
+const allaNuovaAttivita = new Set();
+export function quandoSiRispondeAttivita(f) { alRispondereAttivita.add(f); }
+export function quandoNasceAttivita(f) { allaNuovaAttivita.add(f); }
+
+export async function contaRisposteAttivita(id) {
+    const r = await pool.query(
+        `SELECT risposta, COUNT(*)::int AS quanti FROM attivita_persone WHERE attivita_id = $1 AND risposta IS NOT NULL GROUP BY risposta`, [id]);
+    return Object.fromEntries(r.rows.map(x => [x.risposta, x.quanti]));
+}
+
 export function registraRotteAttivita(app) {
     const gestione = richiedePermesso('gruppo.attivita');
     const base = [moduloAcceso, soloInterni];
@@ -414,6 +460,7 @@ export function registraRotteAttivita(app) {
             res.status(201).json(a);
             destinatari(a).then(chi => avvisa(a, chi, { tipo: 'convocazione', ...convocazioneTesto(a), oggetto: convocazioneTesto(a).titolo }))
                 .catch(e => logger.error('[Attività] Convocazioni non inviate:', e));
+            if (req.body?.telegram !== false) allaNuovaAttivita.forEach(f => f({ attivita: a, convocati: persone }));
         } catch (e) {
             await client.query('ROLLBACK').catch(() => {});
             if (e.code === '23503') return res.status(400).json({ message: 'Tipo o corso inesistente.' });
@@ -605,37 +652,12 @@ export function registraRotteAttivita(app) {
     });
 
     app.post('/api/attivita/:id/risposta', ...base, async (req, res) => {
-        const id = parseInt(req.params.id, 10);
-        const risposta = req.body?.risposta;
-        if (!Number.isInteger(id) || !['si', 'no'].includes(risposta)) return res.status(400).json({ message: 'Rispondi "si" o "no".' });
-        const client = await pool.connect();
         try {
-            await client.query('BEGIN');
-            // Chi aderisce per ultimo a un'attività aperta non supera i posti.
-            await client.query('SELECT id FROM attivita WHERE id = $1 FOR UPDATE', [id]);
-            const a = await leggiAttivita(req, id, client);
-            if (!a) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Attività non trovata.' }); }
-            if (!a.puo_rispondere) {
-                await client.query('ROLLBACK');
-                return res.status(409).json({ message: a.stato === 'annullata' ? "L'attività è stata annullata." : 'Non si risponde più: l\'attività è finita o non sei convocato.' });
-            }
-            if (risposta === 'si' && a.convocazione === 'aperta' && a.posti && a.mia_risposta !== 'si' && a.si >= a.posti) {
-                await client.query('ROLLBACK');
-                return res.status(409).json({ message: 'I posti sono esauriti.', posti_esauriti: true });
-            }
-            await client.query(
-                `INSERT INTO attivita_persone (attivita_id, user_id, risposta, risposto_il, nota) VALUES ($1, $2, $3, NOW(), $4)
-                 ON CONFLICT (attivita_id, user_id) DO UPDATE SET risposta = EXCLUDED.risposta, risposto_il = NOW(), nota = EXCLUDED.nota`,
-                [id, req.user.id, risposta, testo(req.body?.nota, LIMITE.nota)]);
-            await client.query('COMMIT');
-            await notifiche.scadi({ tipo: 'convocazione', riferimento: { tipo: 'attivita', id }, userId: req.user.id });
-            res.json(await leggiAttivita(req, id));
+            const esito = await rispondiAllAttivita(req, parseInt(req.params.id, 10), req.body || {});
+            res.status(esito.stato).json(esito.corpo);
         } catch (e) {
-            await client.query('ROLLBACK').catch(() => {});
             logger.error('Errore POST /api/attivita/:id/risposta:', e);
             res.status(500).json({ message: 'Errore nel salvare la risposta.' });
-        } finally {
-            client.release();
         }
     });
 

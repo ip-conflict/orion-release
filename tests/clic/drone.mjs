@@ -39,6 +39,8 @@ await p.selectOption('.dr-modifica select[aria-label="Squadra"]', String(squadra
 await p.click('.dr-modifica button[type=submit]'); await assesta(p, 1500);
 controlla("la sala lega il drone a una squadra, per chi lo guarda dall'app", new RegExp(`squadra ${radioDrone}`).test(await p.textContent('.dr-pannello')), await p.textContent('.dr-pannello'));
 await finto.trasmetti(`drone/${chiave}`);
+// Il browser aspetta il video per la sala: senza drone-converti.sh finto resterebbe in attesa per 25 secondi.
+await finto.converti(chiave, { modo: 'copia', da: 'h264' });
 await p.waitForSelector('#drone-btn .drone-in-onda', { timeout: 25000 }).catch(() => {});
 // Il browser raccoglie i suoi indirizzi prima di chiedere la diretta, fino a 2,5 secondi di pagina ferma: si aspetta
 // l'esito, cioè "Guarda" che torna quando il video finto non si apre, altrimenti cadrebbe a metà delle prove dopo.
@@ -47,7 +49,7 @@ controlla('quando il pilota va in onda il pulsante ha il pallino rosso', await p
 // Con MediaMTX finto il video non si apre: la vista si toglie e resta "Guarda" per riprovare.
 controlla('nel pannello IN ONDA, e se il video non si apre si può riprovare', /IN ONDA/.test(await p.textContent('.dr-pannello'))
     && await p.locator('.dr-voce:has(.dr-stato.onda) button:text-is("Guarda")').count() === 1);
-controlla('la sala ha chiesto la diretta a ORION', finto.richieste.some(r => r.url === `/drone/${chiave}/whep`));
+controlla('la sala ha chiesto la diretta a ORION, già pronta per il browser', finto.richieste.some(r => r.url === `/sala/${chiave}/whep`));
 await p.screenshot({ path: `${OUT}/dr-in-onda.png` });
 // Il video finto non si apre con MediaMTX finto: da qui la pagina riceve un flusso disegnato, il resto è vero.
 await p.evaluate(() => {
@@ -87,14 +89,17 @@ await p.locator(`.dr-griglia .dr-vista[data-chiave="${secondo.id}"] button[title
 finto.smetti(`drone/${secondo.chiave}`); await p.waitForSelector('.dr-finestra', { state: 'detached', timeout: 25000 }).catch(() => {});
 controlla('quando il drone smette la sua finestra si chiude da sola, con la sessione', await p.locator('.dr-finestra').count() === 0
     && !(await p.evaluate(() => [...window.sessioniDrone])).includes(String(secondo.id)));
-const richiestePrima = finto.richieste.filter(r => r.url === `/drone/${chiave}/whep`).length;
+const richiestePrima = finto.richieste.filter(r => r.url === `/sala/${chiave}/whep`).length;
 const pareteP = await ctx.newPage();
 await pareteP.goto(BASE + '/parete.html');
-for (let i = 0; i < 40 && finto.richieste.filter(r => r.url === `/drone/${chiave}/whep`).length <= richiestePrima; i++) await attendi(250);
+for (let i = 0; i < 40 && finto.richieste.filter(r => r.url === `/sala/${chiave}/whep`).length <= richiestePrima; i++) await attendi(250);
 await assesta(pareteP, 2000);
 // Con MediaMTX finto il video non si apre e la parete nasconde il riquadro: qui si guarda che lo abbia chiesto.
-controlla('lo schermo a parete chiede da solo la diretta del drone in onda', finto.richieste.filter(r => r.url === `/drone/${chiave}/whep`).length > richiestePrima
-    && /Matrice/.test(await pareteP.textContent('#parete-drone-nome')));
+controlla('lo schermo a parete chiede da solo la diretta del drone in onda', finto.richieste.filter(r => r.url === `/sala/${chiave}/whep`).length > richiestePrima
+    && /Matrice/.test(await pareteP.textContent('#parete-droni .parete-drone-nome')));
+const mappaParete = await pareteP.locator('#mappa-parete').boundingBox();
+const fasciaDroni = await pareteP.locator('#parete-droni').boundingBox();
+controlla('la diretta sta nella fascia sotto la mappa, senza coprirla', !!fasciaDroni && fasciaDroni.y >= mappaParete.y + mappaParete.height - 1, { mappaParete, fasciaDroni });
 await pareteP.screenshot({ path: `${OUT}/dr-parete.png` });
 finto.smetti(`drone/${chiave}`);
 const dir = path.join(process.env.ORION_DRONE_REGISTRAZIONI, 'drone', chiave);

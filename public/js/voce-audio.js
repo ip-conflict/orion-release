@@ -38,6 +38,8 @@ export class MotoreVoce {
         this.alCambio = () => {};
         this.allaFine = () => {};
         this.allInizio = () => {};
+        this.posizione = () => null;
+        this.trattieni = () => false;
         this.decodificaInDiretta = typeof AudioDecoder !== 'undefined';
     }
 
@@ -266,6 +268,22 @@ export class MotoreVoce {
         if (rimetti) this.coda.unshift(voce);
     }
 
+    // La sala radio sente il Generale al centro e il resto da un lato: si capisce da dove viene prima di guardare.
+    uscitaPer(voce) {
+        const p = this.posizione(voce.meta);
+        if (!p) return this.uscita;
+        const livello = this.ctx.createGain();
+        livello.gain.value = p.volume ?? 1;
+        if (p.lato && typeof this.ctx.createStereoPanner === 'function') {
+            const lato = this.ctx.createStereoPanner();
+            lato.pan.value = p.lato;
+            livello.connect(lato).connect(this.uscita);
+        } else {
+            livello.connect(this.uscita);
+        }
+        return livello;
+    }
+
     programma() {
         if (!this.attivo || this.sospeso) return;
         const adesso = this.ctx.currentTime;
@@ -273,9 +291,10 @@ export class MotoreVoce {
             if (!this.coda.length) return;
             const voce = this.coda[0];
             const pronta = voce.pcm.length > voce.prossimo || voce.finito;
-            if (!pronta) return;
+            if (!pronta || this.trattieni(voce)) return;
             this.coda.shift();
             this.attuale = voce;
+            voce.uscita = this.uscitaPer(voce);
             voce.inDirettaAllInizio = voce.inDiretta && !voce.finito;
             this.tono('apertura');
             this.fineProgrammata = adesso + BUFFER_INIZIALE_S;
@@ -289,7 +308,7 @@ export class MotoreVoce {
             buffer.copyToChannel(pcm, 0);
             const s = this.ctx.createBufferSource();
             s.buffer = buffer;
-            s.connect(this.uscita);
+            s.connect(voce.uscita || this.uscita);
             // Un buco nella rete: si riparte con un po' di margine invece di andare a scatti.
             const inizio = Math.max(this.fineProgrammata, adesso + (this.fineProgrammata < adesso ? 0.15 : 0));
             s.start(inizio);

@@ -110,6 +110,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: L'immagine si costruisce
         run: docker build -t localhost/orion:prova .
+      # La batteria gira con node_modules completo, l'immagine no: copy-libs.js ne toglie le librerie del
+      # browser. Un modulo del server che ne importa una si ferma all'avvio e l'agente torna indietro.
+      - name: I moduli del server si caricano nell'immagine
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --tmpfs /dati:mode=1777 --user 10001 --entrypoint node localhost/orion:prova --input-type=module -e "
+            import fs from 'fs';
+            let rotti = 0;
+            for (const f of fs.readdirSync('/app/src').filter(f => f.endsWith('.js') && f !== 'server.js')) {
+              try { await import('/app/src/' + f); } catch (e) { rotti++; console.error(f + ': ' + e.message); }
+            }
+            console.log(rotti ? rotti + ' moduli non si caricano.' : 'Tutti i moduli si caricano.');
+            process.exit(rotti ? 1 : 0);"
 
   container:
     if: github.event_name == 'workflow_dispatch' && inputs.container

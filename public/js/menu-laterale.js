@@ -16,10 +16,11 @@
         ['sidebar-teams', '/admin/squadre.html', 'fa-truck-pickup', 'Squadre', () => !esterno()],
         ['sidebar-calendario', '/calendario.html', 'fa-calendar-days', 'Calendario', (m) => m.attivita && !esterno()],
         ['sidebar-simulazioni', '/simulazioni.html', 'fa-clapperboard', 'Simulazioni', (m) => m.attivita && !esterno() && puo('gruppo.attivita')],
+        ['sidebar-canali-radio', '/canali-radio.html', 'fa-tower-broadcast', 'Canali radio', (m) => m.canaliRadio],
         ['sidebar-documenti', '/documenti.html', 'fa-book', 'Documenti', () => true],
         ['sidebar-users', '/admin/admin.html', 'fa-users', 'Utenti', () => puo('volontari.anagrafica')],
         ['sidebar-archive', '/admin/archive.html', 'fa-archive', 'Archivio emergenze', () => puo('emergenze.archivio')],
-        ['sidebar-funzioni', '/admin/funzioni.html', 'fa-sitemap', 'Funzioni', (m) => m.funzioni && puo('emergenze.funzioni')],
+        ['sidebar-funzioni', '/admin/funzioni.html', 'fa-sitemap', 'Funzioni', () => puo('emergenze.funzioni')],
         ['sidebar-settings', '/admin/dashboard-admin.html', 'fa-cogs', 'Impostazioni', () => admin()],
         ['sidebar-sistema', '/admin/sistema.html', 'fa-shield-halved', 'Sistema', () => admin()],
         ['sidebar-profilo', '/profile.html', 'fa-user-circle', 'Il mio profilo', () => true]
@@ -128,7 +129,8 @@
                 segreteria,
                 magazzino: String(impostazioni.magazzino_enabled) === 'true',
                 funzioni: String(impostazioni.funzioni_enabled) === 'true',
-                attivita: String(impostazioni.attivita_enabled) !== 'false'
+                attivita: String(impostazioni.attivita_enabled) !== 'false',
+                canaliRadio: String(impostazioni.voce_enabled) === 'true' && String(impostazioni.voce_canali_enabled) === 'true'
             };
             mostra(moduli);
             try { localStorage.setItem(CHIAVE, JSON.stringify(moduli)); } catch { /* niente */ }

@@ -1166,7 +1166,9 @@ body.sync-blink-state #bottom-updates-list li.new-log-blink {
 }
 #contenuto-eventi {
     pointer-events: auto;
-    width: 310px;
+    width: calc(var(--lv-eventi) / var(--scala));
+    zoom: var(--scala);
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     background: var(--surface-color);
@@ -1265,18 +1267,13 @@ body.sync-blink-state #bottom-updates-list li.new-log-blink {
     width: min(380px, calc(100vw - 32px));
     pointer-events: none;
 }
-/* I comandi della mappa hanno uno z-index superiore e finirebbero sopra la colonna aperta. */
-body.eventi-aperti .leaflet-top.leaflet-right,
-body.eventi-aperti .leaflet-bottom.leaflet-right {
-    right: 320px;
+/* I comandi della mappa hanno uno z-index superiore e finirebbero sopra le colonne aperte. */
+:is(body.eventi-aperti, body.voce-aperta) :is(.leaflet-top.leaflet-right, .leaflet-bottom.leaflet-right) {
+    right: calc(var(--occupa-destra) + 10px);
 }
-body.eventi-aperti #contenitore-avvisi {
-    right: 386px;
+:is(body.eventi-aperti, body.voce-aperta) #contenitore-avvisi {
+    right: calc(var(--occupa-destra) + 76px);
     max-width: 320px;
-}
-body.eventi-aperti #team-status-panel {
-    left: calc((100% - 311px) / 2) !important;
-    max-width: min(800px, calc(100% - 351px)) !important;
 }
 .avviso-novita {
     pointer-events: auto;
@@ -1592,7 +1589,16 @@ body.eventi-aperti #team-status-panel {
 }
 
 .leaflet-bottom.leaflet-left .leaflet-control { margin-left: 12px; margin-bottom: 12px; }
-#team-status-panel { max-width: min(800px, calc(100% - 150px)) !important; }
+/* Al centro della mappa che si vede, fra i pulsanti a sinistra e le colonne aperte a destra. */
+@media (min-width: 761px) {
+    #team-status-panel {
+        left: calc((100% - var(--occupa-destra) + 66px * var(--scala)) / 2) !important;
+        max-width: min(calc(800px * var(--scala)), calc(100% - var(--occupa-destra) - 96px * var(--scala))) !important;
+    }
+}
+@media (max-width: 760px) {
+    #team-status-panel { max-width: min(800px, calc(100% - 150px)) !important; }
+}
 /* Il riquadro del radar accanto ai pulsanti della mappa e sopra la barra delle squadre. */
 #map-segnalazioni .radar-pannello { left: 66px; bottom: 86px; }
 
@@ -1889,11 +1895,11 @@ button.stella-caposquadra:hover, button.stella-caposquadra:focus-visible { color
 
 @media (max-width: 1440px) {
     body > header .etichetta-testata { display: none; }
-    body > header button:has(> .etichetta-testata) {
+    body > header :is(button, a):has(> .etichetta-testata):not([hidden]) {
         display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
         gap: 2px; padding: 5px 8px; min-width: 64px; min-height: 44px;
     }
-    body > header button:not([hidden]):not([style*="display: none"]) > .etichetta-testata {
+    body > header :is(button, a):not([hidden]):not([style*="display: none"]) > .etichetta-testata {
         display: block; font-size: 0.8rem; font-weight: 600; line-height: 1.15; white-space: nowrap;
     }
 }
@@ -1924,6 +1930,10 @@ button.stella-caposquadra:hover, button.stella-caposquadra:focus-visible { color
 #rete-scarsa .rete-elenco li small { opacity: .8; }
 #rete-scarsa .rete-elenco li button { margin-left: auto; }
 
+/* Sui portatili la testata resta su una riga: il codice dell'emergenza basta, il resto è nel suggerimento. */
+@media (min-width: 761px) and (max-width: 1280px) {
+    #emergency-status-display .emergenza-dettaglio { display: none; }
+}
 @media (min-width: 761px) and (max-width: 1180px) {
     body > header { height: auto !important; min-height: 60px; flex-wrap: wrap !important; row-gap: 6px; padding: 6px 20px !important; }
     body > header > div:last-child { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
@@ -1967,7 +1977,7 @@ body.dettaglio-in-colonna #close-side-panel-btn { display: none; }
 #team-status-content { scroll-behavior: smooth; }
 
 /* Pulsanti in alto: almeno 40 pixel e su una riga sola che scorre, anche sul telefono. */
-body > header button.button-style { min-height: 40px; font-size: max(0.85rem, 13px); }
+body > header :is(button, a).button-style { min-height: 40px; font-size: max(0.85rem, 13px); }
 @media (max-width: 760px) {
     body > header { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
     body > header::-webkit-scrollbar { display: none; }
@@ -2019,3 +2029,31 @@ body > header button.button-style { min-height: 40px; font-size: max(0.85rem, 13
 .cartellino-squadra { background: rgba(139, 92, 246, 0.15); color: #6d28d9; padding: 4px 10px; border-radius: 50px; border: 1px solid rgba(139, 92, 246, 0.3); font-size: 0.85rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
 .cartellino-squadra.esterna { background: var(--surface-color); color: var(--text-color); border-width: 1.5px; }
 .cartellino-squadra.esterna .bollino-qualifica { margin-right: 2px; }
+
+/* Colonne larghe in proporzione allo schermo. Oltre i 2200 pixel cresce anche il testo, con zoom sui
+   pannelli e mai sulla mappa: Leaflet sotto uno zoom sbaglia il punto del clic. */
+:root {
+    --scala: 1;
+    --lv-segnalazioni: clamp(340px, 24vw, 600px);
+    --lv-voce: clamp(290px, 22vw, 600px);
+    --lv-eventi: clamp(270px, 19vw, 520px);
+    --lv-ripiegata: calc(64px * var(--scala));
+}
+@media (min-width: 2200px) and (min-height: 1100px) { :root { --scala: 1.2; } }
+@media (min-width: 2800px) and (min-height: 1450px) { :root { --scala: 1.45; } }
+@media (min-width: 3400px) and (min-height: 1800px) { :root { --scala: 1.75; } }
+body {
+    --occupa-voce: 0px;
+    --occupa-eventi: 0px;
+    --occupa-destra: calc(var(--occupa-voce) + var(--occupa-eventi));
+}
+body.eventi-aperti { --occupa-eventi: var(--lv-eventi); }
+@media (min-width: 761px) {
+    body > header, #toggle-eventi-btn, #toggle-voce-btn, .leaflet-control, #team-status-panel > *,
+    #contenitore-avvisi > *, body:not(.dettaglio-in-colonna) #report-detail-side-panel > *, #voce-fascia-attiva, .menu-scorrevole,
+    :is(.modal-content, dialog):not(:has(.leaflet-container)) { zoom: var(--scala); }
+    #reports-inbox-sidebar { width: calc(var(--lv-segnalazioni) / var(--scala)) !important; min-width: 0 !important; zoom: var(--scala); }
+    #contenitore-avvisi { width: min(calc(380px * var(--scala)), calc(100vw - 32px)); }
+    :is(body.eventi-aperti, body.voce-aperta) #contenitore-avvisi { max-width: calc(320px * var(--scala)); }
+    body:not(.dettaglio-in-colonna) #report-detail-side-panel { max-width: calc(550px * var(--scala)) !important; }
+}

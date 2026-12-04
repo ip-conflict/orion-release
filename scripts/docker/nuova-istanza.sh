@@ -69,9 +69,9 @@ segreto() { openssl rand -hex "$1"; }
 
 umask 077
 mkdir -p "$BASE"; chmod 711 "$BASE"
-mkdir -p "$DIR"/{dati,chiave,postgres,backup/auto,backup/notte,backup/file,agente/richieste,agente/stato,drone/registrazioni}
+mkdir -p "$DIR"/{dati,chiave,postgres,backup/auto,backup/notte,backup/file,agente/richieste,agente/stato,drone/registrazioni,drone/registro}
 chmod 711 "$DIR"
-chown "$UID_ISTANZA:$UID_ISTANZA" "$DIR"/{dati,chiave,backup/auto,agente/richieste,drone/registrazioni}
+chown "$UID_ISTANZA:$UID_ISTANZA" "$DIR"/{dati,chiave,backup/auto,agente/richieste,drone/registrazioni,drone/registro}
 chmod 700 "$DIR"/{dati,chiave}
 chmod 750 "$DIR"/{backup/auto,agente/richieste}
 # Notturni, copia dei file e stato dell'agente li scrive root: l'applicazione li legge soltanto.

@@ -318,6 +318,39 @@
                 </div>
             </section>
 
+            <section class="pannello" id="pannello-telegram">
+                <h2>Telegram</h2>
+                <p class="spiegazione">
+                    Facoltativo: il bot dell'associazione porta nel gruppo Telegram l'apertura delle emergenze,
+                    le chiamate a tutti e le attività aperte, con i tasti per rispondere; le chiamate mirate e gli
+                    avvisi personali arrivano in privato a chi ha collegato il proprio account dal profilo. Le
+                    risposte valgono come dall'app. Non passano mai SOS, voce, posizioni, foto o dati sanitari, e
+                    il bot non legge i messaggi del gruppo.
+                </p>
+                <div id="stato-telegram" class="griglia-stato" aria-live="polite"></div>
+                <details id="guida-telegram" class="guida-pannello">
+                    <summary>Come si crea il bot (una volta, circa 5 minuti)</summary>
+                    <ol>
+                        <li>Con il telefono dell'associazione scrivi su Telegram a <strong>@BotFather</strong> il comando <code>/newbot</code>, scegli il nome e l'indirizzo del bot.</li>
+                        <li>BotFather risponde con il codice del bot (numeri, due punti, una lunga sequenza): copialo qui sotto e salva.</li>
+                        <li>Aggiungi il bot al gruppo dell'associazione, premi <em>Codice per il gruppo</em> e scrivi nel gruppo il comando che compare. Lascia accesa la modalità privacy del bot: legge solo i comandi.</li>
+                    </ol>
+                </details>
+                <div class="campi-firebase">
+                    <label class="campo" for="telegram-token">
+                        <span>Codice del bot</span>
+                        <input type="password" id="telegram-token" autocomplete="off" spellcheck="false" placeholder="123456789:AA…">
+                    </label>
+                </div>
+                <div class="gruppo-azioni">
+                    <button type="button" id="btn-salva-telegram" class="button-style">Salva</button>
+                    <button type="button" id="btn-codice-telegram" class="button-style button-secondary" hidden>Codice per il gruppo</button>
+                    <button type="button" id="btn-scollega-telegram" class="button-style button-secondary" hidden>Scollega</button>
+                    <span id="esito-telegram" class="nota" role="status"></span>
+                </div>
+                <p id="comando-telegram" class="nota" hidden></p>
+            </section>
+
             <!-- Backup -->
             <section class="pannello">
                 <h2>Backup</h2>
@@ -357,6 +390,36 @@
                         </tbody>
                     </table>
                 </div>
+            </section>
+
+            <section class="pannello" id="pannello-registro">
+                <h2>Registro</h2>
+                <p class="spiegazione">
+                    Le ultime righe del registro di ORION, per capire cosa non va senza entrare nel server.
+                    Le chiavi, i codici e le password escono mascherati. Il debug di un modulo aggiunge i
+                    dettagli per un'ora o quattro, poi si spegne da solo.
+                </p>
+                <div id="debug-moduli" class="debug-moduli"></div>
+                <div class="filtri-registro">
+                    <label class="campo" for="registro-fonte"><span>Fonte</span>
+                        <select id="registro-fonte"><option value="orion">ORION</option><option value="mediamtx">MediaMTX (drone)</option></select>
+                    </label>
+                    <label class="campo" for="registro-modulo"><span>Modulo</span>
+                        <select id="registro-modulo"><option value="">Tutti</option></select>
+                    </label>
+                    <label class="campo" for="registro-livello"><span>Livello</span>
+                        <select id="registro-livello">
+                            <option value="">Tutti</option><option value="error">Solo errori</option>
+                            <option value="warn">Avvisi ed errori</option><option value="debug">Solo debug</option>
+                        </select>
+                    </label>
+                    <label class="campo campo-largo" for="registro-cerca"><span>Cerca</span>
+                        <input type="search" id="registro-cerca" placeholder="Una parola, un nome, un indirizzo">
+                    </label>
+                    <a class="button-style button-secondary" id="registro-scarica" href="/api/sistema/registro/scarica">Scarica</a>
+                </div>
+                <p id="registro-nota" class="nota" role="status"></p>
+                <div id="registro-righe" class="registro-righe" aria-live="off"></div>
             </section>
         </main>
     </div>

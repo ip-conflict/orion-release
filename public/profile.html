@@ -247,6 +247,20 @@
                     <p id="avvisi-sala-messaggio" class="mfa-messaggio" role="status"></p>
                 </div>
 
+                <div id="telegram-profilo" class="mfa mfa-scheda" hidden>
+                    <h2>Telegram</h2>
+                    <p class="mfa-spiega" id="telegram-spiega">Collega il tuo account Telegram per ricevere lì le chiamate in cui sei fra i chiamati, con i tasti per rispondere, e gli avvisi che scegli qui sotto. Nel gruppo dell'associazione rispondi solo se sei collegato.</p>
+                    <p class="mfa-spiega" id="telegram-stato" role="status"></p>
+                    <div id="telegram-categorie" hidden>
+                        <label class="riga-avvisi-sala"><input type="checkbox" value="emergenza"> <span>Avvisi d'emergenza: squadre, interventi, incarichi</span></label>
+                        <label class="riga-avvisi-sala"><input type="checkbox" value="personale"> <span>Avvisi personali: scadenze, promemoria, allerte</span></label>
+                    </div>
+                    <div class="gruppo-azioni">
+                        <a id="telegram-collega" class="button-style" target="_blank" rel="noopener" href="#">Collega Telegram</a>
+                        <button type="button" id="telegram-scollega" class="button-style button-secondary" hidden>Scollega</button>
+                    </div>
+                </div>
+
                 <div id="dispositivi" class="mfa mfa-scheda">
                     <h2>I miei dispositivi</h2>
                     <p class="mfa-spiega">Dove sei entrato con l'impronta dell'app, e i telefoni che usi per la verifica in due passaggi.
@@ -284,5 +298,6 @@
     <script src="/js/mfa-comune.js" defer></script>
     <script src="/js/profilo-mfa.js" defer></script>
     <script src="/js/profilo-dispositivi.js" defer></script>
+    <script src="/js/profilo-telegram.js" defer></script>
 </body>
 </html>

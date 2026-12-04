@@ -607,7 +607,9 @@ document.addEventListener('DOMContentLoaded', () => {
         caricaCifratura();
         caricaFirebase();
         caricaDrive();
+        caricaTelegram();
         caricaAvvisi();
+        caricaRegistro();
         caricaVoce();
         caricaMemoria();
     })();
@@ -865,6 +867,68 @@ document.addEventListener('DOMContentLoaded', () => {
         history.replaceState(null, '', `${location.pathname}#pannello-drive`);
     }
 
+    function esitoTelegram(testo, tipo = '') {
+        $('esito-telegram').textContent = testo;
+        $('esito-telegram').className = `nota${tipo ? ` ${tipo}` : ''}`;
+    }
+
+    async function caricaTelegram() {
+        const box = $('stato-telegram');
+        try {
+            const d = await fetchApi('/api/sistema/telegram');
+            box.replaceChildren(voceStato('Bot', d.configurato ? `@${d.bot}` : 'non configurato'));
+            if (d.configurato) {
+                box.append(voceStato('Gruppo', d.gruppo_perso ? 'il bot è stato tolto dal gruppo: aggiungilo di nuovo e ricollega'
+                    : d.gruppo ? `${d.gruppo.titolo || 'collegato'}` : 'non collegato', d.gruppo_perso || !d.gruppo ? 'attenzione' : null));
+                box.append(voceStato('Persone collegate', String(d.persone)));
+                if (d.ultimo_errore) box.append(voceStato('Ultimo errore', `${d.ultimo_errore.testo} (${new Date(d.ultimo_errore.il).toLocaleString('it-IT')})`, 'attenzione'));
+            }
+            $('telegram-token').placeholder = d.configurato ? 'salvato: scrivilo solo per cambiare bot' : '123456789:AA…';
+            $('btn-codice-telegram').hidden = !d.configurato;
+            $('btn-scollega-telegram').hidden = !d.configurato;
+            $('guida-telegram').open = !d.configurato;
+        } catch (e) {
+            box.replaceChildren(voceStato('Telegram', e.message, 'attenzione'));
+        }
+    }
+
+    $('btn-salva-telegram').addEventListener('click', async () => {
+        const token = $('telegram-token').value.trim();
+        if (!token) return esitoTelegram('Incolla il codice che ti ha dato @BotFather.', 'ko');
+        esitoTelegram('Controllo il codice con Telegram…');
+        try {
+            const r = await fetchApi('/api/sistema/telegram', { method: 'PUT', body: JSON.stringify({ token }) });
+            $('telegram-token').value = '';
+            esitoTelegram(`Bot @${r.bot} configurato: ora collega il gruppo.`, 'ok');
+        } catch (e) {
+            esitoTelegram(e.message, 'ko');
+        }
+        caricaTelegram();
+    });
+
+    $('btn-codice-telegram').addEventListener('click', async () => {
+        try {
+            const r = await fetchApi('/api/sistema/telegram/codice-gruppo', { method: 'POST' });
+            const p = $('comando-telegram');
+            p.hidden = false;
+            p.replaceChildren('Scrivi nel gruppo, entro dieci minuti: ', Object.assign(document.createElement('code'), { textContent: r.comando }));
+        } catch (e) {
+            esitoTelegram(e.message, 'ko');
+        }
+    });
+
+    $('btn-scollega-telegram').addEventListener('click', async () => {
+        if (!confirm('Scollegare Telegram? Il gruppo e le persone non riceveranno più niente finché non lo configuri di nuovo.')) return;
+        try {
+            await fetchApi('/api/sistema/telegram', { method: 'DELETE' });
+            $('comando-telegram').hidden = true;
+            esitoTelegram('Telegram scollegato.', 'ok');
+        } catch (e) {
+            esitoTelegram(e.message, 'ko');
+        }
+        caricaTelegram();
+    });
+
     async function salvaDrive() {
         const corpo = { giornalieri: $('drive-giornalieri').value, settimanali: $('drive-settimanali').value };
         if ($('drive-client-id').value.trim()) corpo.client_id = $('drive-client-id').value.trim();
@@ -911,6 +975,92 @@ document.addEventListener('DOMContentLoaded', () => {
             esitoDrive(e.message, 'ko');
         }
     });
+
+    let righeRegistro = [];
+    let ultimaRegistro = 0;
+    let sondaRegistro = null;
+    const etichettaDebug = (fino) => (fino ? `acceso fino alle ${new Date(fino).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : 'spento');
+
+    function disegnaDebug(debug, nomi) {
+        $('debug-moduli').replaceChildren(...Object.entries(nomi).map(([modulo, nome]) => {
+            const riquadro = document.createElement('div');
+            riquadro.className = `debug-modulo${debug[modulo] ? ' acceso' : ''}`;
+            const testo = document.createElement('span');
+            testo.textContent = `Debug ${nome}: ${etichettaDebug(debug[modulo])}`;
+            const scelta = document.createElement('select');
+            scelta.setAttribute('aria-label', `Debug ${nome}`);
+            for (const [valore, nomeScelta] of [['', debug[modulo] ? 'Cambia…' : 'Accendi…'], ['1', 'per 1 ora'], ['4', 'per 4 ore'], ['0', 'spegni']]) {
+                const o = document.createElement('option');
+                o.value = valore;
+                o.textContent = nomeScelta;
+                scelta.append(o);
+            }
+            scelta.addEventListener('change', async () => {
+                if (scelta.value === '') return;
+                try {
+                    await fetchApi('/api/sistema/registro/debug', { method: 'PUT', body: JSON.stringify({ modulo, ore: Number(scelta.value) }) });
+                    await caricaRegistro(true);
+                } catch (e) {
+                    $('registro-nota').textContent = e.message;
+                }
+            });
+            riquadro.append(testo, scelta);
+            return riquadro;
+        }));
+    }
+
+    function disegnaRighe() {
+        const modulo = $('registro-modulo').value;
+        const livello = $('registro-livello').value;
+        const cerca = $('registro-cerca').value.trim().toLowerCase();
+        const ammessi = { error: ['error'], warn: ['error', 'warn'], debug: ['debug'] }[livello];
+        const scelte = righeRegistro.filter(r => (!modulo || r.modulo === modulo) && (!ammessi || ammessi.includes(r.livello))
+            && (!cerca || `${r.modulo} ${r.testo}`.toLowerCase().includes(cerca))).slice(-800).reverse();
+        $('registro-righe').replaceChildren(...scelte.map(r => {
+            const riga = document.createElement('div');
+            riga.className = `registro-riga ${r.livello}`;
+            const ora = document.createElement('span');
+            ora.className = 'ora';
+            ora.textContent = r.il ? `${new Date(r.il).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })} ` : '';
+            const lv = document.createElement('span');
+            lv.className = 'livello';
+            lv.textContent = `${r.livello.toUpperCase()} `;
+            riga.append(ora, lv, `[${r.modulo}] ${r.testo}`);
+            return riga;
+        }));
+        if (!scelte.length) $('registro-righe').textContent = 'Nessuna riga con questi filtri.';
+    }
+
+    async function caricaRegistro(daCapo = false) {
+        clearTimeout(sondaRegistro);
+        const fonte = $('registro-fonte').value;
+        try {
+            if (daCapo || fonte === 'mediamtx') { righeRegistro = []; ultimaRegistro = 0; }
+            const d = await fetchApi(`/api/sistema/registro?fonte=${fonte}&dopo=${fonte === 'orion' ? ultimaRegistro : 0}`);
+            disegnaDebug(d.debug, d.moduli_debug);
+            righeRegistro = fonte === 'orion' ? righeRegistro.concat(d.righe).slice(-3000) : d.righe;
+            if (fonte === 'orion') ultimaRegistro = d.ultimo;
+            const moduli = fonte === 'orion' ? d.moduli : [];
+            const scelto = $('registro-modulo').value;
+            $('registro-modulo').replaceChildren(...[['', 'Tutti'], ...moduli.map(m => [m, m])].map(([v, t]) => {
+                const o = document.createElement('option');
+                o.value = v;
+                o.textContent = t;
+                return o;
+            }));
+            $('registro-modulo').value = moduli.includes(scelto) ? scelto : '';
+            $('registro-modulo').disabled = fonte !== 'orion';
+            $('registro-nota').textContent = d.assente || '';
+            disegnaRighe();
+        } catch (e) {
+            $('registro-nota').textContent = e.message;
+        }
+        if (document.visibilityState === 'visible') sondaRegistro = setTimeout(() => caricaRegistro(), 5000);
+    }
+    $('registro-fonte').addEventListener('change', () => caricaRegistro(true));
+    for (const id of ['registro-modulo', 'registro-livello']) $(id).addEventListener('change', disegnaRighe);
+    $('registro-cerca').addEventListener('input', disegnaRighe);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') caricaRegistro(); });
 
     let modoRecupero = null; // 'mostra' | 'inserisci'
     async function caricaCifratura() {

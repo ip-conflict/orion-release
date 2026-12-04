@@ -2,6 +2,8 @@ import logger from './logger.js';
 import nodemailer from 'nodemailer';
 import { pool } from './db.js';
 import { decifraTesto } from './cifratura.js';
+import { debugAcceso, debugModulo } from './registroMemoria.js';
+import { format as componi } from 'util';
 
 export function escapeHtmlForEmail(value) {
     if (value === null || value === undefined) return '';
@@ -30,9 +32,13 @@ async function leggiConfigSmtp() {
 // chiaro la password della casella e i link di attivazione. Fa eccezione solo la stessa macchina.
 const STESSA_MACCHINA = new Set(['localhost', '127.0.0.1', '::1']);
 
-function creaTrasporto(settings) {
+// Alcuni server confermano un messaggio solo dopo l'antispam e il controllo dei link, anche decine di secondi.
+const ATTESA_CONFERMA_MS = parseInt(process.env.ORION_POSTA_ATTESA_MS, 10) || 45000;
+
+function creaTrasporto(settings, spia = null) {
     const secure = settings.smtp_secure === 'true';
     return nodemailer.createTransport({
+        ...(spia ? { logger: spia, debug: debugAcceso('posta') } : {}),
         host: settings.smtp_host,
         port: parseInt(settings.smtp_port, 10) || 587,
         secure,
@@ -44,9 +50,28 @@ function creaTrasporto(settings) {
         },
         connectionTimeout: 10000,
         greetingTimeout: 10000,
-        socketTimeout: 20000
+        socketTimeout: ATTESA_CONFERMA_MS
     });
 }
+
+// Un timeout dopo che il messaggio è tutto sul server di posta non vuol dire email persa: di solito arriva.
+// Lo si sa dal registro di nodemailer, che segna quando ha finito di trasmetterlo (solo il conteggio dei byte).
+function spiaConsegna() {
+    const stato = { trasmesso: false };
+    const niente = () => {};
+    stato.logger = {
+        info: (dati) => { if (dati?.tnx === 'message') stato.trasmesso = true; },
+        debug: (dati, ...testo) => {
+            const riga = componi(...testo).split('\n')[0].slice(0, 200);
+            // Del dialogo col server di posta solo i comandi che non portano credenziali, e mai il messaggio.
+            if (dati?.tnx === 'server') debugModulo('posta', `server: ${riga}`);
+            else if (dati?.tnx === 'client' && /^(EHLO|HELO|STARTTLS|MAIL FROM|RCPT TO|DATA|RSET|NOOP|QUIT)\b/i.test(riga)) debugModulo('posta', `ORION: ${riga}`);
+        },
+        trace: niente, warn: niente, error: niente, fatal: niente, level: niente
+    };
+    return stato;
+}
+const NON_CONFERMATA = "Il server di posta ha ricevuto l'email ma non ha confermato l'invio in tempo: quasi sempre arriva lo stesso. Se non arriva, consegna il link a mano.";
 
 function spiegaErrore(error, settings = {}) {
     const testo = `${error.message || ''} ${error.response || ''}`;
@@ -77,6 +102,7 @@ function spiegaErrore(error, settings = {}) {
 // Un invio fallito non lancia, lo dice.
 export async function sendEmailUtility(to, subject, text, html) {
     let settings = {};
+    const spia = spiaConsegna();
     try {
         settings = await leggiConfigSmtp();
 
@@ -84,7 +110,7 @@ export async function sendEmailUtility(to, subject, text, html) {
             return { success: false, error: "SMTP non configurato nel pannello Impostazioni." };
         }
 
-        const info = await creaTrasporto(settings).sendMail({
+        const info = await creaTrasporto(settings, spia.logger).sendMail({
             from: `"Sistema ORION" <${settings.smtp_user}>`,
             to: to,
             subject: subject,
@@ -98,9 +124,21 @@ export async function sendEmailUtility(to, subject, text, html) {
 
         return { success: true };
     } catch (error) {
+        if (spia.trasmesso && error.code === 'ETIMEDOUT') {
+            logger.warn(`[Email] Nessuna conferma dal server di posta per "${subject}": il messaggio era già tutto trasmesso.`);
+            return { success: false, forse: true, error: NON_CONFERMATA };
+        }
         logger.error("Errore SMTP:", error);
         return { success: false, error: spiegaErrore(error, settings) };
     }
+}
+
+// Per le rotte che rispondono a una persona in attesa: oltre `attesaMs` l'invio continua da solo, e la risposta
+// lo dice invece di tenerla ferma (il server chiude comunque le richieste dopo un minuto).
+export function inviaEmailEntro(attesaMs, to, subject, text, html) {
+    const invio = sendEmailUtility(to, subject, text, html);
+    const tempo = new Promise(fatto => setTimeout(() => fatto({ success: false, inCorso: true, error: null }), attesaMs).unref());
+    return Promise.race([invio, tempo]);
 }
 
 // Un campo vuoto prende il valore salvato (la password, di solito): si prova prima di salvare.
@@ -115,8 +153,9 @@ export async function inviaEmailProva(modulo, destinatario) {
         return { success: false, error: "Compila almeno host SMTP ed email mittente." };
     }
     const a = destinatario || settings.smtp_user;
+    const spia = spiaConsegna();
     try {
-        const trasporto = creaTrasporto(settings);
+        const trasporto = creaTrasporto(settings, spia.logger);
         // verify() separa i problemi di connessione e accesso da quelli di invio.
         await trasporto.verify();
         const info = await trasporto.sendMail({
@@ -130,6 +169,7 @@ export async function inviaEmailProva(modulo, destinatario) {
         }
         return { success: true, a };
     } catch (error) {
+        if (spia.trasmesso && error.code === 'ETIMEDOUT') return { success: false, forse: true, error: NON_CONFERMATA, a };
         logger.warn(`[Email di prova] ${error.code || ''} ${error.message}`);
         return { success: false, error: spiegaErrore(error, settings), dettaglio: String(error.response || error.message || '').slice(0, 300), a };
     }

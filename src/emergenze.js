@@ -25,6 +25,10 @@ import { copiaCopione, copioniDisponibili } from './copione.js';
 import { allegaBollettinoInVigore } from './allerta.js';
 import { RADICE_DATI } from './percorsi.js';
 
+const allApertura = new Set();
+// Telegram si aggancia qui senza che le emergenze debbano conoscerlo.
+export function quandoSiApreEmergenza(f) { allApertura.add(f); }
+
 
 // Le squadre rimaste vuote si chiudono d'ufficio, tranne quelle con materiale in
 // carico: lì decide una persona.
@@ -355,6 +359,7 @@ export function registraRotteEmergenze(app) {
                 completaChiusura(interrotta.chiusa, req, true);
                 registraAudit(req, 'simulazione.interrotta', { tipo: 'emergenza', id: interrotta.chiusa.id, dettagli: { simulazione: interrotta.chiusa.code, emergenza: esito.emergency.code } });
             }
+            if (req.body?.telegram !== false && !esito.emergency?.simulazione) allApertura.forEach(f => f(esito.emergency));
             res.status(201).json({
                 message: 'Emergenza aperta con successo.', ...esito,
                 simulazione_interrotta: interrotta ? { id: interrotta.chiusa.id, codice: interrotta.chiusa.code } : null

@@ -12,12 +12,15 @@ import { uploadExcelMulter, uploadPhoto, verifyExcelUpload, verifySingleUploaded
 import { domainName } from './config.js';
 import { ACTIVE_REPORT_STATUSES_BACKEND, leggiQualifica } from './costanti.js';
 import { pool } from './db.js';
-import { sendEmailUtility } from './email.js';
+import { inviaEmailEntro, sendEmailUtility } from './email.js';
 import { adminLimiter, chiaveIndirizzo, passwordLimiter } from './middleware/rateLimiters.js';
 import { accessoRiuscito, erroreAccesso, iniziaAccesso, messaggioAttesa } from './tentativiAccesso.js';
 import { qrVolontariAttivi } from './pubbliche.js';
 import { proteggiCaricati } from './cifratura.js';
 import { cancellaFile, fileDaIndirizzi, fileDellaPersona, pseudonimizza } from './eliminazionePersona.js';
+
+// Chi crea un utente aspetta l'esito della posta al massimo così; poi il link è già sullo schermo.
+const ATTESA_EMAIL_MS = 25000;
 
 export function registraRotteUtenti(app) {
 
@@ -326,20 +329,22 @@ export function registraRotteUtenti(app) {
             
             let emailSent = false;
             let emailError = null;
+            let emailInCorso = false;
 
             if (sanitizedEmail) {
-                const emailResult = await sendEmailUtility(
+                const emailResult = await inviaEmailEntro(ATTESA_EMAIL_MS,
                     sanitizedEmail,
                     "Benvenuto in ORION - Attiva il tuo account",
                     `Ciao ${newUser.nome},\n\nIl tuo account ORION è stato creato.\nUsername: ${newUser.username}\n\nClicca sul link sottostante per impostare la tua password e attivare l'account (valido per 7 giorni):\n\n${magicLink}`
                 );
                 emailSent = emailResult.success;
                 emailError = emailResult.error;
+                emailInCorso = !!emailResult.inCorso;
             }
             
-            logger.info(`Utente ${newUser.username} (ID: ${newUser.id}) creato. Email inviata: ${emailSent}`);
+            logger.info(`Utente ${newUser.username} (ID: ${newUser.id}) creato. Email inviata: ${emailInCorso ? 'in corso' : emailSent}`);
             
-            res.status(201).json({ ...newUser, magicLink, emailSent, emailError });
+            res.status(201).json({ ...newUser, magicLink, emailSent, emailError, emailInCorso });
             registraAudit(req, 'utente.creato', { tipo: 'utente', id: newUser.id, dettagli: { username: newUser.username, ruoli: ruoliRichiesti.join(', ') } });
 
         } catch (error) {
@@ -544,15 +549,17 @@ export function registraRotteUtenti(app) {
             
             let emailSent = false;
             let emailError = null;
+            let emailInCorso = false;
 
             if (resetUser.email) {
-                const emailResult = await sendEmailUtility(
+                const emailResult = await inviaEmailEntro(ATTESA_EMAIL_MS,
                     resetUser.email,
                     "ORION - Ripristino Password",
                     `Ciao ${resetUser.username},\n\nUn amministratore ha resettato la tua password.\nClicca sul link sottostante per impostarne una nuova (valido per 7 giorni):\n\n${magicLink}`
                 );
                 emailSent = emailResult.success;
                 emailError = emailResult.error;
+                emailInCorso = !!emailResult.inCorso;
             }
 
             registraAudit(req, 'utente.password_resettata', { tipo: 'utente', id: userIdToReset, dettagli: { username: resetUser.username } });
@@ -560,7 +567,8 @@ export function registraRotteUtenti(app) {
                 message: `Magic Link generato con successo.`,
                 magicLink: magicLink,
                 emailSent: emailSent,
-                emailError: emailError
+                emailError: emailError,
+                emailInCorso
             });
 
         } catch (error) {

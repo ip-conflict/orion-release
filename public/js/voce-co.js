@@ -35,6 +35,7 @@ const stato = {
     messaggi: new Map(),
     vive: new Map(),
     emergenze: new Map(),
+    sos: [],
     tx: null,
     ultimoAscoltato: null,
     filtroCanale: '',
@@ -53,6 +54,27 @@ const scrivi = (chiave, valore) => {
 const cuffieSpente = new Set(leggi(CHIAVE_CUFFIE, []));
 // Senza scelta per postazione: il tasto lo decide l'amministratore per tutti (voce_tasto).
 const tasti = { parla: 'F9', ricevuto: 'F8' };
+// La pagina Sala radio usa lo stesso collegamento con un'altra vista: lì tasto, barra e pedale parlano sempre sul Generale.
+const modoSala = document.body.dataset.voce === 'sala-radio';
+let vista = null;
+export const sala = { coda: 'subito' };
+const aMano = (meta) => modoSala && sala.coda === 'a_mano' && meta.priorita !== 'emergenza';
+// Con la sala radio aperta in un'altra scheda dello stesso browser, il centro operativo tace: si sentirebbe tutto due volte.
+const SALA_VIVA_MS = 5_000;
+let salaVistaIl = 0;
+const salaAltrove = () => !modoSala && Date.now() - salaVistaIl < SALA_VIVA_MS;
+const canaleSchede = typeof BroadcastChannel === 'function' ? new BroadcastChannel('orion-sala-radio') : null;
+if (canaleSchede && modoSala) setInterval(() => canaleSchede.postMessage('aperta'), 2_000);
+else if (canaleSchede) canaleSchede.onmessage = () => {
+    const prima = salaAltrove();
+    salaVistaIl = Date.now();
+    if (!prima) {
+        motore.togli(motore.attuale?.id);
+        motore.coda.forEach(v => motore.togli(v.id));
+        aggiornaAllarme();
+        feedback('La sala radio è aperta in un\'altra scheda: qui la voce tace.', 'info', 5000);
+    }
+};
 
 function el(tag, attributi = {}, ...figli) {
     const e = document.createElement(tag);
@@ -75,11 +97,11 @@ const colore = (testo) => {
     for (const c of String(testo)) h = (h * 31 + c.charCodeAt(0)) % 360;
     return `hsl(${h} 65% 45%)`;
 };
-const feedback = (testo, tipo = 'info', durata = 4000) => window.orionCentro?.feedback?.(testo, tipo, durata);
+const feedback = (testo, tipo = 'info', durata = 4000) => (window.orionCentro?.feedback || vista?.feedback)?.(testo, tipo, durata);
 const diSala = () => stato.utente?.sala || stato.utente?.coordinatore;
 const nomeCanale = (id) => stato.canali.get(id)?.nome || (id === 'avvisi' ? 'Avvisi a tutti' : id);
 const squadraDelCanale = (id) => (/^squadra:(\d+)$/.exec(id || '') || [])[1];
-const cuffiaAccesa = (id) => id === 'avvisi' || !cuffieSpente.has(id);
+const cuffiaAccesa = (id) => modoSala || id === 'avvisi' || !cuffieSpente.has(id);
 
 function nonAscoltati(canale = null) {
     let n = 0;
@@ -98,13 +120,18 @@ async function verifica() {
         return;
     }
     const dati = risposta.ok ? await risposta.json().catch(() => null) : null;
-    const disponibile = !!dati?.attiva;
+    // I canali permanenti si usano dall'app; qui la voce è quella dell'emergenza.
+    const disponibile = !!dati?.attiva && !!dati.emergenza && (!modoSala || !!(dati.ruolo?.sala || dati.ruolo?.coordinatore));
+    vista?.verificata?.(dati);
+    const link = document.getElementById('sala-radio-btn');
+    if (link) link.hidden = !(dati?.attiva && dati.emergenza && (dati.ruolo?.sala || dati.ruolo?.coordinatore));
     if (disponibile && !stato.disponibile) {
         stato.disponibile = true;
         stato.utente = { ...dati.ruolo };
         preparaPannello();
         caricaCronologia();
         caricaEmergenze();
+        caricaSos();
         collega();
     } else if (!disponibile && stato.disponibile) {
         stato.disponibile = false;
@@ -186,14 +213,14 @@ function gestisci(m) {
         case 'stato':
             stato.utente = { ...stato.utente, ...m.utente };
             stato.emergenza = m.emergenza;
-            stato.canali = new Map(m.canali.map(c => [c.id, c]));
+            stato.canali = new Map(m.canali.filter(c => c.tipo !== 'permanente').map(c => [c.id, c]));
             stato.parola = m.parola || {};
             if (!stato.selezionato || !stato.canali.has(stato.selezionato)) stato.selezionato = primoCanale();
             mandaCuffie();
-            if (pannello && fisso() !== document.body.classList.contains('voce-fissa')) apriPannello(fisso() || stato.aperto);
+            if (pannello && !modoSala && fisso() !== document.body.classList.contains('voce-fissa')) apriPannello(fisso() || stato.aperto);
             break;
         case 'canali':
-            stato.canali = new Map(m.canali.map(c => [c.id, c]));
+            stato.canali = new Map(m.canali.filter(c => c.tipo !== 'permanente').map(c => [c.id, c]));
             if (!stato.canali.has(stato.selezionato)) stato.selezionato = primoCanale();
             mandaCuffie();
             break;
@@ -212,7 +239,7 @@ function gestisci(m) {
         case 'inizio': {
             const meta = ricordaMessaggio(m.messaggio);
             if (meta.priorita === 'emergenza') apriEmergenza(meta);
-            if (meta.autore?.id === stato.utente?.id) break;
+            if (meta.autore?.id === stato.utente?.id || aMano(meta) || salaAltrove()) break;
             if (!cuffiaAccesa(meta.canale) && meta.priorita !== 'emergenza') break;
             const voce = motore.nuovo(meta, { inDiretta: true });
             stato.vive.set(meta.id, voce);
@@ -284,6 +311,7 @@ function gestisci(m) {
             }
             break;
         case 'salvato':
+            if (m.messaggio) ricordaMessaggio(m.messaggio);
             if (m.uuid === stato.tx?.uuid) {
                 motore.tono('consegnato');
                 fineTrasmissione();
@@ -320,7 +348,7 @@ function ordineCanali() {
 }
 
 function ascoltaDaFile(meta) {
-    if (!meta || !cuffiaAccesa(meta.canale) && meta.priorita !== 'emergenza') return;
+    if (!meta || aMano(meta) || salaAltrove() || !cuffiaAccesa(meta.canale) && meta.priorita !== 'emergenza') return;
     if (motore.attuale?.id === meta.id || motore.coda.some(v => v.id === meta.id)) return;
     const voce = motore.nuovo(meta);
     voce.finito = false;
@@ -507,18 +535,21 @@ function fineTrasmissione() {
 window.addEventListener('blur', () => rilascia());
 document.addEventListener('visibilitychange', () => { if (document.hidden) rilascia(); });
 
+const scrivendo = (e) => e.target instanceof HTMLElement && e.target.matches('input, textarea, select, [contenteditable="true"]');
+const tastoGenerale = (e) => modoSala && e.key === ' ' && !scrivendo(e);
+
 document.addEventListener('keydown', (e) => {
     if (!stato.disponibile || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.key === tasti.parla) {
+    if (e.key === tasti.parla || tastoGenerale(e)) {
         e.preventDefault();
-        if (!e.repeat) iniziaTrasmissione(stato.selezionato);
+        if (!e.repeat) iniziaTrasmissione(modoSala ? 'generale' : stato.selezionato);
     } else if (e.key === tasti.ricevuto && diSala()) {
         e.preventDefault();
         if (!e.repeat && stato.ultimoAscoltato) confermaRicevuto(stato.ultimoAscoltato);
     }
 });
 document.addEventListener('keyup', (e) => {
-    if (e.key === tasti.parla && stato.tx) {
+    if ((e.key === tasti.parla || tastoGenerale(e)) && stato.tx) {
         e.preventDefault();
         rilascia();
     }
@@ -560,14 +591,19 @@ let fasciaEmergenze = null;
 
 function preparaPannello() {
     if (pannello) return;
-    const mappa = document.getElementById('map-container');
-    if (!mappa) return;
-    pannello = el('aside', { id: 'pannello-voce', class: 'chiuso' },
-        el('button', { type: 'button', id: 'toggle-voce-btn', 'aria-label': 'Mostra o nascondi la voce', onclick: () => apriPannello(!stato.aperto) },
-            icona('headset'), el('span', { class: 'etichetta-voce', testo: 'Orion Voice' }), el('span', { id: 'badge-voce', class: 'badge-sezione', hidden: true })),
-        el('div', { id: 'contenuto-voce' }));
-    mappa.appendChild(pannello);
-    if (fisso()) apriPannello(true);
+    if (modoSala) {
+        if (!vista) return;
+        pannello = vista.prepara();
+    } else {
+        const mappa = document.getElementById('map-container');
+        if (!mappa) return;
+        pannello = el('aside', { id: 'pannello-voce', class: 'chiuso' },
+            el('button', { type: 'button', id: 'toggle-voce-btn', 'aria-label': 'Mostra o nascondi la voce', onclick: () => apriPannello(!stato.aperto) },
+                icona('headset'), el('span', { class: 'etichetta-voce', testo: 'Orion Voice' }), el('span', { id: 'badge-voce', class: 'badge-sezione', hidden: true })),
+            el('div', { id: 'contenuto-voce' }));
+        mappa.appendChild(pannello);
+        if (fisso()) apriPannello(true);
+    }
     const giaAttivata = leggi(CHIAVE_ATTIVATA, false);
     fasciaAttiva = el('div', { id: 'voce-fascia-attiva', hidden: true },
         icona('volume-xmark'),
@@ -575,6 +611,7 @@ function preparaPannello() {
         el('button', { type: 'button', class: 'button-style', onclick: attivaVoce }, icona('headset'), giaAttivata ? ' Riaccendi' : ' Attiva Orion Voice'));
     fasciaEmergenze = el('div', { id: 'voce-emergenze' });
     const area = document.getElementById('area-lavoro');
+    if (modoSala) vista.fasce.append(fasciaAttiva, fasciaEmergenze);
     area?.parentNode.insertBefore(fasciaAttiva, area);
     area?.parentNode.insertBefore(fasciaEmergenze, area);
     document.getElementById('toggle-eventi-btn')?.addEventListener('click', () => { if (!fisso()) apriPannello(false); });
@@ -591,10 +628,13 @@ function preparaPannello() {
 }
 
 function smonta() {
-    pannello?.remove();
+    if (modoSala) vista.smonta();
+    else pannello?.remove();
     fasciaAttiva?.remove();
     fasciaEmergenze?.remove();
     pannello = fasciaAttiva = fasciaEmergenze = null;
+    stato.sos = [];
+    disegnaSosSullaMappa();
     motore.allarme(false);
     document.body.classList.remove('voce-aperta', 'voce-fissa');
 }
@@ -641,8 +681,13 @@ function disegna() {
     requestAnimationFrame(() => {
         disegnoInAttesa = false;
         if (!pannello) return;
-        disegnaPannello();
-        disegnaBarraSquadre();
+        if (modoSala) {
+            fasciaAttiva.hidden = motore.attivo;
+            vista.disegna();
+        } else {
+            disegnaPannello();
+            disegnaBarraSquadre();
+        }
         disegnaEmergenze();
     });
 }
@@ -703,6 +748,8 @@ function scheletroPannello(contenuto) {
         el('div', { class: 'intestazione-eventi' },
             el('span', {}, 'ORION VOICE ', el('span', { class: 'spia-diretta', id: 'voce-spia' })),
             el('span', { class: 'voce-comandi' }, icona('volume-low'), volume,
+                modoSala || !(stato.utente?.sala || stato.utente?.coordinatore) ? null
+                    : el('a', { id: 'apri-sala-radio', href: '/sala-radio.html', target: '_blank', rel: 'noopener', 'aria-label': 'Apri la sala radio a schermo intero', title: 'La sala radio a schermo intero, in una scheda sua' }, icona('up-right-from-square')),
                 el('button', { type: 'button', id: 'ripiega-voce-btn', 'aria-label': 'Ripiega il pannello della voce', title: 'Ripiega: resta una colonna stretta e la voce continua', onclick: () => ripiega(true) }, icona('angles-right')),
                 fisso() ? null : el('button', { type: 'button', id: 'chiudi-voce-btn', 'aria-label': 'Chiudi Orion Voice', title: 'Chiudi', onclick: () => apriPannello(false) }, '×'))),
         el('div', { id: 'voce-compatta', class: 'voce-compatta' }),
@@ -851,7 +898,7 @@ function rigaStoria(m) {
     else if (!m.da_sala) segni.push(el('span', { class: 'voce-segno da-sentire', testo: 'non ascoltato' }));
     const azioni = [el('button', { type: 'button', class: 'voce-icona', title: 'Ascolta', 'aria-label': 'Ascolta', onclick: () => riascolta(m), disabled: m.stato === 'in_arrivo' }, icona('play'))];
     if (diSala() && !m.da_sala && !m.ricevuto_da) azioni.push(el('button', { type: 'button', class: 'voce-ricevuto', title: `Conferma a chi ha parlato che la sala ha ricevuto (tasto ${tasti.ricevuto})`, onclick: () => confermaRicevuto(m.id) }, icona('check'), ' Ricevuto'));
-    if (diSala() && m.tipo === 'squadra' && m.stato !== 'in_arrivo') azioni.push(el('button', { type: 'button', class: 'voce-icona', title: 'Sposta su un\'altra segnalazione', 'aria-label': 'Sposta su un\'altra segnalazione', onclick: (e) => spostaMessaggio(m, e.currentTarget) }, icona('right-left')));
+    if (diSala() && (m.tipo === 'squadra' || (m.tipo === 'generale' && m.nome_radio)) && m.stato !== 'in_arrivo') azioni.push(el('button', { type: 'button', class: 'voce-icona', title: 'Sposta su un\'altra segnalazione', 'aria-label': 'Sposta su un\'altra segnalazione', onclick: (e) => spostaMessaggio(m, e.currentTarget) }, icona('right-left')));
     if (m.report_id) azioni.push(el('button', { type: 'button', class: 'voce-icona', title: 'Apri la segnalazione', 'aria-label': 'Apri la segnalazione', onclick: () => window.orionCentro?.apriSegnalazione(m.report_id) }, icona('file-lines')));
     return el('li', { class: `voce-messaggio${motore.attuale?.id === m.id ? ' in-ascolto' : ''}`, style: `--colore-canale: ${colore(nomeCanale(m.canale))}` },
         el('div', { class: 'evento-meta' },
@@ -925,7 +972,7 @@ async function apriEmergenza(meta, dettagli = null) {
 
 function aggiornaAllarme() {
     const aperte = [...stato.emergenze.values()];
-    if (!aperte.length) return motore.allarme(false);
+    if (!aperte.length || salaAltrove()) return motore.allarme(false);
     // Mentre suona la voce di un'emergenza l'allarme tace: altrimenti non si capisce cosa dice.
     if (motore.attuale?.meta?.priorita === 'emergenza') return motore.allarme(false);
     motore.allarme(true, aperte.some(e => !e.ascoltata) ? 1200 : RICHIAMO_EMERGENZA_MS);
@@ -935,6 +982,64 @@ function silenziaEmergenza(id) {
     const e = stato.emergenze.get(id);
     if (e) e.ascoltata = true;
     aggiornaAllarme();
+}
+
+export async function prendiInCarico(id) {
+    try {
+        await fetchApi(`/api/voce/messaggi/${id}/presa-in-carico`, { method: 'POST' });
+    } catch (err) {
+        feedback(err.message, 'error', 6000);
+    }
+    chiudiEmergenza(id);
+    caricaSos();
+}
+
+async function caricaSos() {
+    try {
+        stato.sos = (await fetchApi('/api/voce/sos')).sos || [];
+    } catch (e) {
+        console.warn('[Voce] SOS non caricati:', e.message);
+    }
+    disegnaSosSullaMappa();
+    disegna();
+}
+
+export async function chiudiSos(sos) {
+    const nota = window.prompt(`Chiudi l'SOS di ${sos.autore?.nome || ''}. Una nota per il diario di sala (facoltativa):`, '');
+    if (nota === null) return;
+    try {
+        await fetchApi(`/api/voce/sos/${sos.id}/chiudi`, { method: 'POST', body: JSON.stringify({ nota }) });
+        feedback('SOS chiuso: è scritto nel diario di sala.', 'success');
+    } catch (e) {
+        feedback(e.message, 'error', 6000);
+    }
+    caricaSos();
+}
+
+// Il segno rosso resta finché chi ha preso in carico l'SOS non lo chiude, anche dopo la fascia.
+const segniSos = new Map();
+function disegnaSosSullaMappa() {
+    const mappa = window.mappaCentroOperativo;
+    if (!mappa || !window.L) return;
+    const aperti = new Map(stato.sos.filter(x => x.posizione).map(x => [x.id, x]));
+    for (const [id, segno] of segniSos) if (!aperti.has(id)) { segno.remove(); segniSos.delete(id); }
+    for (const sos of aperti.values()) {
+        const popup = el('div', { class: 'voce-sos-popup' },
+            el('strong', { testo: `SOS · ${sos.autore?.nome || ''}${sos.autore?.squadra ? ` (${sos.autore.squadra})` : ''}` }),
+            el('div', { testo: `alle ${ora(sos.creato_il)}${sos.posizione.della_squadra ? ' · ultima posizione della squadra' : ''}` }),
+            el('div', { testo: sos.presa ? `Preso in carico da ${sos.presa.nome}` : 'Non ancora preso in carico' }),
+            sos.mia ? el('button', { type: 'button', class: 'button-style', onclick: () => chiudiSos(sos) }, icona('check'), ' Chiudi l\'SOS') : null);
+        let segno = segniSos.get(sos.id);
+        if (!segno) {
+            segno = window.L.marker([sos.posizione.lat, sos.posizione.lon], {
+                icon: window.L.divIcon({ className: 'voce-sos-segno', html: '<span>SOS</span>', iconSize: [44, 44], iconAnchor: [22, 22] }),
+                zIndexOffset: 2000
+            }).addTo(mappa);
+            segniSos.set(sos.id, segno);
+        }
+        segno.setLatLng([sos.posizione.lat, sos.posizione.lon]);
+        segno.bindPopup(popup);
+    }
 }
 
 function chiudiEmergenza(id, da) {
@@ -956,23 +1061,23 @@ function disegnaEmergenze() {
                 dettagli?.telefono ? el('a', { href: `tel:${dettagli.telefono.replace(/[^0-9+]/g, '')}`, testo: ` · ${dettagli.telefono}` }) : null),
             el('button', { type: 'button', class: 'button-style', onclick: () => { silenziaEmergenza(meta.id); riascolta(meta); }, disabled: !meta.durata_ms }, icona('play'), ' Ascolta'),
             stato.emergenze.get(meta.id)?.ascoltata ? null : el('button', { type: 'button', class: 'button-style', title: 'Ferma l\'allarme di questa postazione: resta un richiamo ogni 30 secondi finché qualcuno la prende in carico', onclick: () => { silenziaEmergenza(meta.id); disegna(); } }, icona('bell-slash'), ' Silenzia'),
-            posizione ? el('button', { type: 'button', class: 'button-style', title: posizione.della_squadra ? 'L\'ultima posizione della squadra' : 'La posizione mandata con il messaggio',
-                onclick: () => window.orionCentro?.mostraPunto(posizione.lat, posizione.lon, `${meta.autore?.nome || ''}: emergenza`) }, icona('location-dot'), ' Sulla mappa') : null,
-            el('button', { type: 'button', class: 'button-style voce-prendo', onclick: async (e) => {
-                e.currentTarget.disabled = true;
-                try {
-                    await fetchApi(`/api/voce/messaggi/${meta.id}/presa-in-carico`, { method: 'POST' });
-                } catch (err) {
-                    feedback(err.message, 'error', 6000);
-                }
-                chiudiEmergenza(meta.id);
-            } }, icona('hand'), ' Prendo in carico'));
+            posizione && window.orionCentro ? el('button', { type: 'button', class: 'button-style', title: posizione.della_squadra ? 'L\'ultima posizione della squadra' : 'La posizione mandata con il messaggio',
+                onclick: () => window.orionCentro.mostraPunto(posizione.lat, posizione.lon, `${meta.autore?.nome || ''}: emergenza`) }, icona('location-dot'), ' Sulla mappa') : null,
+            posizione && !window.orionCentro ? el('span', { class: 'voce-coordinate', title: posizione.della_squadra ? 'L\'ultima posizione della squadra' : 'La posizione mandata con il messaggio',
+                testo: `${Number(posizione.lat).toFixed(5)}, ${Number(posizione.lon).toFixed(5)}` }) : null,
+            el('button', { type: 'button', class: 'button-style voce-prendo', onclick: (e) => { e.currentTarget.disabled = true; prendiInCarico(meta.id); } },
+                icona('hand'), ' Prendo in carico'));
     }));
 }
 
 function chiudiDiretto(canale) {
     const id = canale.split(':')[1];
     fetchApi(`/api/voce/diretti/${id}`, { method: 'DELETE' }).catch(e => feedback(e.message, 'error'));
+}
+
+export async function apriCanaleDiretto(userId) {
+    const { canale } = await fetchApi('/api/voce/diretti', { method: 'POST', body: JSON.stringify({ user_id: userId }) });
+    return canale;
 }
 
 async function apriDiretto(membro) {
@@ -1052,8 +1157,12 @@ window.voceSala = {
 };
 
 document.addEventListener('ws:emergency_status_change', () => setTimeout(verifica, 800));
+document.addEventListener('ws:voce_sos', () => { if (stato.disponibile) caricaSos(); });
 document.addEventListener('ws:reload_squadre', () => { if (!stato.disponibile) setTimeout(verifica, 800); });
-setInterval(() => { if (stato.disponibile && (motore.coda.length || stato.tx)) disegna(); }, 1000);
+setInterval(() => {
+    if (stato.disponibile && (motore.coda.length || stato.tx)) disegna();
+    if (stato.emergenze.size) aggiornaAllarme();
+}, 1000);
 
 async function prepara() {
     try {
@@ -1063,3 +1172,10 @@ async function prepara() {
     verifica();
 }
 prepara();
+
+export function usaVista(v) {
+    vista = v;
+    if (stato.disponibile) preparaPannello();
+}
+
+export { silenziaEmergenza, stato, motore, tasti, el, icona, ora, secondi, nomeCanale, ricordaMessaggio, iniziaTrasmissione, rilascia, riascolta, attivaVoce, confermaRicevuto, chiudiDiretto, disegna };

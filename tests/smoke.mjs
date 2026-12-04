@@ -1729,6 +1729,20 @@ async function eseguiTest() {
                 verifica('spenti, la pagina pubblica non verifica i tesserini gia\' stampati',
                     pubblicoSpento.corpo?.available === false && !pubblicoSpento.corpo?.nome, JSON.stringify(pubblicoSpento.corpo));
             }
+            const rimandoPrima = (await admin.chiamata('/api/branding/settings/full')).corpo?.badge_qr_rimando ?? '';
+            for (const sbagliato of ['javascript:alert(1)', 'http://www.esempio.it', 'https://utente:segreto@esempio.it', 'pagina facebook']) {
+                const r = await admin.chiamata('/api/branding/settings', { method: 'PUT', body: { badge_qr_rimando: sbagliato } });
+                verifica(`la pagina per i QR fuori emergenza rifiuta "${sbagliato}"`, r.stato === 400, `HTTP ${r.stato}`);
+            }
+            const conRimando = await admin.chiamata('/api/branding/settings', { method: 'PUT', body: { badge_qr_rimando: 'https://www.facebook.com/associazione-di-prova' } });
+            verifica("l'amministratore indica la pagina dell'associazione per i QR", conRimando.stato === 200, `HTTP ${conRimando.stato}`);
+            if (tokenPrima) {
+                const rimandato = await anonimo.chiamata(`/api/public/volunteer/${tokenPrima}`);
+                verifica('spenti, il QR rimanda alla pagina dell\'associazione, senza dati del volontario',
+                    rimandato.corpo?.available === false && rimandato.corpo?.motivo === 'spenti'
+                    && rimandato.corpo?.rimando === 'https://www.facebook.com/associazione-di-prova' && !rimandato.corpo?.nome, JSON.stringify(rimandato.corpo));
+            }
+            await admin.chiamata('/api/branding/settings', { method: 'PUT', body: { badge_qr_rimando: rimandoPrima } });
             await admin.chiamata('/api/branding/settings', { method: 'PUT', body: { badge_qr_enabled: 'true' } });
             const riacceso = await admin.chiamata(`/api/admin/users/${persona.corpo.id}/tesserino`);
             verifica('riaccesi, torna lo stesso QR', riacceso.corpo?.public_token === tokenPrima);
@@ -2071,6 +2085,14 @@ async function eseguiTest() {
         const f2 = catalogo.find(f => f.sigla === 'F2');
         const f7 = catalogo.find(f => f.sigla === 'F7');
         verifica('funzioni: le funzioni del metodo Augustus ci sono già', !!f2 && !!f7, JSON.stringify(catalogo.map(f => f.sigla)));
+        const nuova = await admin.chiamata('/api/admin/funzioni', { method: 'POST', body: { sigla: 'FX', nome: 'Funzione di prova', descrizione: 'Da eliminare' } });
+        const rinominata = await admin.chiamata(`/api/admin/funzioni/${nuova.corpo?.id}`, { method: 'PUT', body: { sigla: 'FY', nome: 'Ufficio stampa', descrizione: 'Comunicati e social', attiva: true } });
+        const eliminata = await admin.chiamata(`/api/admin/funzioni/${nuova.corpo?.id}`, { method: 'DELETE' });
+        const nonDaVolontario = await volontario.chiamata(`/api/admin/funzioni/${f2?.id}`, { method: 'DELETE' });
+        verifica('funzioni: si creano, si rinominano con sigla e descrizione nuove e, mai usate, si eliminano; il volontario no (403)',
+            nuova.stato === 201 && rinominata.corpo?.sigla === 'FY' && rinominata.corpo?.nome === 'Ufficio stampa' && eliminata.stato === 200
+            && !((await admin.chiamata('/api/admin/funzioni')).corpo?.funzioni || []).some(f => f.id === nuova.corpo?.id) && nonDaVolontario.stato === 403,
+            JSON.stringify({ nuova: nuova.stato, rinominata: rinominata.corpo, eliminata: eliminata.stato, volontario: nonDaVolontario.stato }));
         const fissoDaVolontario = await volontario.chiamata(`/api/funzioni/${f7?.id}/membri`, { method: 'POST', body: { user_id: idVolontario } });
         const tempDaVolontario = await volontario.chiamata(`/api/funzioni/${f2?.id}/membri`, { method: 'POST', body: { user_id: idTemp } });
         const fissoDaAdmin = await admin.chiamata(`/api/funzioni/${f7?.id}/membri`, { method: 'POST', body: { user_id: idVolontario, referente: true } });
@@ -2136,6 +2158,9 @@ async function eseguiTest() {
             admin.chiamata(`/api/incarichi/${riassegnato.corpo?.id}/concludi`, { method: 'POST', body: { esito } })));
         verifica('due conclusioni insieme: una sola passa, l\'altra 409', [primo.stato, secondo.stato].sort().join() === '200,409', `${primo.stato}/${secondo.stato}`);
         await admin.chiamata(`/api/funzioni/${f7?.id}/membri/${idVolontario}`, { method: 'DELETE' });
+        const usataNonSiElimina = await admin.chiamata(`/api/admin/funzioni/${f2?.id}`, { method: 'DELETE' });
+        verifica("funzioni: una funzione che ha già avuto incarichi non si elimina (409), si spegne", usataNonSiElimina.stato === 409
+            && ((await admin.chiamata('/api/admin/funzioni')).corpo?.funzioni || []).some(f => f.id === f2?.id), `HTTP ${usataNonSiElimina.stato}`);
 
         const linea = { type: 'LineString', coordinates: [[12.2010, 46.1395], [12.2050, 46.1400], [12.2090, 46.1410]] };
         const area = { type: 'Polygon', coordinates: [[[12.20, 46.13], [12.21, 46.13], [12.21, 46.14], [12.20, 46.13]]] };

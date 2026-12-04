@@ -20,7 +20,7 @@ DISCO_ETICHETTA=ORION-COPIE
 DISCO_PUNTO=/mnt/orion-copie
 DISCO_GIORNI="${ORION_DISCO_GIORNI:-90}"
 # La pagina Sistema la confronta con quella che si aspetta, per dire quando l'agente va reinstallato.
-AGENTE_VERSIONE=3
+AGENTE_VERSIONE=4
 MEMORIA_MINIMA_MB=768
 MEMORIA_APP_PREDEFINITA_MB=1024
 MEMORIA_DB_PREDEFINITA_MB=512
@@ -220,6 +220,8 @@ esegui_aggiornamento() {
         return
     fi
     fine_passo errore
+    # Il container si ricrea al ritorno e con lui si perde il motivo: qui resta nel registro dell'agente.
+    { echo "--- ultime righe della $versione prima del ritorno"; dc logs --no-color --tail 40 app 2>&1; echo "---"; } >> "$LOG"
     # La versione nuova non ha servito nessuno: le sue modifiche al database si annullano con i
     # suoi stessi "down", altrimenti quella di prima ripartirebbe su uno schema che non conosce.
     passo "Ritorno alla versione $versione_prima"
@@ -336,7 +338,7 @@ esegui_memoria() {
 # Lo stesso attiva-drone.sh di chi installa a mano; compose e configurazione di MediaMTX vengono
 # dall'immagine in servizio, così sono della versione dell'istanza e non di quella di prepara-host.sh.
 esegui_drone() {
-    local comando=/usr/local/sbin/orion-attiva-drone sorgente rif rtmp webrtc
+    local comando=/usr/local/sbin/orion-attiva-drone sorgente rif rtmp webrtc srt
     passo "Preparazione di MediaMTX"
     if [ ! -x "$comando" ]; then
         fallito "Sul server manca orion-attiva-drone: chi gestisce il server rilanci prepara-host.sh. Non è cambiato niente."
@@ -353,6 +355,7 @@ esegui_drone() {
     fi
     if ! docker run --rm --network none --entrypoint cat "$rif" /app/scripts/docker/compose.yaml > "$sorgente/compose.yaml" 2>> "$LOG" \
         || ! docker run --rm --network none --entrypoint cat "$rif" /app/scripts/docker/mediamtx.yml > "$sorgente/mediamtx.yml" 2>> "$LOG" \
+        || ! docker run --rm --network none --entrypoint cat "$rif" /app/scripts/docker/drone-converti.sh > "$sorgente/drone-converti.sh" 2>> "$LOG" \
         || ! grep -q '^  drone:' "$sorgente/compose.yaml"; then
         rm -rf "$sorgente"
         fallito "Questa versione di ORION non ha il drone: aggiornala prima. Non è cambiato niente."
@@ -366,8 +369,8 @@ esegui_drone() {
         rm -rf "$sorgente" "$DIR/compose.yaml.prima-del-drone"
         fine_passo fatto
         battito
-        rtmp=$(leggi_env ORION_DRONE_PORTA_RTMP); webrtc=$(leggi_env ORION_DRONE_PORTA_WEBRTC)
-        fatto "Drone installato. Se il server sta dietro un router, inoltra al server le porte $rtmp/TCP e $webrtc/UDP. Ricarica la pagina e accendi il modulo."
+        rtmp=$(leggi_env ORION_DRONE_PORTA_RTMP); webrtc=$(leggi_env ORION_DRONE_PORTA_WEBRTC); srt=$(leggi_env ORION_DRONE_PORTA_SRT)
+        fatto "Drone installato. Se il server sta dietro un router, inoltra al server le porte $rtmp/TCP, $webrtc/UDP e $srt/UDP. Ricarica la pagina e accendi il modulo."
         return
     fi
     rm -rf "$sorgente"

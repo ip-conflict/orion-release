@@ -297,7 +297,7 @@ function haPermesso(...codici) {
 // Gli stessi nomi di NOMI_RUOLI in src/permessi.js: un ruolo si scrive in un modo solo in tutte le pagine.
 const NOMI_DEI_RUOLI = {
     admin: 'Amministratore', coordinatore: 'Coordinatore', segreteria: 'Segreteria',
-    magazziniere: 'Magazziniere', volontario: 'Volontario', esterno: 'Esterno'
+    magazziniere: 'Magazziniere', operatore_radio: 'Operatore radio', volontario: 'Volontario', esterno: 'Esterno'
 };
 function nomeRuolo(codice) {
     return NOMI_DEI_RUOLI[codice] || String(codice || '');
@@ -440,4 +440,20 @@ function paginaVuota(testo, azione = null) {
         box.append(b);
     }
     return box;
+}
+
+// La spunta "anche su Telegram" c'è solo se l'associazione ha configurato il bot, e di serie è messa.
+let statoTelegram = null;
+function telegramConfigurato() {
+    statoTelegram ??= fetch('/api/telegram/mio', { credentials: 'same-origin' })
+        .then(r => (r.ok ? r.json() : null)).then(d => !!d?.configurato).catch(() => false);
+    return statoTelegram;
+}
+function mostraSpuntaTelegram(etichetta) {
+    if (!etichetta) return;
+    etichetta.hidden = true;
+    telegramConfigurato().then(si => { etichetta.hidden = !si; });
+}
+function valoreSpuntaTelegram(etichetta) {
+    return !etichetta || etichetta.hidden || etichetta.querySelector('input')?.checked !== false;
 }

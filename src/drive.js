@@ -10,6 +10,7 @@ import { cifraTesto, cifraturaPronta, decifraTesto, fileCifrato, flussoCifrato }
 import { CARTELLA_BACKUP_APP, CARTELLA_BACKUP_CRON } from './backup.js';
 import { istanza, leggiNomeBackup, orarioNome } from './nomiBackup.js';
 import { RADICE_DATI } from './percorsi.js';
+import { debugModulo } from './registroMemoria.js';
 
 // Gli indirizzi di Google sono fissi; le prove li puntano a un Google finto.
 const URL_CONSENSO = process.env.ORION_DRIVE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -63,6 +64,7 @@ async function tokenAccesso(config) {
         throw new ErroreDrive('rete', `Google non risponde: ${e.message}.`);
     }
     const dati = await r.json().catch(() => ({}));
+    debugModulo('drive', `rinnovo dell'accesso presso Google: ${r.status}${dati.error ? ` (${dati.error})` : ''}`);
     if (!r.ok) {
         if (dati.error === 'invalid_grant') throw new ErroreDrive('token', 'Google non accetta più il collegamento, scaduto o revocato: ricollega Google Drive dalla pagina Sistema.');
         throw new ErroreDrive('google', `Google ha risposto ${r.status} al rinnovo dell'accesso${dati.error ? ` (${dati.error})` : ''}.`);
@@ -81,6 +83,7 @@ async function chiamaDrive(token, metodo, percorso, { corpo, intestazioni = {} }
     } catch (e) {
         throw new ErroreDrive('rete', `Google Drive non risponde: ${e.message}.`);
     }
+    debugModulo('drive', `${metodo} ${percorso.split('?')[0]}: ${r.status}`);
     if (r.status === 401) {
         accesso = null;
         throw new ErroreDrive('token', 'Google Drive non accetta più l\'accesso di ORION: ricollega Google Drive dalla pagina Sistema.');
@@ -140,6 +143,7 @@ async function mandaPezzo(sessione, pezzo, inizio, totale) {
                 headers: { 'Content-Length': String(parte.length), 'Content-Range': parte.length ? `bytes ${da}-${da + parte.length - 1}/${totale}` : `bytes */${totale}` }
             });
         } catch { r = null; }
+        debugModulo('drive', `caricamento ${da}-${da + parte.length} di ${totale}: ${r ? r.status : 'connessione caduta'}`);
         if (r && (r.status === 200 || r.status === 201)) return { finito: true, file: await r.json().catch(() => ({})) };
         if (r && r.status === 308) {
             const ricevuti = ricevutiDa(r.headers.get('range'));

@@ -41,7 +41,9 @@
 #contenuto-voce {
     position: relative;
     pointer-events: auto;
-    width: 340px;
+    width: calc(var(--lv-voce) / var(--scala));
+    zoom: var(--scala);
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -50,18 +52,11 @@
     box-shadow: -4px 0 16px var(--shadow-color, rgba(0,0,0,0.2));
 }
 #pannello-voce.chiuso #contenuto-voce { display: none; }
-body.voce-aperta .leaflet-top.leaflet-right,
-body.voce-aperta .leaflet-bottom.leaflet-right { right: 350px; }
-body.voce-aperta #contenitore-avvisi { right: 416px; max-width: 320px; }
+body.voce-aperta { --occupa-voce: var(--lv-voce); }
+body.voce-aperta.voce-ripiegata { --occupa-voce: var(--lv-ripiegata); }
 /* Per la sala il pannello è fisso: la linguetta non serve e gli eventi si aprono alla sua sinistra. */
 body.voce-fissa #toggle-voce-btn { display: none; }
-body.voce-fissa #pannello-eventi { right: 341px; }
-body.voce-aperta.eventi-aperti .leaflet-top.leaflet-right,
-body.voce-aperta.eventi-aperti .leaflet-bottom.leaflet-right { right: 670px; }
-body.voce-aperta.eventi-aperti #contenitore-avvisi { right: 736px; }
-/* La barra delle squadre resta al centro della parte di mappa che si vede. */
-body.voce-aperta #team-status-panel { left: calc((100% - 341px) / 2) !important; max-width: min(800px, calc(100% - 381px)) !important; }
-body.voce-aperta.eventi-aperti #team-status-panel { left: calc((100% - 652px) / 2) !important; max-width: min(800px, calc(100% - 692px)) !important; }
+body.voce-fissa #pannello-eventi { right: var(--occupa-voce); }
 
 #contenuto-voce .intestazione-eventi { gap: 8px; box-sizing: border-box; min-height: 48px; }
 .spia-diretta.spenta { background: var(--danger-color); }
@@ -231,6 +226,8 @@ body.voce-aperta.eventi-aperti #team-status-panel { left: calc((100% - 652px) / 
 .voce-filtri { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border-color); background: var(--bg-color); }
 .voce-filtri select { flex: 1; min-width: 0; font-size: 0.78rem; padding: 4px; }
 .voce-storia { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+.voce-storia .evento-vuoto { padding: 24px 16px; text-align: center; color: var(--text-muted); }
+#contenuto-voce .intestazione-eventi > span:first-child { white-space: nowrap; }
 .voce-messaggio {
     display: flex;
     flex-direction: column;
@@ -338,21 +335,33 @@ body.voce-aperta.eventi-aperti #team-status-panel { left: calc((100% - 652px) / 
 #contenuto-voce .voce-compatta { display: none; }
 #contenuto-voce.ripiegato { width: 64px; }
 #contenuto-voce.ripiegato > :not(.voce-compatta) { display: none; }
-#contenuto-voce.ripiegato .voce-compatta { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 4px; height: 100%; box-sizing: border-box; overflow-y: auto; }
-.voce-espandi, #ripiega-voce-btn { border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-color); border-radius: 8px; width: 40px; height: 40px; cursor: pointer; }
-#ripiega-voce-btn { width: 32px; height: 32px; }
+#contenuto-voce.ripiegato .voce-compatta { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px 0; height: 100%; box-sizing: border-box; overflow: hidden auto; scrollbar-width: none; }
+.voce-espandi, #ripiega-voce-btn, #apri-sala-radio { border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-color); border-radius: 8px; width: 40px; height: 40px; cursor: pointer; }
+#ripiega-voce-btn, #apri-sala-radio { width: 32px; height: 32px; }
+#apri-sala-radio { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .voce-tessere { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .voce-tessera { position: relative; width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: var(--secondary-bg-color); border: 2px solid var(--colore-canale, var(--border-color)); font-weight: 700; font-size: 0.85rem; }
 .voce-tessera.parla-ora { background: var(--colore-canale, var(--primary-color)); color: #fff; }
 .voce-tessera.muto { opacity: 0.5; }
 .voce-tessera .voce-onda { position: absolute; bottom: 2px; }
 .voce-tessera .voce-da-sentire { position: absolute; top: -6px; right: -6px; }
-.voce-parla-compatto { width: 54px; padding: 10px 2px; font-size: 0.75rem; flex-direction: column; }
-body.voce-ripiegata.voce-aperta .leaflet-top.leaflet-right,
-body.voce-ripiegata.voce-aperta .leaflet-bottom.leaflet-right { right: 74px; }
-body.voce-ripiegata.voce-aperta #contenitore-avvisi { right: 140px; }
-body.voce-ripiegata.voce-fissa #pannello-eventi { right: 65px; }
-body.voce-ripiegata.voce-aperta #team-status-panel { left: calc((100% - 65px) / 2) !important; max-width: min(800px, calc(100% - 105px)) !important; }
-body.voce-ripiegata.voce-aperta.eventi-aperti #team-status-panel { left: calc((100% - 376px) / 2) !important; max-width: min(800px, calc(100% - 416px)) !important; }
-body.voce-ripiegata.voce-aperta.eventi-aperti .leaflet-top.leaflet-right,
-body.voce-ripiegata.voce-aperta.eventi-aperti .leaflet-bottom.leaflet-right { right: 394px; }
+/* La colonna è larga 64px: il minimo di .voce-parla (72px) la farebbe scorrere di lato. */
+.voce-parla-compatto { min-width: 0; width: 44px; padding: 12px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.62rem; letter-spacing: 0.06em; }
+.voce-parla-compatto i { font-size: 1.15rem; }
+
+.voce-sos-segno span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #dc2626;
+    color: #fff;
+    font-weight: 800;
+    font-size: 0.8rem;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.35);
+    animation: voce-allarme 1.2s ease-in-out infinite;
+}
+.voce-sos-popup { display: flex; flex-direction: column; gap: 4px; }

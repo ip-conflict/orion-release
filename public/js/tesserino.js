@@ -156,6 +156,8 @@
         return pronto;
     }
     function larghezza(testo, grassetto) {
+        // Sul server (src/tesserinoServer.js) misura pdfkit, con gli stessi caratteri di pdfMake.
+        if (typeof window.misuraTesto === 'function') return window.misuraTesto(testo, grassetto);
         if (!misuratore) return testo.length * (grassetto ? 0.64 : 0.56);
         misuratore.font = `100px ${grassetto ? 'OrionTesserinoMedium' : 'OrionTesserinoRegular'}`;
         return misuratore.measureText(testo).width / 100;
@@ -310,7 +312,8 @@
                 case 'fascia_ente':
                     if (v.ente) aggiungi(e.id, { tipo: 'rett', ...p, colore: c.fascia_ente, sfondo: true }); break;
                 case 'foto':
-                    aggiungi(e.id, dati.foto ? { tipo: 'immagine', ...p, src: dati.foto, riempi: true } : segnapostoFoto(p)); break;
+                    // Il web ritaglia la foto prima; il server, senza canvas, lascia ritagliare a pdfMake (copri).
+                    aggiungi(e.id, dati.foto ? { tipo: 'immagine', ...p, src: dati.foto, riempi: true, copri: !!dati.fotoDaRitagliare } : segnapostoFoto(p)); break;
                 case 'qr': if (v.qr) aggiungi(e.id, codiceQr(p, dati.qr)); break;
                 case 'titolo':
                     aggiungi(e.id, testo(p, m.testi.titolo, { colore: c.titolo, grassetto: true })); break;
@@ -375,6 +378,7 @@
                         characterSpacing: f.spaziatura || undefined, noWrap: true, lineHeight: 1 }], absolutePosition: { x: f.x, y: f.y + (f.h - f.corpo * 1.172) / 2 } });
                     break;
                 case 'immagine':
+                    if (f.copri) { contenuto.push({ image: f.src, cover: { width: f.w, height: f.h, align: 'center', valign: 'center' }, absolutePosition: { x: f.x, y: f.y } }); break; }
                     contenuto.push(f.riempi ? { image: f.src, width: f.w, height: f.h, absolutePosition: { x: f.x, y: f.y } }
                         : { image: f.src, fit: [f.w, f.h], absolutePosition: { x: f.x, y: f.y } });
                     break;

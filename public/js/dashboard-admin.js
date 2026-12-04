@@ -30,7 +30,7 @@ quandoPronto(() => {
         const quanti = () => parseInt(campo.value, 10) || 3;
         const scrivi = () => {
             document.getElementById('drone-porte').textContent = stato.configurato
-                ? `Porte da aprire in ingresso verso questo server, le stesse per tutti i droni: ${stato.porte.rtmp}/TCP (RTMP, dal drone) e ${stato.porte.webrtc}/UDP (WebRTC, verso la sala). Banda in ingresso da prevedere: circa ${quanti() * 4} Mbit/s con ${quanti()} droni in onda; oltre il massimo il drone in più viene respinto e la sala lo vede nel pannello.`
+                ? `Porte da aprire in ingresso verso questo server, le stesse per tutti i droni: ${stato.porte.rtmp}/TCP (RTMP, dal drone)${stato.porte.srt ? `, ${stato.porte.srt}/UDP (SRT, dagli encoder)` : ''} e ${stato.porte.webrtc}/UDP (WebRTC, verso la sala). Banda in ingresso da prevedere: circa ${quanti() * 4} Mbit/s con ${quanti()} droni in onda; oltre il massimo il drone in più viene respinto e la sala lo vede nel pannello.`
                 : 'Le porte le assegna attiva-drone.sh quando si installa MediaMTX su questo server.';
         };
         campo.addEventListener('input', scrivi);
@@ -195,6 +195,8 @@ quandoPronto(() => {
                 }
                 if (badgeAlwaysOnInput) badgeAlwaysOnInput.checked = settings.badge_qr_always_on === 'true';
                 if (badgeQrEnabledInput) badgeQrEnabledInput.checked = settings.badge_qr_enabled !== 'false';
+                const rimandoQr = document.getElementById('badge-qr-rimando');
+                if (rimandoQr) rimandoQr.value = settings.badge_qr_rimando || '';
                 const cfSulTesserino = document.getElementById('badge-cf-barcode');
                 if (cfSulTesserino) cfSulTesserino.checked = settings.badge_cf_barcode !== 'false';
                 aggiornaRigaSempreAttivo();
@@ -246,12 +248,16 @@ quandoPronto(() => {
                     if (enableAttivitaBtn) enableAttivitaBtn.checked = String(settings.attivita_enabled) !== 'false';
                     const enableVoceBtn = document.getElementById('enable-voce');
                     if (enableVoceBtn) enableVoceBtn.checked = String(settings.voce_enabled) === 'true';
+                    const enableCanaliBtn = document.getElementById('enable-voce-canali');
+                    if (enableCanaliBtn) enableCanaliBtn.checked = String(settings.voce_canali_enabled) === 'true';
                     const enableDroneBtn = document.getElementById('enable-drone');
                     if (enableDroneBtn) enableDroneBtn.checked = String(settings.drone_enabled) === 'true';
                     fetchApi('/api/drone/stato').then(d => {
                         mostraPorteDrone(d);
                         if (!d?.configurato) preparaInstallazioneDrone();
                     }).catch(() => {});
+                    const canaliSquadra = document.getElementById('voce-canali-squadra');
+                    if (canaliSquadra) canaliSquadra.value = String(settings.voce_canali_squadra) === 'false' ? 'false' : 'true';
                     const tastoVoce = document.getElementById('voce-tasto');
                     if (tastoVoce && settings.voce_tasto) tastoVoce.value = settings.voce_tasto;
                     const vociMagazzinoMenu = document.getElementById('sidebar-magazzino');
@@ -403,14 +409,17 @@ quandoPronto(() => {
             smtp_user: testo(smtpUserInput),
             badge_qr_always_on: spunta('badge-qr-always-on'),
             badge_qr_enabled: spunta('badge-qr-enabled'),
+            badge_qr_rimando: testo(document.getElementById('badge-qr-rimando')),
             badge_cf_barcode: spunta('badge-cf-barcode'),
             app_android_enabled: spunta('app-android-enabled'),
             magazzino_enabled: spunta('enable-magazzino'),
             funzioni_enabled: spunta('enable-funzioni'),
             attivita_enabled: spunta('enable-attivita'),
             voce_enabled: spunta('enable-voce'),
+            voce_canali_enabled: spunta('enable-voce-canali'),
             drone_enabled: spunta('enable-drone'),
             ...(maxDroneCaricato() ? { drone_max_dirette: testo(document.getElementById('drone-max-dirette')) } : {}),
+            voce_canali_squadra: document.getElementById('voce-canali-squadra')?.value || 'true',
             voce_tasto: document.getElementById('voce-tasto')?.value || 'F9',
             ...valoriAllerta(),
             card_district_label: testo(cardDistrictLabelInput),
@@ -455,7 +464,7 @@ quandoPronto(() => {
     const MODULI = {
         'enable-segreteria': ['segreteria_config', 'Segreteria'], 'enable-magazzino': ['magazzino_enabled', 'Magazzino'],
         'enable-funzioni': ['funzioni_enabled', 'Funzioni di supporto'], 'enable-attivita': ['attivita_enabled', 'Attività e calendario'],
-        'enable-voce': ['voce_enabled', 'Orion Voice'], 'enable-drone': ['drone_enabled', 'Drone'], 'badge-qr-enabled': ['badge_qr_enabled', 'QR dei volontari'],
+        'enable-voce': ['voce_enabled', 'Orion Voice'], 'enable-voce-canali': ['voce_canali_enabled', 'Canali permanenti'], 'enable-drone': ['drone_enabled', 'Drone'], 'badge-qr-enabled': ['badge_qr_enabled', 'QR dei volontari'],
         'app-android-enabled': ['app_android_enabled', 'App Android']
     };
     function esitoModulo(interruttore) {

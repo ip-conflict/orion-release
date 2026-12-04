@@ -497,9 +497,7 @@ quandoPronto(async () => {
             if (result.emailSent) {
                 notifica(`Reset effettuato.\nUn'email con il link di ripristino è stata inviata a ${username}.`, 'successo');
             } else {
-                if (result.emailError) {
-                    notifica(`Reset effettuato, ma ERRORE EMAIL:\n${result.emailError}\n\nCopia il Magic Link manualmente.`, 'attenzione', 12000);
-                }
+                avvisoEmail('Reset effettuato', result);
                 showCredentialsModal(username, result.magicLink, true);
             }
 
@@ -560,6 +558,15 @@ quandoPronto(async () => {
         if (editUserModal) editUserModal.style.display = 'none';
     }
 
+    // Un server di posta lento non vuol dire email persa: il link resta comunque sullo schermo.
+    function avvisoEmail(fatto, esito) {
+        if (esito.emailInCorso) {
+            notifica(`${fatto}. Il server di posta è lento a rispondere: l'email sta ancora partendo. Se non arriva, consegna il link qui sotto.`, 'attenzione', 12000);
+        } else if (esito.emailError) {
+            notifica(`${fatto}, ma l'email non è confermata:\n${esito.emailError}\n\nIl link è qui sotto, da consegnare se non arriva.`, 'attenzione', 12000);
+        }
+    }
+
     async function handleAddUserSubmit(event) {
         event.preventDefault();
         const submitButton = addUserForm.querySelector('button[type="submit"]');
@@ -577,9 +584,7 @@ quandoPronto(async () => {
             if (newUser.emailSent) {
                 notifica(`Utente ${newUser.username} creato.\nEmail con il link di attivazione inviata con successo.`, 'successo');
             } else {
-                if (newUser.emailError) {
-                    notifica(`Utente creato, ma ERRORE EMAIL:\n${newUser.emailError}\n\nCopia il Magic Link manualmente.`, 'attenzione', 12000);
-                }
+                avvisoEmail('Utente creato', newUser);
                 showCredentialsModal(newUser.username, newUser.magicLink, false, `${userData.nome} ${userData.cognome}`);
             }
         } catch (error) { notifica(`Errore: ${error.message}`, 'errore'); } 

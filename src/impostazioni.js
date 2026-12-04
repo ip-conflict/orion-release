@@ -14,9 +14,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { CHIAVI_FIREBASE } from './firebase.js';
 import { CHIAVI_DRIVE } from './drive.js';
+import { CHIAVI_TELEGRAM } from './telegram.js';
 import { ModelloNonValido, validaModelloTesserino } from './modelloTesserino.js';
 import { DRONE_MAX_DIRETTE_LIMITE } from './drone.js';
 import { controlla as controllaAllerta, controllaImpostazioniAllerta } from './allerta.js';
+import { indirizzoPubblico } from './pubbliche.js';
 
 // "45,4064" scritto all'italiana diventava 45 e la mappa si apriva a settanta chilometri.
 const LIMITI_MAPPA = {
@@ -28,7 +30,7 @@ const LIMITI_MAPPA = {
 // Ogni impostazione che si scrive da qui ha il suo tipo: una chiave inventata o un valore storto
 // (porta "abc", un nome di 5000 caratteri, una configurazione della Segreteria rotta) portava ORION
 // in uno stato da cui alcune pagine rispondevano 500.
-const SI_NO = new Set(['primi_passi_nascosti', 'drone_enabled', 'magazzino_enabled', 'funzioni_enabled', 'attivita_enabled', 'voce_enabled', 'badge_qr_enabled',
+const SI_NO = new Set(['primi_passi_nascosti', 'drone_enabled', 'magazzino_enabled', 'funzioni_enabled', 'attivita_enabled', 'voce_enabled', 'voce_canali_enabled', 'voce_canali_squadra', 'badge_qr_enabled',
     'badge_qr_always_on', 'badge_cf_barcode', 'app_android_enabled', 'smtp_secure']);
 const TESTI = { association_name: 120, card_district_label: 150, card_regional_entity_name: 150, smtp_user: 254, smtp_pass: 512 };
 const TASTI_VOCE = new Set(['F9', 'F2', 'F4', 'F8', 'Pause', 'ScrollLock', 'Insert']);
@@ -73,7 +75,7 @@ function impostazioneValida(chiave, valore) {
     const testo = String(valore).trim();
     if (testo === '' && chiave !== 'smtp_pass') {
         if (SI_NO.has(chiave) || Object.hasOwn(TESTI, chiave) || Object.hasOwn(LIMITI_MAPPA, chiave)
-            || ['minuti_attesa_critica', 'drone_max_dirette', 'voce_tasto', 'smtp_host', 'smtp_port'].includes(chiave)) return { valore: '' };
+            || ['minuti_attesa_critica', 'drone_max_dirette', 'voce_tasto', 'smtp_host', 'smtp_port', 'badge_qr_rimando'].includes(chiave)) return { valore: '' };
     }
     if (SI_NO.has(chiave)) return ['true', 'false'].includes(testo) ? { valore: testo } : { errore: `${chiave} vale true o false.` };
     if (Object.hasOwn(TESTI, chiave)) {
@@ -98,6 +100,10 @@ function impostazioneValida(chiave, valore) {
         const quanti = Number(testo);
         return Number.isInteger(quanti) && quanti >= 1 && quanti <= DRONE_MAX_DIRETTE_LIMITE ? { valore: String(quanti) }
             : { errore: `I droni in onda insieme sono un numero intero fra 1 e ${DRONE_MAX_DIRETTE_LIMITE}.` };
+    }
+    if (chiave === 'badge_qr_rimando') {
+        return indirizzoPubblico(testo) ? { valore: testo }
+            : { errore: 'La pagina per i QR fuori emergenza è un indirizzo completo che comincia con https://, al massimo 500 caratteri.' };
     }
     if (chiave === 'voce_tasto') return TASTI_VOCE.has(testo) ? { valore: testo } : { errore: `Il tasto PARLA è uno fra ${[...TASTI_VOCE].join(', ')}.` };
     if (chiave === 'smtp_host') {
@@ -186,7 +192,7 @@ export function registraRotteImpostazioni(app) {
             // La password della posta non torna al browser.
             settings.smtp_pass_impostata = !!settings.smtp_pass;
             delete settings.smtp_pass;
-            for (const k of [...CHIAVI_FIREBASE, ...CHIAVI_DRIVE, 'avvisi_sistema']) delete settings[k];
+            for (const k of [...CHIAVI_FIREBASE, ...CHIAVI_DRIVE, ...CHIAVI_TELEGRAM, 'avvisi_sistema']) delete settings[k];
             res.status(200).json(settings);
         } catch (error) {
             logger.error("Errore durante il recupero delle impostazioni complete di branding:", error);
@@ -196,7 +202,7 @@ export function registraRotteImpostazioni(app) {
 
     // Lo stato degli aggiornamenti porta l'indirizzo del pacchetto: lo scrive solo la pagina Sistema.
     const CHIAVI_INTERNE = new Set(['aggiornamenti_config', 'aggiornamenti_stato', 'cifratura_impronta', 'cifratura_recupero_salvata',
-        'smtp_pass_impostata', 'privacy_versione', 'privacy_pubblicata_il', 'avvisi_sistema', ...CHIAVI_FIREBASE, ...CHIAVI_DRIVE]);
+        'smtp_pass_impostata', 'privacy_versione', 'privacy_pubblicata_il', 'avvisi_sistema', ...CHIAVI_FIREBASE, ...CHIAVI_DRIVE, ...CHIAVI_TELEGRAM]);
 
     const LOGO_DI_SERIE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'logo.png');
     const impronta = async (file) => crypto.createHash('sha256').update(await fs.promises.readFile(file)).digest('hex');
@@ -282,7 +288,7 @@ export function registraRotteImpostazioni(app) {
             }
 
             await client.query('COMMIT');
-            if ('voce_enabled' in settingsToUpdate) dimenticaStatoModuloVoce();
+            if (['voce_enabled', 'voce_canali_enabled', 'voce_canali_squadra'].some(k => k in settingsToUpdate)) dimenticaStatoModuloVoce();
             logger.info(`Admin ${req.user.username} ha aggiornato le impostazioni di branding.`);
 
             res.status(200).json({ message: 'Impostazioni aggiornate con successo.' });

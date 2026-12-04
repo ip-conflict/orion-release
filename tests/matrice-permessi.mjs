@@ -41,7 +41,7 @@ if ((await chiama('/api/emergencies/status', { token: admin })).corpo?.active) {
     process.exit(2);
 }
 
-const MODULI = ['funzioni_enabled', 'magazzino_enabled', 'attivita_enabled', 'voce_enabled', 'drone_enabled'];
+const MODULI = ['funzioni_enabled', 'magazzino_enabled', 'attivita_enabled', 'voce_enabled', 'voce_canali_enabled', 'drone_enabled'];
 const impostazioniPrima = deve(await chiama('/api/branding/settings/full', { token: admin }), 'impostazioni');
 let segreteria = {};
 try { segreteria = JSON.parse(impostazioniPrima.segreteria_config || '{}'); } catch { /* guasta: si riparte da vuota */ }

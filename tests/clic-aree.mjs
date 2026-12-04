@@ -1,5 +1,5 @@
 // Le aree di ORION usate con i clic, una dopo l'altra: magazzino, segreteria, calendario, chiamata,
-// funzioni di supporto, documenti, utenti e sistema, mappa, copione e regia, drone (i giri sono in tests/clic/).
+// funzioni di supporto, documenti, utenti e sistema, mappa, copione e regia, drone, sala radio (i giri sono in tests/clic/).
 //   ORION_URL=http://localhost:3010 ORION_ADMIN_PASSWORD=... [ORION_CHROMIUM=/percorso/chrome] node tests/clic-aree.mjs [area...]
 // Apre e chiude emergenze e simulazioni sue: vuole un'istanza di collaudo senza emergenze in corso.
 
@@ -9,7 +9,7 @@ import readline from 'readline';
 import { fileURLToPath } from 'url';
 
 const CARTELLA = path.join(path.dirname(fileURLToPath(import.meta.url)), 'clic');
-const AREE = ['magazzino', 'segreteria', 'calendario', 'chiamata', 'funzioni', 'documenti', 'utenti', 'mappa', 'regia', 'drone'];
+const AREE = ['magazzino', 'segreteria', 'calendario', 'chiamata', 'funzioni', 'documenti', 'utenti', 'mappa', 'regia', 'drone', 'sala-radio'];
 const scelte = process.argv.slice(2).filter(a => AREE.includes(a));
 
 console.log('\nLe aree con i clic');

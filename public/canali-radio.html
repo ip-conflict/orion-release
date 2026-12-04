@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ORION - Canali radio</title>
+    <link rel="stylesheet" href="/css/theme.css">
+    <link rel="stylesheet" href="/css/componenti.css">
+    <link rel="stylesheet" href="/css/admin-styles.css">
+    <link rel="stylesheet" href="/css/dashboard-admin.css">
+    <link rel="stylesheet" href="/css/canali-radio.css">
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+</head>
+<body>
+<div class="admin-layout" style="max-width: 100%; margin: 0; min-height: 100vh;">
+    <nav class="admin-sidebar">
+        <div class="sidebar-header" style="margin-bottom: 30px; display: flex; align-items: center; gap: 10px;">
+            <img id="main-app-logo" src="/logo.png" alt="Logo" style="height: 32px; width: auto; object-fit: contain;">
+            <h2 style="margin: 0;">ORION</h2>
+        </div>
+        <ul class="sidebar-menu"></ul>
+    </nav>
+
+    <main class="admin-content">
+        <header class="content-header">
+            <h1>Canali radio</h1>
+            <p class="sottotitolo">La radio dei gruppi anche fuori dalle emergenze. Si entra su invito, si esce quando si vuole; si parla e si ascolta dall'app.</p>
+        </header>
+
+        <section id="cr-spento" class="cr-scheda" hidden>
+            <strong>I canali permanenti sono spenti.</strong> Un amministratore li accende da Impostazioni, accanto a Orion Voice.
+        </section>
+
+        <div id="cr-pagina" hidden>
+            <section class="cr-scheda" aria-labelledby="cr-titolo-stato">
+                <h2 id="cr-titolo-stato">Il mio stato</h2>
+                <p id="cr-stato-testo" class="cr-nota"></p>
+                <div class="cr-azioni" id="cr-stati">
+                    <button type="button" class="button-style button-secondary" data-stato="in_ascolto">In ascolto</button>
+                    <button type="button" class="button-style button-secondary" data-stato="non_disturbare" data-ore="1">Non disturbare per 1 ora</button>
+                    <button type="button" class="button-style button-secondary" data-stato="non_disturbare" data-fino="stasera">fino a stasera</button>
+                    <button type="button" class="button-style button-secondary" data-stato="non_disturbare" data-fino="domattina">fino a domattina</button>
+                    <button type="button" class="button-style button-secondary" data-stato="non_disturbare">finché non lo tolgo</button>
+                    <button type="button" class="button-style button-secondary" data-stato="assente">Assente</button>
+                </div>
+            </section>
+
+            <section id="cr-inviti" class="cr-scheda" hidden aria-labelledby="cr-titolo-inviti">
+                <h2 id="cr-titolo-inviti">Inviti</h2>
+                <ul id="cr-elenco-inviti" class="cr-elenco"></ul>
+            </section>
+
+            <section id="cr-nuovo" class="cr-scheda" hidden aria-labelledby="cr-titolo-nuovo">
+                <h2 id="cr-titolo-nuovo">Nuovo canale</h2>
+                <form id="cr-form-nuovo" class="cr-campi">
+                    <label>Nome <input type="text" name="nome" maxlength="60" required placeholder="Cinofili, Presidio fiera…"></label>
+                    <label>Messaggi tenuti per <select name="conservazione_giorni">
+                        <option value="7">7 giorni</option><option value="15">15 giorni</option><option value="30" selected>30 giorni</option>
+                        <option value="60">60 giorni</option><option value="90">90 giorni</option>
+                    </select></label>
+                    <label>Scade il (facoltativo) <input type="datetime-local" name="scade_il"></label>
+                    <button type="submit" class="button-style">Crea</button>
+                </form>
+            </section>
+
+            <div id="cr-canali"></div>
+        </div>
+    </main>
+</div>
+
+<script src="/vendor/js-cookie/js.cookie.min.js"></script>
+<script src="/js/apiHelper.js"></script>
+<script src="/js/menu-laterale.js"></script>
+<script src="/js/canali-radio.js"></script>
+</body>
+</html>

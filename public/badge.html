@@ -65,6 +65,10 @@
         #loading, #error-msg { text-align: center; margin-top: 50px; }
         #error-msg { color: var(--danger-color); font-weight: bold; display: none; }
         
+        .info-orion .badge-body { text-align: left; line-height: 1.5; }
+        .info-orion .badge-body p { margin: 10px 0; }
+        .info-orion .nota-accesso { margin-top: 24px; font-size: 0.9rem; color: var(--text-muted); }
+
         .watermark {
             text-align: center; margin-top: 20px; font-size: 0.75rem; color: var(--text-muted);
         }
@@ -80,11 +84,24 @@
         <p>Il codice scansionato non esiste o l'utente è stato disattivato.</p>
     </div>
 
-    <div id="unavailable-msg" style="text-align: center; margin-top: 50px; display: none;">
-        <i class="fas fa-clock fa-4x" style="color: var(--text-muted, #64748b);"></i>
-        <h2>Verifica Non Disponibile</h2>
-        <p>Il tesserino elettronico è consultabile da tutti solo durante un'emergenza attiva.</p>
-        <p>Chi fa parte dell'associazione lo vede sempre, dopo aver fatto l'<a href="/">accesso a ORION</a> da questo browser.</p>
+    <p id="rimando-msg" style="text-align: center; margin-top: 50px; display: none;">Ti porto alla pagina dell'associazione…</p>
+
+    <div class="badge-card info-orion" id="unavailable-msg" style="display: none;">
+        <div class="badge-header">
+            <img src="/logo.png" class="logo" alt="" style="width: auto; max-width: 80px; height: 60px; object-fit: contain;">
+            <div id="u-associazione" style="font-size: 0.9rem; font-weight: bold; letter-spacing: 1px; text-transform: uppercase;">Protezione civile</div>
+            <div style="font-size: 0.75rem; opacity: 0.8;">SISTEMA INFORMATIVO ORION</div>
+        </div>
+        <div class="badge-body">
+            <h1 class="volunteer-name" style="font-size: 1.3rem;">Tesserino di un volontario</h1>
+            <p id="u-motivo">I dati del volontario si possono verificare da chiunque solo durante un'emergenza aperta.</p>
+            <div class="courses-section">
+                <div class="courses-title">Che cos'è ORION</div>
+                <p>ORION è il sistema con cui le associazioni di volontariato di protezione civile gestiscono emergenze, squadre, volontari, attività e materiali.</p>
+                <p>In emergenza la sala operativa coordina gli interventi dal centro operativo, e i volontari ricevono incarichi, convocazioni e la radio di squadra sul telefono. Fuori dall'emergenza ORION tiene il calendario delle attività, la segreteria e il magazzino.</p>
+            </div>
+            <p class="nota-accesso">Fai parte dell'associazione? Dopo l'<a href="/">accesso a ORION</a> da questo browser il tesserino si vede sempre.</p>
+        </div>
     </div>
 
     <div class="badge-card" id="badge-content" style="display: none;">

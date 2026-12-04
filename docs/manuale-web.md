@@ -9,7 +9,7 @@ Civile", con persone e dati inventati e la cartografia di OpenStreetMap.
 
 Ognuno vede solo le voci che gli servono. Il menu e i pulsanti cambiano in
 base al ruolo (volontario, coordinatore, segreteria, magazziniere,
-amministratore) e ai moduli accesi dall'amministratore. Se una voce descritta
+operatore radio, amministratore) e ai moduli accesi dall'amministratore. Se una voce descritta
 qui non c'è, non è un errore: non è per il tuo ruolo, o il modulo è spento.
 
 
@@ -118,6 +118,16 @@ si crea una segnalazione ad alta priorità, quando una segnalazione resta
 senza squadra oltre i minuti critici delle Impostazioni, quando una squadra
 entra in una zona interdetta. Ogni fatto arriva una volta sola.
 
+Se l'associazione ha configurato Telegram, in **Sicurezza** c'è anche la
+scheda Telegram: **Collega Telegram** apre il bot dell'associazione, si preme
+Avvia e il proprio account è collegato. Da lì le chiamate in cui si è fra i
+chiamati arrivano anche su Telegram con i tasti per rispondere, e si sceglie
+quali avvisi ricevere: d'emergenza (squadre, interventi, incarichi) e
+personali (scadenze, promemoria, allerte). Degli avvisi arriva solo il titolo:
+i dettagli restano in ORION. Nel gruppo dell'associazione i tasti valgono solo
+per chi ha collegato il proprio account. Si scollega dalla stessa scheda o
+scrivendo `/stop` al bot.
+
 
 ## 4. Il centro operativo
 
@@ -150,7 +160,13 @@ alla sua pagina. Spariscono da soli quando sono fatti, oppure con "Nascondi".
 **Lo schermo a parete** (dal menu) è la pagina da lasciare sul televisore
 della sala: la mappa con le segnalazioni aperte, i conteggi, le squadre con il
 loro impegno e l'ora. Non si tocca: si aggiorna da sola a ogni novità, e
-senza emergenza dice che non ce n'è.
+senza emergenza dice che non ce n'è. La mappa sta ferma, così chi guarda da
+lontano ritrova sempre gli stessi posti: parte dal centro della mappa delle
+impostazioni e, se la si sposta o la si ingrandisce una volta con il mouse,
+quel televisore tiene la vista scelta anche dopo un riavvio. Le dirette dei
+droni in onda compaiono in una fascia sotto la mappa, una accanto all'altra,
+e spariscono quando il drone smette. Le scritte crescono con lo schermo, dal
+monitor del portatile al televisore 4K.
 
 ### Il bollettino di allerta
 
@@ -293,10 +309,32 @@ spento, tolto).
 **Collegare il drone.** Chi apre le emergenze scrive il nome del drone o del
 pilota ("Matrice 4E – Marco") e tocca "Dai una chiave al pilota". ORION
 mostra l'indirizzo e un QR: il pilota, in DJI Pilot 2, sceglie Diretta (Live
-Stream), RTMP personalizzato, e incolla l'indirizzo o lo inquadra. La chiave
-si vede solo in quel momento, vale per l'emergenza in corso e smette di valere
+Stream), RTMP personalizzato, e incolla l'indirizzo o lo inquadra. Se
+l'istanza ha la porta SRT, sotto c'è anche l'indirizzo SRT, per gli encoder,
+OBS e le app come Larix: si copia così com'è, e sulla rete mobile regge meglio
+di RTMP. La chiave si vede solo in quel momento, vale per l'emergenza in corso e smette di valere
 alla chiusura. "Togli" la annulla subito e ferma la diretta. Il video del
-drone va impostato in H.264.
+drone va meglio in H.264; se il drone manda H.265 lo converte il server, con
+un po' di ritardo in più.
+
+**Se il drone non arriva.** Sotto ogni drone il pannello dice l'ultimo
+collegamento arrivato al server con la sua chiave, a che ora, da quale
+indirizzo e com'è finito: accettato, oppure respinto perché la chiave era già
+in onda (per esempio con il drone finto ancora acceso), perché c'erano già
+troppi droni, perché la chiave era stata tolta o era di un'emergenza chiusa.
+Se è arrivato un collegamento con una chiave che non esiste, il pannello lo
+dice in cima: la rete funziona, la chiave è sbagliata e va ricopiata. Il
+pannello dice in cima anche quando un collegamento è arrivato ma si è chiuso
+prima di andare in onda, con il motivo: di solito è il video in un formato che
+il server non riconosce. In quel caso il pilota può vedersi in diretta lo
+stesso, perché l'app del drone si crede in onda appena si collega: conta
+quello che dice il pannello. Se sotto il drone c'è scritto che non è arrivato
+niente e in cima non c'è nessun avviso, il problema è la rete del radiocomando
+o la porta sul router, non ORION. Con il drone in onda il
+pannello mostra il formato del video, se è convertito, e la banda che
+arriva. Se avvisa che la conversione non è partita, chi gestisce il server
+rilanci `attiva-drone.sh` per l'istanza: senza, la diretta non si
+registra.
 
 **Chi lo vede dall'app.** Insieme al nome si può indicare il pilota, scelto
 fra i membri delle squadre, oppure, se non c'è, una squadra; tutti e due sono
@@ -317,8 +355,8 @@ pannello, per tenerla sopra tutte le finestre anche fuori dal browser
 (picture-in-picture, dove il browser lo permette), per lo schermo intero e
 per smettere di guardarla. Quando un drone smette di trasmettere la sua
 diretta si chiude da sola. Ogni diretta guardata è un video in più sulla rete
-della sala, circa 3 Mbit/s l'una. Lo schermo a parete apre la diretta in un
-riquadro in basso a destra. Gli esterni non vedono le riprese.
+della sala, circa 3 Mbit/s l'una. Lo schermo a parete apre da solo tutte le
+dirette in onda, nella fascia sotto la mappa. Gli esterni non vedono le riprese.
 
 **Installarlo.** Se MediaMTX non c'è ancora sul server, nel riquadro del
 drone in Impostazioni, Moduli compare **Installa il drone su questo server**:
@@ -350,10 +388,14 @@ dall'archivio (capitolo 12).
 ![Orion Voice in sala, con gli eventi aperti accanto](immagini/web/14-co-voce.png)
 
 Se Orion Voice è accesa, durante l'emergenza ogni squadra ha un canale
-vocale e la sala parla e ascolta dal browser, come con la radio. La voce non
+vocale e la sala parla e ascolta dal browser, come con la radio. Dove le
+squadre sono poche l'amministratore può tenere il solo Generale (capitolo 14):
+allora tutti parlano lì, e il messaggio di chi è in squadra va comunque nel
+diario della segnalazione della sua squadra. La voce non
 sostituisce la radio: quando la rete del telefono non c'è, la radio resta il
-canale principale. In sala sentono e parlano i membri della squadra COC; gli
-altri collegati al web non sentono niente.
+canale principale. In sala sentono e parlano i membri della squadra COC, chi
+ha il ruolo Operatore radio e chi coordina; gli altri collegati al web non
+sentono niente.
 
 **Il pannello.** Per chi è in sala il pannello di Orion Voice è sempre aperto
 sul lato destro della mappa: la sala ascolta e risponde per tutto il turno, e
@@ -437,19 +479,130 @@ sbagliare nomi e numeri: per le cose importanti fa fede l'audio, che resta
 sempre lì da ascoltare. Il testo si cerca dalla casella della cronologia e,
 per le emergenze passate, dall'archivio.
 
-**L'emergenza.** Il tasto di emergenza dell'app per ora è tolto, ma i
-telefoni non ancora aggiornati lo hanno: un messaggio di emergenza apre una fascia
-rossa in cima a tutte le postazioni, con un allarme che tace mentre suona la
-voce dell'emergenza. Su una postazione "Ascolta" o "Silenzia" fermano
-l'allarme continuo: da lì resta un richiamo ogni trenta secondi finché
-qualcuno non preme "Prendo in carico". La fascia mostra chi è, la squadra, il
-telefono (se la Segreteria è accesa), "Ascolta" e "Sulla mappa". Chi prende in carico
-finisce nel diario di sala, la fascia si chiude su tutte le postazioni e chi
-ha chiesto aiuto lo vede sul telefono.
+**L'SOS.** Dall'app il volontario manda un SOS tenendo premuto due secondi il
+tasto in alto a destra: il messaggio va alla sua squadra e alla sala, con la
+posizione, e apre una fascia rossa in cima a tutte le postazioni, con un
+allarme che tace mentre suona la voce dell'SOS. Su una postazione "Ascolta" o
+"Silenzia" fermano l'allarme continuo: da lì resta un richiamo ogni trenta
+secondi finché qualcuno non preme **Prendo in carico**. La fascia mostra chi è,
+la squadra, il telefono (se la Segreteria è accesa), "Ascolta" e "Sulla mappa"
+(nella pagina Sala radio, che non ha la mappa, le coordinate). Premere "Prendo
+in carico" vuol dire impegnarsi a seguirlo: finisce nel diario di sala con
+nome e ora, la fascia si chiude su tutte le postazioni e chi ha chiesto aiuto
+sente sul telefono un suono suo e legge "La sala ha ricevuto", con il nome.
+
+Se dopo trenta secondi nessuno l'ha preso in carico, l'SOS arriva anche ai
+coordinatori e ai capisquadra dell'emergenza come notifica d'emergenza, e il
+diario di sala lo scrive. Un SOS non scade da solo: sulla mappa del centro
+operativo resta un segno rosso finché chi l'ha preso in carico non lo chiude,
+dal segno sulla mappa o dalla pagina Sala radio, con una nota facoltativa
+che va nel diario di sala.
 
 **Se Orion Voice non è collegata** il pannello lo dice in rosso e PARLA non
 funziona: ORION riprova da solo, intanto si usa la radio. Per parlare serve
 Chrome, Edge o Firefox recente; un browser più vecchio può solo ascoltare.
+
+### La sala radio
+
+![La sala radio mentre parla una squadra, con la prossima in coda](immagini/web/sr-ti-parla.png)
+
+Chi fa la sala radio per tutto il turno ha una pagina sua, a schermo intero,
+che risponde a due domande: chi mi sta parlando, e chi mi sentirà se premo.
+Si apre dal centro operativo con il pulsante **Sala radio** in alto, accanto a
+Funzioni e Rubrica, oppure con il quadratino con la freccia nella testata del
+pannello di Orion Voice; tutti e due compaiono a emergenza aperta per chi fa
+la sala, e la pagina si apre in una scheda sua. Il pulsante in alto a destra
+della pagina la mette a tutto schermo. È scura di serie, perché la sala sta spesso in penombra; dalle
+impostazioni (il pulsante con i cursori) si passa al tema chiaro.
+
+In alto c'è la striscia **TI PARLA**, che non si sposta mai. Quando qualcuno
+parla diventa ambra e dice il canale, la squadra e il nome, e chi viene dopo
+("Poi: Nina, Bravo"); per un SOS diventa rossa. In silenzio è grigia e dice
+chi ha parlato per ultimo. Le trascrizioni non stanno qui: si leggono nello
+storico.
+
+Sotto ci sono due colonne. I **canali**: in cima il **Generale**, che si
+tocca per tornarci da qualunque scelta ed è segnato quando non si è scelto
+niente, poi una riga per squadra con quello che sta facendo ("Sul posto · via dei Mulini"), quanti telefoni hanno la voce
+accesa e quanti messaggi nessuno ha ancora ascoltato; e le **persone**: in cima
+i coordinatori, poi i capisquadra, poi i recenti, cioè le persone con cui la
+sala ha aperto un canale diretto. Un clic su una squadra o una persona la
+**sceglie**: a destra compare il suo riquadro-tasto, viola per le persone e
+bianco per le squadre, con scritto "Tieni premuto qui per parlare solo ad
+Alfa" e chi lo sentirà. Il riquadro parte dopo un terzo di secondo tenuto
+premuto, così un clic di passaggio non apre il microfono; "Chiudi", fuori dal
+riquadro, lascia la scelta. Scegliendo una persona si apre il canale diretto
+con lei, che le compare sul telefono; "Chiudi il diretto" lo toglie.
+
+Con il solo Generale acceso dalle impostazioni le squadre restano
+nell'elenco, con quello che stanno facendo e quanti telefoni hanno la voce
+accesa, ma non si scelgono: si parla a tutti con il tasto in fondo, e a una
+persona sola con il suo diretto.
+
+Sotto il riquadro c'è lo **storico** del canale scelto, o del Generale se non
+c'è scelta: chi, ora, durata, la trascrizione se c'è, il tasto per
+riascoltare e "Ricevuto". I messaggi della sala hanno il bordo viola.
+
+In fondo, sempre, c'è il tasto blu **PARLA SUL GENERALE**: lo sentono tutti.
+La barra spaziatrice e il tasto PARLA delle postazioni (F9 o quello scelto
+dall'amministratore, a cui si assegna anche il pedale) parlano sempre sul
+Generale, qualunque sia la scelta: il canale non cambia mai da solo, e per
+parlare a una squadra sola si usa il suo riquadro. "Avviso a tutti…" in alto
+apre un riquadro a parte, lontano dai tasti di tutti i giorni.
+
+La **rubrica**, dal pulsante in alto, elenca chi ha la voce accesa adesso,
+con il ruolo, la squadra e se è collegato dall'app o dal web; in fondo,
+raccolti, i non collegati. Si cerca per nome o squadra e un clic sceglie la
+persona.
+
+![Un SOS nella sala radio](immagini/web/sr-sos.png)
+
+Un **SOS** prende la striscia in alto, che diventa rossa con chi lo manda, la
+squadra, l'ora, il telefono e la trascrizione quando c'è, e i tasti
+"Ascolta", "Silenzia" e "Prendo in carico"; la squadra è bordata di rosso
+nella sua colonna. Finché nessuno lo prende in carico la coda si ferma: gli
+altri messaggi aspettano. Preso in carico, sotto la testata resta una riga con
+chi lo segue, e chi l'ha preso lo chiude da lì con "Chiudi l'SOS".
+
+I messaggi si sentono **uno alla volta**. Nelle impostazioni si sceglie cosa
+succede quando ne arriva uno mentre ne suona un altro: suona appena possibile
+(di serie), suona solo quando nessuno sta parlando, oppure resta da ascoltare
+e lo si suona a mano dallo storico. Un SOS suona sempre, davanti a tutto. Il
+**suono è separato**: il Generale si sente pieno e al centro, squadre e
+diretti più bassi e da un lato della cuffia, così si capisce da dove arriva la
+voce prima di guardare lo schermo. Lato e volume si regolano nelle
+impostazioni, e valgono per quel browser.
+
+La sala radio e il centro operativo mostrano solo i canali dell'emergenza: i
+canali permanenti dei gruppi si usano dall'app.
+
+Due postazioni con la sala radio aperta sentono tutte e due tutto. Se nello
+stesso browser sono aperti la sala radio e il centro operativo, il centro
+operativo tace, per non sentire ogni messaggio due volte.
+
+### I canali radio dei gruppi
+
+Se l'amministratore ha acceso i **canali permanenti** (in Impostazioni, sotto
+Orion Voice; spenti di serie), alcuni gruppi possono usare la radio anche fuori
+dalle emergenze: cinofili, logistica, un presidio con la sua scadenza. Prima di
+accenderli va scritto il trattamento nelle condizioni d'uso e nella valutazione
+d'impatto. Dal menu, **Canali radio** apre la pagina per tutti: in cima il
+proprio stato (in ascolto, non disturbare per un'ora, fino a stasera, fino a
+domattina o finché non lo si toglie, assente), poi gli inviti da accettare o
+rifiutare, poi i canali di cui si fa parte, con chi c'è e in che stato è,
+**Fai casa** per scegliere quale canale è il tasto grande dell'app ed **Esci**,
+che non chiede permesso: chi esce rientra solo con un nuovo invito.
+
+Chi ha il permesso di gestire i canali (il coordinatore di serie) li crea con
+un nome, quanti giorni tenere i messaggi (da 7 a 90, di serie 30) e, per un
+evento, una scadenza; invita, ritira gli inviti, toglie persone, nomina i
+responsabili e chiude i canali. Vede tutti i canali e chi c'è, ma non sente né
+legge i messaggi di quelli di cui non fa parte, e nessun altro permesso, nemmeno
+l'archivio, li apre. Il responsabile di un canale invita e toglie le persone nel
+suo. Ogni invito, ingresso, uscita e nomina finisce nel registro delle
+operazioni. I messaggi si cancellano da soli, audio e trascrizione, alla fine
+della durata del canale. Durante un'emergenza chi è in squadra ha i canali
+permanenti in pausa: i loro messaggi restano da ascoltare dopo.
 
 ### La mappa
 
@@ -508,6 +661,15 @@ subito", "Fra 30 minuti", "Non posso". Il pannello le divide in da chiamare a
 voce, in attesa, in arrivo, in sede e non vengono. Chi arriva lo segna "È
 arrivato"; chi si presenta senza chiamata si aggiunge con "È arrivato qualcuno
 senza chiamata". Chiama chi apre le emergenze o organizza le attività.
+
+Se l'associazione ha configurato Telegram, fra i modi di avviso c'è la spunta
+**Anche su Telegram**, già messa: la chiamata a tutti va nel gruppo
+dell'associazione con i tasti Arrivo, In ritardo e Non posso, quelle mirate
+arrivano in privato a chi ha collegato Telegram. Il testo libero della chiamata
+su Telegram non va mai: lì c'è solo il nome dell'emergenza e l'ora. Le risposte
+date da Telegram compaiono nel pannello insieme alle altre; "In ritardo" da
+Telegram vale mezz'ora. La stessa spunta c'è nell'apertura di un'emergenza
+(non nelle simulazioni) e nella creazione di un'attività.
 
 ### Le funzioni di supporto
 
@@ -862,9 +1024,10 @@ intero.
 | Ruolo | Cosa può fare in più del volontario |
 |---|---|
 | Volontario | Centro operativo, rubrica, documenti, calendario, i propri dati |
-| Coordinatore | Aprire e chiudere emergenze, archivio, piano sulla mappa, funzioni di supporto, organizzare attività |
-| Segreteria | Anagrafica e tesserini, visite mediche e corsi |
+| Coordinatore | Aprire e chiudere emergenze, archivio, piano sulla mappa, funzioni di supporto, organizzare attività, fare la sala radio, gestire i canali radio permanenti, vedere dall'app i tesserini dei volontari |
+| Segreteria | Anagrafica e tesserini, visite mediche e corsi, vedere dall'app i tesserini dei volontari |
 | Magazziniere | Gestire il magazzino, consegnare e far rientrare materiale |
+| Operatore radio | Fare la sala radio in emergenza (tutti i canali, Generale e avvisi) senza essere nella squadra COC e senza aprire emergenze |
 | Amministratore | Tutto, più account, impostazioni, backup e aggiornamenti |
 | Esterno | Solo l'emergenza in corso |
 
@@ -912,15 +1075,18 @@ possono avere numeri e nomi diversi: si adattano qui. **Modifica** cambia sigla,
 nome e descrizione di una funzione (per esempio la F1 che diventa
 "Volontariato"); le frecce la spostano su o giù nell'elenco; **Nuova funzione**
 ne aggiunge una. Due funzioni non possono avere la stessa sigla. Quelle che il
-piano non prevede si spengono con la casella "Accesa" e spariscono dalla sala;
-si spengono invece di cancellarle, perché gli incarichi del passato le
+piano non prevede si spengono con la casella "Accesa" e spariscono dalla sala.
+Una funzione mai usata, per esempio aggiunta per errore, si toglie del tutto
+con **Elimina** dentro Modifica; una che ha già avuto incarichi o note in
+un'emergenza invece si può solo spegnere, perché gli incarichi del passato la
 nominano ancora.
 
 Il nome nuovo vale subito ovunque: nel pannello Funzioni del centro operativo,
 negli incarichi, nel diario e nelle stampe, anche per le emergenze passate.
 Conviene quindi sistemare le funzioni prima di un'emergenza, non durante. La
-pagina si apre anche a modulo spento, dal collegamento nelle Impostazioni:
-così le funzioni si preparano prima di accenderlo.
+pagina si apre anche a modulo spento, dal menu (voce Funzioni, per chi ha il
+permesso di organizzarle) o dal collegamento nelle Impostazioni: così le
+funzioni si preparano prima di accenderlo.
 
 Sotto ogni funzione si aggiungono i membri; la stella segna il referente.
 
@@ -937,8 +1103,8 @@ ordine:
 
 | Sezione | Cosa si decide |
 |---|---|
-| Moduli | Segreteria (con i blocchi su visita e corso), Magazzino, Funzioni di supporto, Attività e calendario, Orion Voice (con il tasto PARLA predefinito delle postazioni e la trascrizione: spenta, veloce, equilibrata o accurata), Drone (con il massimo di droni in onda insieme e le porte da aprire) |
-| Tesserino QR pubblico | Accendere o spegnere i QR dei volontari |
+| Moduli | Segreteria (con i blocchi su visita e corso), Magazzino, Funzioni di supporto, Attività e calendario, Orion Voice (con i canali durante le emergenze, il Generale e uno per squadra oppure solo il Generale, il tasto PARLA predefinito delle postazioni e la trascrizione: spenta, veloce, equilibrata o accurata), Drone (con il massimo di droni in onda insieme e le porte da aprire) |
+| Tesserino QR pubblico | Accendere o spegnere i QR dei volontari, tenerli sempre attivi, e la pagina dell'associazione da aprire quando il QR non mostra i dati |
 | App Android | Se l'app è a disposizione del personale |
 | Nome e logo | Il nome dell'associazione e il logo |
 | Tesserino | Distretto, ente, codice fiscale, logo; "Personalizza l'aspetto" apre il configuratore |
@@ -955,6 +1121,15 @@ ordine:
 ![Il tesserino e la mappa](immagini/web/82-impostazioni-tesserino.png)
 
 ![La posta](immagini/web/83-impostazioni-posta.png)
+
+**Il QR fuori emergenza.** Chi inquadra il QR di un tesserino vede i dati del
+volontario solo durante un'emergenza aperta, o con "Forza sempre attivo". Negli
+altri momenti, e quando i QR sono spenti, il QR porta alla pagina indicata in
+"Pagina da aprire quando il QR non mostra i dati": la pagina Facebook
+dell'associazione, il suo sito, una pagina con i contatti. Deve essere un
+indirizzo completo che comincia con https://. Se il campo è vuoto, il QR apre
+una pagina con il nome dell'associazione e due righe su che cos'è ORION, senza
+nessun dato del volontario.
 
 **Il tesserino.** "Personalizza l'aspetto" apre il configuratore: si
 trascinano gli elementi, si cambiano misure, colori e testi, e l'anteprima è
@@ -1093,6 +1268,21 @@ ORION presso Google, e le copie già fatte restano su Drive. Se Drive non
 risponde il backup sul server si fa lo stesso, e la copia si ritenta al giro
 dopo.
 
+**Telegram.** Facoltativo. Con il telefono dell'associazione si crea il bot
+scrivendo `/newbot` a @BotFather, si copia qui il codice che BotFather dà e si
+salva: ORION controlla il codice con Telegram e gli dice dove mandare le
+risposte. Poi si aggiunge il bot al gruppo dell'associazione, si preme
+**Codice per il gruppo** e si scrive nel gruppo il comando che compare
+(`/collega` e il codice, valido dieci minuti e una volta sola). La modalità
+privacy del bot resta accesa: legge solo i comandi rivolti a lui, non le
+conversazioni. Nel gruppo arrivano l'apertura delle emergenze, le chiamate a
+tutti e le attività aperte; in privato le chiamate mirate e gli avvisi che ogni
+persona sceglie nel profilo. Non passano mai SOS, voce, posizioni, foto o dati
+sanitari. Il riquadro dice il bot, il gruppo collegato, quante persone hanno
+collegato il proprio account e l'ultimo errore; se il bot viene tolto dal
+gruppo lo dice. **Scollega** toglie il collegamento con Telegram e il codice
+del bot.
+
 Per ripristinare da Drive, anche su un server nuovo: si scarica il backup dalla
 cartella su Drive con il browser, lo si carica qui con "Carica un backup da un
 file" e lo si ripristina; su un server nuovo prima si inserisce la chiave di
@@ -1105,6 +1295,18 @@ d'emergenza. "Fai un backup adesso", Scarica, Verifica, Ripristina. Il
 ripristino chiede la password e la parola RIPRISTINA, e prima salva i dati
 attuali. Se il server non ha il disco esterno, ogni tanto va scaricata una
 copia e tenuta altrove.
+
+**Registro.** In fondo alla pagina ci sono le ultime righe del registro di
+ORION, per capire cosa non va senza entrare nel server: si filtrano per
+modulo e per livello, si cercano, si scaricano in un file di testo. Chiavi,
+codici e password escono mascherati. Per il drone, la posta e Google Drive
+c'è il **debug**: acceso per un'ora o per quattro, quel modulo scrive anche i
+dettagli (per il drone ogni domanda di MediaMTX con la risposta di ORION, per
+la posta il dialogo con il server di posta senza password né testo dei
+messaggi), poi si spegne da solo. Con la fonte **MediaMTX** si legge il
+registro del server delle dirette del drone: è lì che si vede un collegamento
+che arriva ma cade prima di chiedere a ORION, per esempio per un indirizzo
+scritto male. Lo vede solo l'amministratore.
 
 **Tornare a una versione precedente.** Se un aggiornamento dà problemi, nel
 riquadro della versione c'è l'elenco delle versioni già usate, una per riga.
@@ -1132,6 +1334,7 @@ avanti basta aggiornare di nuovo. Con un'emergenza aperta non si può.
 | La mappa è grigia | Manca internet: si passa al fondo "Territorio (dal server)" se c'è |
 | Una squadra non compare sulla mappa | Il telefono non ha la posizione "sempre" o la persona non è in squadra |
 | Le email non partono | "Manda una prova" nelle impostazioni della posta dice il motivo |
+| Creando un utente l'email "non è confermata" o "sta ancora partendo" | Il server di posta è lento a confermare (antispam, controllo dei link): di solito arriva lo stesso; il link per l'attivazione è comunque sullo schermo |
 | Firebase non si attiva | Il messaggio dice quale file non va: i due file devono essere dello stesso progetto, e nel progetto deve esserci l'app `it.orion.app` |
 | Google Drive dice "accesso scaduto o revocato" | Ricollegare dalla pagina Sistema; se succede ogni settimana, la schermata di consenso del progetto Google è rimasta "in prova" |
 | Google Drive non torna dal consenso | L'indirizzo di ritorno nel client OAuth deve essere identico a quello che mostra il riquadro |

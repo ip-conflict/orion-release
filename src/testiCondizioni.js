@@ -22,7 +22,11 @@ Il programma è distribuito dal suo autore con la licenza PolyForm Noncommercial
 
 ORION tiene i dati personali delle persone solo finché servono all'attività: anagrafica, contatti, idoneità, formazione, materiali ricevuti. Quando una persona viene eliminata, i suoi dati personali si cancellano, insieme alla foto e ai certificati caricati. Restano soltanto il nome e il cognome legati alle operazioni che ha svolto (le segnalazioni e i loro aggiornamenti, il registro delle operazioni, il diario di sala, i verbali di consegna, i movimenti del magazzino, la composizione delle squadre nelle emergenze), perché servono all'integrità dello storico e al non ripudio: chi ha fatto che cosa, e quando, non deve poter essere alterato né negato. Le copie di sicurezza li contengono finché non vengono sovrascritte.
 
-I dati restano sul server scelto ${d.da_associazione}. ORION non usa servizi centrali del suo autore e non manda dati a terzi per notifiche, statistiche o pubblicità. La mappa si appoggia a servizi esterni (OpenStreetMap, Esri e altri), che ricevono la zona visualizzata o l'indirizzo cercato, non i dati delle persone.
+I dati restano sul server scelto ${d.da_associazione}. ORION non usa servizi centrali del suo autore e non manda dati a terzi per notifiche, statistiche o pubblicità. La mappa si appoggia a servizi esterni (OpenStreetMap, Esri e altri), che ricevono la zona visualizzata o l'indirizzo cercato, non i dati delle persone. Se ${d.associazione} collega Telegram, nel suo gruppo arrivano il codice delle emergenze, il titolo delle attività aperte e i conteggi delle risposte; in privato arrivano le chiamate e gli avvisi solo a chi collega il proprio account dal profilo, e ne esce quando vuole.
+
+## La radio
+
+Se ${d.associazione} accende Orion Voice, i messaggi vocali si registrano e si conservano con l'emergenza, come il resto del diario; li sente chi è sul canale. I canali permanenti, se accesi, servono ai gruppi che usano la radio anche fuori dalle emergenze: si entra solo accettando un invito e se ne esce quando si vuole; i messaggi li sentono soltanto i membri del canale, nemmeno gli amministratori se non ne fanno parte, e si cancellano da soli alla fine della durata del canale (da 7 a 90 giorni). Lo stato "non disturbare" o "assente" ferma i messaggi sul tuo telefono quando vuoi.
 
 ## Cookie e memoria del browser
 

@@ -2,7 +2,8 @@
 // server lo salva solo ripulito, rifiuta colori, testi e misure assurdi, e
 // vuoto vuol dire il tesserino predefinito. Le pagine lo leggono fra le
 // impostazioni pubbliche. Sul retro restano solo gli elementi che possono
-// starci. Alla fine rimette il modello com'era.
+// starci. Il tesserino in PDF per l'app, il proprio e quello degli altri. Alla fine
+// rimette il modello com'era.
 //   ORION_URL=http://localhost:3010 ORION_ADMIN_PASSWORD=... node tests/tesserino.mjs
 
 import 'dotenv/config';
@@ -59,8 +60,29 @@ try {
     verifica('rifiutato: un testo che non è JSON', rotto.stato === 400, rotto);
     verifica('dopo un rifiuto resta il modello di prima', (await letto()) === JSON.stringify(m));
 
+    // Il PDF per l'app: lo stesso disegno della stampa, con il retro se il modello ne ha uno.
+    const pdf = async (percorso) => {
+        const r = await fetch(BASE + percorso, { headers: { Authorization: `Bearer ${admin}` } });
+        const byte = Buffer.from(await r.arrayBuffer());
+        return { stato: r.status, tipo: r.headers.get('content-type'), facciate: r.headers.get('x-orion-facciate'), pdf: byte.subarray(0, 5).toString() === '%PDF-' };
+    };
+    const conRetro = await pdf('/api/tesserino/mio');
+    verifica('il proprio tesserino in PDF, con fronte e retro come nel modello', conRetro.stato === 200 && conRetro.tipo === 'application/pdf' && conRetro.pdf && conRetro.facciate === '2', conRetro);
+
     const vuoto = await salva('');
     verifica('vuoto torna al tesserino predefinito', vuoto.stato === 200 && (await letto()) === '', await letto());
+    const soloFronte = await pdf('/api/tesserino/mio');
+    verifica('con il modello predefinito una facciata sola', soloFronte.pdf && soloFronte.facciate === '1', soloFronte);
+
+    const persone = (await chiama('/api/tesserini/persone', { token: admin })).corpo?.persone || [];
+    const altro = persone.find(p => p.username !== (process.env.ORION_ADMIN_USER || 'admin'));
+    verifica('chi ha il permesso trova i volontari, senza dati che non servono', persone.length > 0 && persone.every(p => !('codice_fiscale' in p) && !('email' in p)), persone[0]);
+    if (altro) {
+        const suo = await pdf(`/api/tesserini/${altro.id}`);
+        const registro = JSON.stringify((await chiama('/api/admin/audit-log?limit=20', { token: admin })).corpo || '');
+        verifica('e apre il tesserino di un altro, che resta nel registro', suo.stato === 200 && suo.pdf && registro.includes('tesserino.visto'), { suo, registro: registro.slice(0, 200) });
+    }
+    verifica('un volontario che non esiste -> 404', (await pdf('/api/tesserini/999999999')).stato === 404);
 } finally {
     await salva(prima);
 }

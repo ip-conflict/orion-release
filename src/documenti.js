@@ -20,7 +20,7 @@ fs.mkdirSync(cartellaDocumenti, { recursive: true });
 // Finisce in ogni backup.
 export const MB_MASSIMI = 25;
 const LIMITE_TESTI = { titolo: 200, descrizione: 2000, nota: 500, cartella: 100 };
-const RUOLI_RISERVABILI = ['admin', 'coordinatore', 'segreteria', 'magazziniere', 'volontario'];
+const RUOLI_RISERVABILI = ['admin', 'coordinatore', 'segreteria', 'magazziniere', 'operatore_radio', 'volontario'];
 
 // null: testo semplice, senza firma riconoscibile.
 export const FORMATI = {

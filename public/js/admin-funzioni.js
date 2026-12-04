@@ -119,6 +119,17 @@
         }
     }
 
+    async function elimina(f) {
+        if (!confirm(`Eliminare la funzione ${f.sigla} ${f.nome}? Chi ne fa parte ne esce. Se ha già lavorato in un'emergenza non si può: si spegne.`)) return;
+        try {
+            await fetchApi(`/api/admin/funzioni/${f.id}`, { method: 'DELETE' });
+            notifica(`Funzione ${f.sigla} eliminata.`, 'successo');
+            await carica();
+        } catch (e) {
+            notifica(e.message, 'errore');
+        }
+    }
+
     function modulo(f, suAnnulla) {
         const sigla = el('input', { type: 'text', maxlength: 10, required: true, value: f?.sigla || '', placeholder: 'F10' });
         const nome = el('input', { type: 'text', maxlength: 120, required: true, value: f?.nome || '', placeholder: 'Volontariato' });
@@ -129,6 +140,7 @@
             el('label', {}, 'Nome', nome),
             el('label', { class: 'fz-largo' }, 'Di cosa si occupa', descrizione),
             el('div', { class: 'fz-pulsanti' },
+                f ? el('button', { type: 'button', class: 'button-style button-secondary btn-pericolo fz-elimina', testo: 'Elimina', suClick: () => elimina(f) }) : null,
                 el('button', { type: 'button', class: 'button-style button-secondary', testo: 'Annulla', suClick: suAnnulla }),
                 el('button', { type: 'submit', class: 'button-style', testo: 'Salva' })));
         form.addEventListener('submit', async (ev) => {

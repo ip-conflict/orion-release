@@ -2,7 +2,7 @@ import { mandaPaginaNegata } from './paginaNegata.js';
 // Ogni controllo chiede un permesso, non un ruolo; i ruoli sono pacchetti. L'amministrazione
 // del sistema non è un permesso: chi può dare permessi potrebbe darseli tutti.
 
-export const CATEGORIE_PERMESSI = ['Emergenze', 'Volontari', 'Magazzino', 'Gruppo'];
+export const CATEGORIE_PERMESSI = ['Emergenze', 'Radio', 'Volontari', 'Magazzino', 'Gruppo'];
 
 export const PERMESSI = [
     {
@@ -26,9 +26,24 @@ export const PERMESSI = [
         descrizione: 'Creare e cambiare le funzioni, decidere chi ne fa parte e chi è il referente.'
     },
     {
+        codice: 'voce.sala', categoria: 'Radio',
+        nome: 'Parlare come sala radio',
+        descrizione: "Nella radio di un'emergenza ascoltare e parlare su tutti i canali come la sala, con la pagina Sala radio, senza essere nella squadra COC."
+    },
+    {
+        codice: 'voce.canali', categoria: 'Radio',
+        nome: 'Gestire i canali permanenti',
+        descrizione: 'Creare e chiudere i canali radio permanenti, invitare e togliere persone, nominare i responsabili. Non dà l\'ascolto dei canali di cui non si fa parte.'
+    },
+    {
         codice: 'volontari.anagrafica', categoria: 'Volontari',
         nome: 'Gestire anagrafica e tesserini',
         descrizione: "L'elenco dei volontari con i contatti, i dati anagrafici, la foto e il tesserino; iscrivere i volontari nuovi."
+    },
+    {
+        codice: 'volontari.tesserini', categoria: 'Volontari',
+        nome: 'Vedere i tesserini dei volontari',
+        descrizione: "Dall'app, il tesserino di qualunque volontario, con foto, codice fiscale e QR: per un controllo o per chi l'ha dimenticato. Ogni tesserino aperto resta nel registro delle operazioni."
     },
     {
         codice: 'volontari.sanitario', categoria: 'Volontari',
@@ -60,18 +75,19 @@ export const PERMESSI = [
 export const CODICI_PERMESSI = PERMESSI.map(p => p.codice);
 
 // Il primo ruolo che una persona ha è il suo ruolo principale (users.role).
-export const ORDINE_RUOLI = ['admin', 'coordinatore', 'segreteria', 'magazziniere', 'volontario', 'esterno'];
+export const ORDINE_RUOLI = ['admin', 'coordinatore', 'segreteria', 'magazziniere', 'operatore_radio', 'volontario', 'esterno'];
 
 export const NOMI_RUOLI = {
     admin: 'Amministratore', coordinatore: 'Coordinatore', segreteria: 'Segreteria',
-    magazziniere: 'Magazziniere', volontario: 'Volontario', esterno: 'Esterno'
+    magazziniere: 'Magazziniere', operatore_radio: 'Operatore radio', volontario: 'Volontario', esterno: 'Esterno'
 };
 
 export const PERMESSI_DEI_RUOLI = {
     admin: CODICI_PERMESSI,
-    coordinatore: ['emergenze.apertura', 'emergenze.archivio', 'emergenze.piano', 'emergenze.funzioni', 'gruppo.attivita'],
-    segreteria: ['volontari.anagrafica', 'volontari.sanitario'],
+    coordinatore: ['emergenze.apertura', 'emergenze.archivio', 'emergenze.piano', 'emergenze.funzioni', 'gruppo.attivita', 'voce.sala', 'voce.canali', 'volontari.tesserini'],
+    segreteria: ['volontari.anagrafica', 'volontari.tesserini', 'volontari.sanitario'],
     magazziniere: ['magazzino.gestione', 'magazzino.consegne'],
+    operatore_radio: ['voce.sala'],
     volontario: [],
     esterno: []
 };

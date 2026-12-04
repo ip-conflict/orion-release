@@ -25,7 +25,15 @@ librerie del browser (mappa, icone, PDF, QR) non stanno nel repository:
 installazione. Nell'immagine Docker, dopo la copia, i loro pacchetti si
 tolgono da `node_modules` (l'elenco sta nel Dockerfile), perché il server non
 li usa e pesavano un terzo delle dipendenze: una libreria che il server
-comincia a importare va tolta da quell'elenco.
+comincia a importare va tolta da quell'elenco, oppure letta dalla sua copia
+in `public/vendor`, come fa il tesserino con qrcodejs. Le prove girano con
+`node_modules` completo e non se ne accorgono; per questo il workflow delle
+prove, costruita l'immagine, ci carica dentro tutti i moduli del server come
+li avrebbe il container (utente non root, disco in sola lettura): uno che non
+si carica ferma l'immagine prima che arrivi a un'istanza, dove l'agente
+vedrebbe solo che la versione non parte. Quando una versione non parte,
+l'agente scrive nel suo registro le ultime righe del programma prima di
+tornare indietro.
 Il programma e il suo database girano in container Docker, uno per
 associazione (capitolo 2). Davanti c'è Nginx, che fa da proxy, gestisce il
 certificato HTTPS e lascia passare il WebSocket. Docker tiene acceso il
@@ -114,6 +122,7 @@ quelle di sopra.
 | Ingresso al server | 80 e 443/TCP | Browser della sala, app, schermo a parete, Let's Encrypt; comuni a tutte le istanze |
 | Ingresso al server | RTMP dell'istanza/TCP (1935, 1936...) | Radiocomando del drone, dalla sua SIM: da qualunque indirizzo |
 | Ingresso al server | WebRTC dell'istanza/UDP (8189, 8190...) | Browser della sala che guardano la diretta |
+| Ingresso al server | SRT dell'istanza/UDP (8890, 8891...) | Encoder, OBS e app che trasmettono in SRT; c'è solo nelle istanze dove `attiva-drone.sh` l'ha riservata |
 | Uscita dal server | 80 e 443/TCP, 53, 123, 587 o 465 | Come sopra; il video verso la sala viaggia come risposta sulla porta UDP di WebRTC |
 
 La sala operativa, anche lontana dal server, non apre nessuna porta in
@@ -542,6 +551,10 @@ referente) e `incarichi` (segnalazione, funzione, motivazione, stato aperto, in
 corso o concluso, esito, con chi e quando). Un indice parziale impedisce due
 incarichi non conclusi della stessa funzione sulla stessa segnalazione.
 `report_updates.funzione_id` segna le note scritte per conto di una funzione.
+Chi ha `emergenze.funzioni` crea, rinomina, riordina e spegne le funzioni anche
+a modulo spento (`/api/admin/funzioni`); `DELETE /api/admin/funzioni/:id`
+toglie solo una funzione mai usata e risponde 409 se ha incarichi o note,
+perché la sigla resta negli atti delle emergenze passate.
 A modulo spento le rotte rispondono 404 con `modulo_spento: true`. Assegnare e
 annullare spetta a chi non è esterno; prendere in carico e concludere ai
 membri della funzione e a chi non è esterno; i membri li gestisce
@@ -656,6 +669,41 @@ settimana e rossa dopo due. Un dump del disco si ripristina dalla pagina
 Sistema con "Carica un backup da un file"; fuori da ORION, dump e archivi si
 decifrano con `scripts/decifra-backup.mjs` e la chiave di recupero stampata,
 che per questo va tenuta lontana dai dischi.
+
+### Il registro dalla pagina Sistema
+
+Oltre ai file in `logs/`, il logger tiene in memoria le ultime 3.000 righe
+(`src/registroMemoria.js`, un trasporto di winston al livello `info`, mentre
+console e file restano al livello di prima). Il modulo di ogni riga è
+l'etichetta fra parentesi quadre con cui comincia il messaggio. Prima di
+entrare, ogni riga passa da `maschera()`, che accorcia i percorsi
+`drone/<chiave>` e `sala/<chiave>` e toglie token, intestazioni Bearer e
+Basic, JWT, parametri come `s=`, `token=`, `password=`, credenziali dentro gli
+indirizzi e ogni sequenza lunga che potrebbe essere un segreto. `GET
+/api/sistema/registro` dà le righe dopo un numero (`dopo`), con i moduli
+presenti e lo stato del debug; con `fonte=mediamtx` legge invece la coda del
+file di MediaMTX (`ORION_DRONE_REGISTRO`). `GET /api/sistema/registro/scarica`
+dà le righe in testo, e finisce nel registro delle operazioni. Tutto è solo
+per gli amministratori.
+
+Il debug si accende per modulo (`drone`, `posta`, `drive`, `telegram`) con
+`PUT /api/sistema/registro/debug` (`ore` 1 o 4, 0 per spegnere); la scadenza
+sta nell'impostazione interna `debug_moduli` e il debug si spegne da solo.
+I moduli scrivono i dettagli con `debugModulo()`, che li mette solo nel
+registro in memoria, mai nei file: per il drone ogni domanda di MediaMTX
+all'autorizzazione con la risposta e il motivo, per la posta il dialogo
+SMTP senza autenticazione né messaggio (nodemailer in modalità debug, filtrato),
+per Drive ogni chiamata a Google con il solo esito. `ORION_DEBUG_ORA_MS`
+accorcia l'ora per le prove.
+
+MediaMTX scrive il suo registro anche in `drone/registro/mediamtx.log`
+(`logDestinations` e `logFile` in `mediamtx.yml`), cartella montata nei due
+container. Il livello resta `info`: cambiarlo dall'API di MediaMTX chiude e
+riapre il logger e con lui i server, staccando i droni in onda. MediaMTX apre
+il file in aggiunta e non lo accorcia: ogni dieci minuti ORION, oltre i 5 MB,
+ne tiene l'ultimo mezzo megabyte. Le istanze con il drone installato prima di
+questa versione hanno il registro di MediaMTX solo dopo aver rilanciato
+`attiva-drone.sh`.
 
 ### Gli avvisi quando i backup non vanno
 
@@ -964,12 +1012,14 @@ alla prima pagina di sempre. Così il QR di un'etichetta
 Sopra quel controllo, le rotte chiedono un permesso, non un ruolo
 (`src/permessi.js`): `richiedePermesso(...)` davanti alla rotta,
 `haPermesso(req, ...)` dentro, basta uno dei permessi indicati. I permessi
-sono dieci (`emergenze.apertura`, `emergenze.archivio`, `emergenze.piano`,
-`emergenze.funzioni`, `volontari.anagrafica`, `volontari.sanitario`,
-`magazzino.gestione`, `magazzino.consegne`, `gruppo.documenti`,
-`gruppo.attivita`); `PERMESSI_DEI_RUOLI` dice quali porta ogni ruolo (il
-Coordinatore i quattro delle emergenze e `gruppo.attivita`, la Segreteria i due dei volontari, il Magazziniere i due del
-magazzino, l'Amministratore tutti; `gruppo.documenti` solo l'Amministratore,
+sono tredici (`emergenze.apertura`, `emergenze.archivio`, `emergenze.piano`,
+`emergenze.funzioni`, `voce.sala`, `voce.canali`, `volontari.anagrafica`,
+`volontari.tesserini`, `volontari.sanitario`, `magazzino.gestione`,
+`magazzino.consegne`, `gruppo.documenti`, `gruppo.attivita`);
+`PERMESSI_DEI_RUOLI` dice quali porta ogni ruolo (il Coordinatore i quattro
+delle emergenze, `gruppo.attivita`, i due della radio e `volontari.tesserini`,
+la Segreteria i tre dei volontari, il Magazziniere i due del
+magazzino, l'Operatore radio `voce.sala`, l'Amministratore tutti; `gruppo.documenti` solo l'Amministratore,
 agli altri si concede in più). In più ci sono i permessi dati a una persona, nella tabella
 `utenti_permessi` (persona, permesso, chi l'ha concesso e quando), che
 `authenticateToken` legge nella stessa interrogazione dei ruoli e mette in
@@ -1422,6 +1472,34 @@ in `vendor`) e ogni modulo è un numero intero di punti della stampante,
 come le barre; lo stesso disegno fa l'anteprima del configuratore. Gli elenchi delle chiavi stanno nei due file e vanno tenuti
 uguali; `npm run test:tesserino` prova il controllo del server.
 
+Per l'app il tesserino lo fa il server, in PDF, con lo stesso disegno
+(`src/tesserinoServer.js`): carica `qrcode.min.js` (dalla copia in
+`public/vendor`, perché nell'immagine il pacchetto `qrcodejs` si toglie),
+`codice-barre.js` e
+`tesserino.js` in una `vm` con una `window` e un `document` finti, misura i
+testi con pdfkit sugli stessi Roboto di pdfMake (`window.misuraTesto`, che
+`larghezza()` usa se c'è) e passa a pdfMake la foto intera con `cover` al
+posto del ritaglio che il web fa con il canvas (`dati.fotoDaRitagliare`, che
+diventa `copri` nella forma). Foto e loghi diversi da JPEG e PNG restano fuori,
+come una foto mancante; pdfMake legge dal disco solo la cartella dei suoi
+caratteri. `GET /api/tesserino/mio` dà il proprio a chi non è esterno né
+temporaneo; `GET /api/tesserini/persone` e `GET /api/tesserini/:id` vogliono
+`volontari.tesserini` (Coordinatore e Segreteria di serie) e ogni tesserino di
+un altro aperto va nel registro (`tesserino.visto`). La risposta porta il
+numero di facciate in `X-Orion-Facciate`. L'app disegna le pagine con
+`PdfRenderer`, tiene solo il proprio in `files/tesserino/mio.pdf` e lo cancella
+alla fine della sessione.
+
+Il QR porta a `badge.html?token=…`, che chiede `GET /api/public/volunteer/:token`.
+Fuori emergenza (senza "Forza sempre attivo" e senza una sessione di ORION nel
+browser) o con i QR spenti la risposta non ha dati personali: `available:
+false`, `motivo` (`fuori_emergenza` o `spenti`), il nome dell'associazione e
+`rimando`, la pagina di `badge_qr_rimando` se c'è. La pagina allora apre quella,
+altrimenti mostra due righe su che cos'è ORION. `badge_qr_rimando` accetta solo
+indirizzi `https://` completi, senza utente e password, di 500 caratteri al
+massimo (`indirizzoPubblico` in `src/pubbliche.js`), perché la apre chiunque
+inquadri il tesserino; `badge.js` lo ricontrolla prima di andarci.
+
 ### Le condizioni d'uso e la loro accettazione
 
 La versione in vigore delle condizioni d'uso sta in `branding_settings`
@@ -1597,6 +1675,21 @@ Dall'app, chi gestisce l'anagrafica iscrive una persona con `POST /api/users`
 e mostra il link d'attivazione come QR, da inquadrare con il telefono di chi
 viene iscritto. `npm run test:telefoni` prova tutto con un telefono finto.
 
+
+### Le misure del centro operativo
+
+Le colonne del centro operativo non hanno larghezze fisse: elenco delle
+segnalazioni, eventi e Orion Voice prendono `--lv-segnalazioni`, `--lv-eventi`
+e `--lv-voce`, definite in fondo a `public/css/centro-operativo.css` con
+`clamp()` sulla larghezza della finestra, e quello che occupano a destra sta in
+`--occupa-destra`, che i comandi della mappa, gli avvisi e la barra delle
+squadre usano per spostarsi. Oltre i 2200 pixel (e un'altezza adeguata) cresce
+anche il testo: `--scala` vale 1,2, poi 1,45 e 1,75 sugli schermi 4K, e si
+applica con `zoom` a testata, colonne, barra delle squadre, comandi della mappa,
+finestre e menu. Mai alla mappa: Leaflet legge le misure del contenitore e
+sotto uno zoom sbaglierebbe il punto del clic, e per lo stesso motivo una
+finestra che contiene una mappa resta senza zoom. Chi aggiunge un pannello sopra
+la mappa gli dà la sua larghezza da una di queste variabili, non in pixel.
 
 ### Le segnalazioni nel centro operativo
 
@@ -1926,6 +2019,54 @@ lo spegne resta con il controllo periodico di WorkManager (60 minuti, 15 in
 emergenza, che Android può rimandare anche di ore), che legge la coda con lo
 stesso token. Di base niente Firebase né altri servizi esterni.
 
+### Telegram, facoltativo
+
+`src/telegram.js` porta su Telegram quello che ORION già manda nell'app, e
+raccoglie le risposte. Il codice del bot si salva cifrato con `cifraTesto` in
+`telegram_config`, fra le `CHIAVI_INTERNE`, insieme al percorso del webhook e
+al `secret_token`, due segreti diversi generati alla configurazione. Salvando
+il codice ORION chiama `getMe` e `setWebhook` verso
+`https://<DOMAIN_NAME>/api/telegram/<percorso>`, con gli aggiornamenti
+`message`, `callback_query` e `my_chat_member`; la rotta è pubblica per forza,
+sta prima di `authenticateToken` e risponde 401 se percorso o intestazione
+`X-Telegram-Bot-Api-Secret-Token` non corrispondono (confronto in tempo
+costante). Nessuna porta nuova. L'indirizzo dell'interfaccia dei bot si cambia
+per le prove con `ORION_TELEGRAM_URL`.
+
+Il gruppo si collega con `/collega <codice>`: codice a uso singolo, dieci
+minuti, salvato come impronta in `telegram_codici`. La persona con
+`/start <codice>` dal link del profilo (`https://t.me/<bot>?start=<codice>`),
+perché un bot non può scrivere per primo; il legame sta in `telegram_persone`
+con l'identificativo Telegram e le categorie di avvisi scelte. `/stop`, il
+profilo o un 403 di Telegram (bot bloccato) lo tolgono. Il bot ignora tutto
+quello che non è un comando. Un `migrate_to_chat_id`, in un messaggio o in un
+errore, sposta il gruppo sul supergruppo nuovo; un `my_chat_member` con stato
+`left` o `kicked` segna il gruppo come perso.
+
+Le emergenze, le chiamate e le attività avvisano Telegram con agganci
+(`quandoSiApreEmergenza`, `quandoSiChiama`, `quandoNasceAttivita`), così non
+dipendono da lui; il corpo della richiesta con `telegram: false` li salta. Le
+simulazioni non vanno mai. La chiamata con criterio `tutti` e le attività
+`tutti` o `aperta` vanno nel gruppo, le altre in privato a chi è collegato. Nel
+gruppo solo codice dell'emergenza o titolo dell'attività, comune e ora, mai il
+testo libero della chiamata. I tasti hanno `callback_data` del tipo
+`c:<chiamata>:<arrivo|ritardo|no>` e `a:<attività>:<si|no>`: chi può rispondere
+lo decidono `rispondiAllaChiamata` e `rispondiAllAttivita`, le stesse funzioni
+delle rotte dell'app, con un utente costruito come in `authenticateToken` (solo
+interni attivi) e `via = 'telegram'` nella riga di `disponibilita` o di
+`attivita_persone`. "In ritardo" da Telegram vale 30 minuti. I messaggi del
+gruppo stanno in `telegram_messaggi` e si riscrivono con i conteggi
+(`editMessageText`, tasti compresi) al più ogni `ORION_TELEGRAM_AGGIORNA_MS`
+(di serie 5 secondi), per i limiti di Telegram sui gruppi. Le notifiche
+dell'app passano a Telegram con `notifiche.inoltraA`: solo il titolo, solo
+nelle categorie scelte, mai `sos`, `chiamata` e `convocazione` (arrivano già
+con i tasti), e l'apertura dell'emergenza non in privato se c'è il gruppo. Il
+debug del modulo Telegram scrive metodo ed esito, mai codice o indirizzo del
+bot. Le rotte: `GET`, `PUT` e `DELETE /api/sistema/telegram` e
+`POST /api/sistema/telegram/codice-gruppo` per l'amministratore;
+`GET`, `PUT` e `DELETE /api/telegram/mio` e `POST /api/telegram/mio/codice`
+per ognuno, esterni esclusi.
+
 ### Le notifiche Firebase, facoltative
 
 Un'associazione può scegliere Firebase Cloud Messaging con un suo progetto
@@ -2005,7 +2146,8 @@ così com'è.
 
 I canali non sono una tabella: si ricavano a ogni controllo da squadre,
 caposquadra, squadra COC e permessi. "Sala" vuol dire i membri della squadra
-COC; "chi coordina" chi ha il permesso `emergenze.apertura`.
+COC e chi ha il permesso `voce.sala` (l'Operatore radio e il Coordinatore),
+anche fuori dalla COC; "chi coordina" chi ha il permesso `emergenze.apertura`.
 
 | Canale | Chi ascolta | Chi parla |
 |---|---|---|
@@ -2023,6 +2165,20 @@ caposquadra dal centro operativo. Le priorità sono tre: normale, alta (sala
 e chi coordina) ed emergenza (chiunque, sopra tutto, anche chi sul canale
 della squadra ascolta soltanto; sul generale e sugli avvisi no, perché
 arriverebbe a tutti).
+
+Un'associazione piccola può fare a meno dei canali di squadra: con
+`voce_canali_squadra` a `false` (Impostazioni, Moduli, Orion Voice, "Solo il
+Generale, per tutti"; senza la chiave valgono i canali di squadra) `canaliDi`
+non dà nessun `squadra:<id>`, e chi è in squadra ha il generale per parlare e
+come tasto grande (`primo_piano`), tranne l'esterno con la casella della voce
+spenta, che ascolta; l'SOS però lo manda sul generale, come altrimenti sulla
+squadra (`puoParlareSu` in `src/voceCanali.js`). Avvisi, diretti e canali permanenti non cambiano. Un
+messaggio sul generale di chi è in squadra porta lo stesso `squadra_id` e
+`nome_radio` della sua squadra, così entra nel diario della segnalazione come
+quelli del canale di squadra. Il cambio vale subito: le impostazioni
+dimenticano la lettura tenuta da parte e il controllo dei collegati, ogni tre
+secondi, manda a ognuno i canali nuovi; `GET /api/voce/sala` dice
+`canali_squadra` e dà le squadre con `canale` a `null`.
 
 Su un canale parla una persona alla volta, come in radio. Chi ha la parola
 vive in memoria: se il server riparte, tutti i canali ripartono liberi. La
@@ -2118,6 +2274,76 @@ esterno temporaneo sente solo i messaggi arrivati da quando è entrato in
 squadra, e parla solo se nella creazione dell'accesso è rimasta la casella
 "Può parlare" (`users.voce_parla`). Il contesto dell'app porta `moduli.voce` e
 la capacità `voce`; il resoconto ha la sezione "Comunicazioni vocali".
+
+La pagina Sala radio (`public/sala-radio.html`, `public/js/sala-radio.js`) non
+ha un collegamento suo: importa `public/js/voce-co.js`, che riconosce la pagina
+da `data-voce="sala-radio"` sul `body` e lascia il disegno alla vista che la
+pagina gli passa con `usaVista`. Il protocollo, la coda e l'audio restano uno
+solo. In quel modo la barra spaziatrice e il tasto PARLA parlano sempre su
+`generale`, le cuffie per canale non valgono (si sente tutto), e la pagina si
+apre solo per chi ha `sala` o `coordinatore` in `ruoloVoce`. `MotoreVoce`
+accetta due agganci che il centro operativo non usa: `posizione(meta)`, che dà
+a ogni voce un guadagno e un `StereoPanner` suoi, e `trattieni(voce)`, che
+tiene in coda un messaggio finché qualcun altro ha la parola. La pagina manda
+ogni due secondi un segnale su un `BroadcastChannel`, e il centro operativo
+dello stesso browser, sentendolo, smette di suonare. `GET /api/voce/sala`
+(solo per la sala) dà le squadre con lo stato dell'ultimo impegno e i membri,
+coordinatori, capisquadra, recenti (i diretti aperti, dal più nuovo) e la
+rubrica; chi è collegato, e se dall'app o dal web, si legge dai collegamenti
+del server, non dal database. Un canale diretto si apre con chi è in una
+squadra non COC o con un coordinatore anche fuori dalle squadre
+(`riceveDiretti` in `src/voceCanali.js`), mai con sé stessi.
+
+Ogni messaggio con priorità `emergenza` (l'SOS dell'app) ha una riga in
+`voce_sos`, scritta quando il messaggio comincia: chi l'ha preso in carico e
+quando, quando l'avviso si è allargato, chi l'ha chiuso, con la nota. Un SOS
+troppo corto per essere salvato sparisce con il suo messaggio. Il controllo
+dei collegamenti, ogni tre secondi, cerca gli SOS non presi in carico da più
+di `ORION_SOS_ALLARGA_MS` (di serie 30 secondi; la batteria lo porta a 3) e
+manda la notifica `sos`, categoria emergenza, ai coordinatori (chi ha
+`emergenze.apertura`) e ai capisquadra delle squadre non COC, tranne chi l'ha
+mandato, una volta sola (chiave `sos-<id>`); la presa in carico fa scadere
+quelle notifiche. Le rotte sono `GET /api/voce/sos` (gli SOS non chiusi, per
+la sala, con la posizione del messaggio o quella della squadra) e
+`POST /api/voce/sos/:id/chiudi` (solo chi l'ha preso in carico, con `nota`).
+Ogni cambiamento manda `voce_sos` a tutti i collegati, che ricaricano
+l'elenco e il segno sulla mappa.
+
+I canali permanenti (modulo `voce_canali_enabled`, spento di serie, che vuole
+anche `voce_enabled`) stanno in `voce_canali`, `voce_canali_membri` (con il
+responsabile) e `voce_canali_inviti`; le rotte in `src/voceCanaliPermanenti.js`.
+Un messaggio di `voce_messaggi` è di un'emergenza oppure di un canale
+(`emergency_id` o `canale_permanente_id`, un vincolo vuole esattamente uno dei
+due), con canale `permanente:<id>` e audio in `voce/canali/<id>/`. Il token della
+voce vale per la persona, non per un'emergenza (`token_voce.emergency_id` resta
+solo come informazione): il collegamento si apre anche senza emergenza se il
+modulo è acceso, e il server decide ogni volta i canali con `canaliDi`, che a
+emergenza aperta aggiunge i permanenti segnati `in_pausa` per chi è in squadra e
+fuori emergenza dà `primo_piano` al canale scelto come casa (`users.voce_casa`).
+Chi resta senza canali riceve `chiuso` con il codice 4002, come alla chiusura di
+un'emergenza. Lo storico, `persi` e l'audio di un canale permanente li leggono
+solo i membri e solo da quando sono entrati; l'audio non si apre con il permesso
+dell'archivio, e i messaggi non hanno emergenza, quindi non finiscono
+nell'archivio, nel resoconto o nelle esportazioni. `pulisciCanaliPermanenti`
+cancella ogni ora (`ORION_CANALI_PULIZIA_MS`) righe e file oltre
+`conservazione_giorni` del canale (da 7 a 90). Inviti, ingressi, uscite,
+nomine e chiusure vanno nel registro delle operazioni come `voce.canale_*`;
+l'invito è una notifica `invito_canale` a cui si risponde con
+`POST /api/voce/inviti/:id/risposta` o, dalla notifica dell'app che conosce solo
+il canale, `POST /api/voce/canali-permanenti/:id/rispondi`.
+
+Lo stato della persona (`users.voce_stato`: `in_ascolto`, `non_disturbare`,
+`assente`, con `voce_stato_fino`) si cambia con `PUT /api/voce/mio-stato` e vale
+per tutti i canali. `riceveOra` in `src/voce.js` decide cosa parte in diretta
+verso un telefono: in non disturbare solo i messaggi d'emergenza dei canali
+dell'emergenza, mai quelli dei canali permanenti; assente niente; le postazioni
+web della sala non hanno stati. Quello che non parte resta da ascoltare. Un
+non disturbare scaduto vale già come in ascolto e il controllo dei collegamenti
+lo riscrive; a ogni cambio il telefono riceve `mio_stato` e, tornato in ascolto,
+manda `ciao` per avere i messaggi tenuti da parte. L'app mette il non disturbare
+da sola quando il telefono va in silenzioso e lo toglie quando torna normale,
+solo se l'aveva messo lei; da assente si spegne e il contesto non la riaccende
+finché la persona non torna in ascolto.
 
 Nel web la voce vive in `public/js/voce-co.js` (pannello, barra delle
 squadre, tasti, emergenza), `public/js/voce-audio.js` (microfono, codifica,
@@ -2215,11 +2441,12 @@ impostazioni, con il rapporto fra tempo di calcolo e durata della voce.
 ### Il drone
 
 Il drone trasmette a MediaMTX, un programma libero che riceve video in
-diretta e lo ridistribuisce senza ricodificarlo, in un container accanto a
-ORION. Il percorso è questo: il drone manda il video al radiocomando, l'app
-di volo (DJI Pilot 2 sul Matrice 4E) lo invia in RTMP all'indirizzo
-`rtmp://<dominio>/drone/<chiave>`, MediaMTX lo riceve e lo registra, la sala
-lo guarda in WebRTC con un ritardo di circa un secondo. Chi può trasmettere e
+diretta e lo ridistribuisce, in un container accanto a ORION. Il percorso è
+questo: il drone manda il video al radiocomando, l'app di volo (DJI Pilot 2
+sul Matrice 4E) lo invia in RTMP all'indirizzo `rtmp://<dominio>/drone/<chiave>`,
+MediaMTX lo riceve, lo rende leggibile ai browser se serve (vedi "La
+conversione"), lo registra, e la sala lo guarda in WebRTC con un ritardo di
+circa un secondo. Chi può trasmettere e
 chi può guardare lo decide ORION: MediaMTX, prima di accettare una
 connessione, chiama `POST /api/drone/autorizza?s=<segreto>` (fuori
 dall'accesso, prima dei limiti per rete, con il segreto dell'istanza
@@ -2227,7 +2454,8 @@ confrontato in tempo costante).
 
 **Le chiavi.** `POST /api/drone/chiavi` (permesso `emergenze.apertura`, con
 un'emergenza o una simulazione aperta) crea una chiave casuale di 32
-caratteri, la restituisce una volta sola con l'indirizzo completo e il QR, e
+lettere e cifre (circa 190 bit; niente `-` e `_`, che alcune app di
+trasmissione scartano e che sul radiocomando si sbagliano), la restituisce una volta sola con l'indirizzo completo e il QR, e
 nel database (`chiavi_drone`, migrazione `drone`) tiene l'impronta SHA-256
 per riconoscerla e la chiave cifrata per costruire l'indirizzo della
 diretta. MediaMTX accetta chi trasmette solo in RTMP o SRT, una volta sola per chiave
@@ -2235,11 +2463,66 @@ diretta. MediaMTX accetta chi trasmette solo in RTMP o SRT, una volta sola per c
 non revocata dell'emergenza in corso: chiusa l'emergenza, le sue chiavi non
 valgono più e chi stava trasmettendo viene staccato
 (`chiudiDiretteEmergenza()`, che usa l'API di MediaMTX); `DELETE
-/api/drone/chiavi/:id` toglie una chiave e stacca subito il pilota.
+/api/drone/chiavi/:id` toglie una chiave e stacca subito il pilota, in RTMP
+come in SRT. Per sapere chi è già in onda, mentre risponde a MediaMTX, ORION
+legge gli elenchi delle connessioni RTMP e SRT (`pilotiInOnda()`) e non
+`/v3/paths/list`: MediaMTX fa la domanda dal ciclo che serve anche
+quell'elenco, e la risposta arriverebbe solo dopo aver rinunciato, otto
+secondi dopo, con il client SRT che si arrende già dopo tre e i controlli su
+doppione e massimo saltati.
+**Le chiavi fisse.** I droni dell'associazione possono avere una chiave che
+non va reinserita a ogni emergenza. La dà l'amministratore dalle
+Impostazioni (`POST /api/drone/chiavi-fisse`, solo amministratore, anche
+senza emergenza aperta): è una riga di `chiavi_drone` senza emergenza
+(migrazione `drone-chiavi-fisse`), con la stessa forma, la stessa impronta e
+la stessa cifratura delle altre. Vale per l'emergenza o la simulazione
+aperta, qualunque sia, e senza emergenza aperta ORION la respinge con
+l'esito "nessuna emergenza aperta"; alla chiusura chi trasmette con una
+chiave fissa viene staccato come gli altri. Compare nel pannello del centro
+operativo di ogni emergenza finché vale, e dopo che è stata tolta solo nelle
+emergenze in cui ha registrato; pilota e squadra si scelgono da lì e restano
+per le emergenze successive. `POST /api/drone/chiavi-fisse/:id/rigenera` toglie
+la chiave e ne crea una nuova con lo stesso nome, pilota e squadra: la riga
+vecchia resta perché la raccolta delle registrazioni cerca la chiave per
+impronta, e un pezzo registrato prima del cambio troverebbe solo la nuova.
+La chiave fissa si toglie dalle Impostazioni (`DELETE
+/api/drone/chiavi-fisse/:id`) o, durante un'emergenza, dal pannello come le
+altre. Il prezzo è che il segreto dura finché non lo si cambia: sta sul
+radiocomando, e in RTMP viaggia in chiaro (vedi l'analisi di sicurezza),
+quindi va rigenerata quando il radiocomando passa ad altri o si perde, e
+conviene SRT dove l'app di volo lo permette. Le registrazioni di una chiave
+fissa vanno all'emergenza aperta all'ora indicata nel nome del file, con un
+minuto di tolleranza per l'orologio di MediaMTX; se quell'emergenza è stata
+eliminata il file si cancella, come per una chiave che ORION non conosce.
+
 `GET /api/drone/dirette` elenca le chiavi dell'emergenza con lo stato in onda,
 letto dall'API di MediaMTX, senza mai riportare chiave o impronta. Ogni dieci
 secondi il server confronta le dirette in corso e, se cambiano, manda
 `reload_drone` alle postazioni.
+
+**Perché il drone non arriva.** Il pilota, quando ORION lo rifiuta, vede
+solo "connessione fallita"; la sala invece lo sa dal pannello. Per ogni
+chiave ORION tiene l'ultimo collegamento arrivato, con l'ora, l'indirizzo IP
+e com'è finito (`ultimo_tentativo_*` in `chiavi_drone`, migrazione
+`drone-tentativi`): accettato, respinto perché già in onda, oltre il
+massimo, chiave tolta, chiave di un'emergenza chiusa, modulo spento. Un
+collegamento con una chiave che non esiste non porta a nessun drone: il
+pannello dice in cima l'ora e l'indirizzo dell'ultimo, così si sa che la
+rete funziona e che la chiave è sbagliata. Una chiave senza nessun tentativo
+dice che a ORION non è arrivata nessuna domanda, ma non che al server non sia
+arrivato niente: in RTMP MediaMTX risponde "in onda" al pilota appena si
+collega, guarda due secondi di video e solo dopo chiede a ORION, quindi un
+video che non riconosce chiude il collegamento prima della domanda, e il
+pilota intanto si vede in diretta. Per questo il pannello legge anche il
+registro di MediaMTX (`ORION_DRONE_REGISTRO`, l'ora è in UTC) e dice in cima
+l'ultimo collegamento RTMP o SRT chiuso senza essere andato in onda, con il
+motivo scritto da MediaMTX e una spiegazione per i casi noti; i rifiuti di
+ORION li lascia ai tentativi della chiave, e una diretta partita dopo lo
+toglie. Se non c'è nemmeno quello, il problema è la rete o la porta.
+Per il drone in onda il pannello mostra il formato del video (dalle tracce
+che dà l'API di MediaMTX), se è convertito e la banda in arrivo, misurata fra
+due letture dei byte ricevuti. DJI riprova ogni pochi secondi: le postazioni
+si ricaricano solo quando l'esito cambia, o ogni mezzo minuto.
 
 **La visione.** Il browser non parla con MediaMTX: manda la sua proposta
 WebRTC (WHEP, senza trickle ICE) a `POST /api/drone/dirette/:id/whep`, ORION
@@ -2253,6 +2536,62 @@ sulla porta UDP di WebRTC annunciata con il dominio dell'istanza
 (`webrtcAdditionalHosts`). Ogni diretta guardata, nel pannello o in una
 finestra staccata (`drone-co.js`), è una sessione WHEP sua, che si chiude
 quando la si smette di guardare o il drone esce di onda.
+
+**La versione di MediaMTX.** Di serie è la 1.21.4: dalla 1.21.1 MediaMTX
+regge i SEI che i DJI (M3T, M4T e simili) mandano staccati dal video in RTMP,
+che con la 1.15.3 bloccavano il WebRTC sul primo fotogramma e rovinavano le
+registrazioni copiate. `mediamtx.yml` resta scritto in modo che vada anche con
+la 1.15.3 (`runOnReady`, non il nome nuovo `runOnAvailable`), e l'API dà
+ancora i campi che ORION legge (`ready`, `readyTime`, `tracks`,
+`bytesReceived`). Si cambia versione senza toccare il codice: nel `.env`
+dell'istanza `ORION_MEDIAMTX_IMMAGINE=bluenviron/mediamtx:<versione>-ffmpeg`,
+poi `docker compose up -d drone`, che riavvia MediaMTX e stacca chi sta
+trasmettendo. Con `ORION_DRONE_LOG_LIVELLO=debug` nello stesso `.env` MediaMTX
+scrive anche i dettagli; il livello si cambia solo così, a container
+riavviato, perché cambiarlo dalla sua API gli fa chiudere tutti i percorsi, e
+con loro le dirette.
+
+**La conversione.** Il WebRTC dei browser mostra l'H.264 senza B-frame, ma
+non l'H.265 né i B-frame, che molti droni DJI mandano: la diretta arriva, e
+il riquadro resta nero. Per questo il container del drone usa l'immagine di
+MediaMTX con ffmpeg (`bluenviron/mediamtx:1.21.4-ffmpeg`) e, appena un drone
+è in onda su `drone/<chiave>`, lancia `drone-converti.sh` (`runOnReady` in
+`mediamtx.yml`). Lo script guarda cinque secondi di video con `ffprobe`: se è
+H.264 senza B-frame e con almeno due fotogrammi chiave lo copia così com'è,
+altrimenti lo converte in H.264
+senza B-frame, al massimo 1080p, 4 Mbit/s, un fotogramma chiave ogni due
+secondi; un video che non riconosce lo converte per prudenza. I fotogrammi
+chiave contano perché i DJI ne mandano di rado: copiato così, chi apre la
+diretta a metà aspetterebbe il prossimo per molti secondi. Con
+`ORION_DRONE_CONVERTI=sempre` nel `.env` dell'istanza lo script converte
+tutto, anche quello che potrebbe copiare: costa CPU, ma toglie di mezzo
+qualunque stranezza del video in arrivo, ed è la scelta prudente per la
+prima prova con un drone nuovo. In tutti e due i
+casi lo ripubblica su `sala/<chiave>`, che è quello che la sala e l'app
+guardano e che si registra. Lo script legge e scrive con l'RTSP interno di
+MediaMTX, acceso solo su `127.0.0.1` dentro il container e solo in TCP; ORION
+accetta una pubblicazione su `sala/` solo in RTSP e con le sue credenziali
+(`orion` e il segreto, che il container riceve in `ORION_DRONE_SEGRETO`), e
+dalla domanda di quella pubblicazione impara se il video è copiato o
+convertito. Se lo script si ferma, MediaMTX lo rilancia
+(`runOnReadyRestart`); quando il drone smette lo ferma.
+
+La copia non costa quasi niente; la conversione di un drone in 1080p prende
+uno o due core del server e alcune centinaia di MB, per questo il container
+ha 1 GB di memoria di serie (`ORION_MEMORIA_DRONE`) e il massimo di droni in
+onda insieme vale anche per la potenza. Chi apre una diretta guarda
+`sala/<chiave>` appena è pronto, cioè qualche secondo dopo l'arrivo del
+drone, e prima, o se la conversione non parte, il video così com'arriva. Il
+browser però non mostra H.265 né B-frame e non cambia percorso a diretta
+aperta: per i primi 25 secondi di un drone (`ORION_DRONE_ATTESA_SALA_MS`) il
+WHEP risponde 425 finché `sala/` non c'è, e la pagina riprova ogni due
+secondi con la stessa offerta; dopo, senza `sala/`, si guarda il video grezzo. Per
+l'HLS dell'app la scelta resta la stessa finché la persona continua a
+chiedere pezzi, perché i due percorsi hanno pezzi diversi. Se dopo venti
+secondi di diretta `sala/` non c'è, il pannello lo dice: senza conversione la
+diretta non si registra. Succede con un drone installato prima di questa
+versione, che ha ancora la configurazione vecchia di MediaMTX: si rilancia
+`attiva-drone.sh` per l'istanza.
 
 **L'app.** L'app non usa WebRTC ma HLS: MediaMTX produce lo stesso video in
 LL-HLS (`hls: yes` in `mediamtx.yml`, porta 8888 solo nella rete dei
@@ -2278,11 +2617,17 @@ creazione della chiave (`pilota_id`, o `pilota` come nome utente, e
 emergenza aperta e per chi è in una squadra, in sala o apre le emergenze; il
 lettore è Media3 (ExoPlayer) con lo stesso client OkHttp delle altre
 richieste, quindi token e `X-Orion-Client` arrivano anche ai pezzi del
-video. Lo schermo a parete apre da solo il primo drone in
-onda in un riquadro.
+video. Lo schermo a parete apre da solo tutti i droni in onda, in una fascia
+sotto la mappa alta un terzo dello schermo: ogni riquadro ha il suo
+collegamento WHEP, si toglie quando il drone smette e, se il video non arriva,
+resta con il nome e riprova ogni 15 secondi. La mappa della parete non si
+inquadra da sola: parte dal centro e dallo zoom delle impostazioni, o dalla
+vista sistemata a mano su quello schermo (`orion.parete.vista` nel browser).
 
 **Le registrazioni.** MediaMTX registra ogni diretta in spezzoni MP4 da un
-minuto (`recordSegmentDuration`) in `drone/registrazioni/drone/<chiave>/`.
+minuto (`recordSegmentDuration`) in `drone/registrazioni/sala/<chiave>/`;
+quelli di un MediaMTX con la configurazione di prima, in
+`drone/registrazioni/drone/<chiave>/`, si raccolgono allo stesso modo.
 Ogni 20 secondi (`ORION_DRONE_RACCOLTA_MS`) `raccogliRegistrazioni()` prende
 gli spezzoni in cui MediaMTX non scrive più da 20 secondi
 (`ORION_DRONE_RIPOSO_MS`): un minuto di volo si rivede circa un minuto e mezzo
@@ -2316,45 +2661,54 @@ manca, l'amministratore conferma con la sua password e la richiesta va
 all'agente (`POST /api/sistema/drone/installa`, tipo `drone`), con le stesse
 regole degli aggiornamenti (automatici, con approvazione di chi gestisce il
 server, bloccati) e mai a emergenza aperta, perché ORION si riavvia. L'agente
-(versione 3) prende `compose.yaml` e `mediamtx.yml` dall'immagine in
-servizio, così sono della versione dell'istanza, e lancia
+(versione 4) prende `compose.yaml`, `mediamtx.yml` e `drone-converti.sh`
+dall'immagine in servizio, così sono della versione dell'istanza, e lancia
 `orion-attiva-drone`; se non riesce rimette il `compose.yaml` di prima, toglie
 `COMPOSE_PROFILES=drone` e ferma MediaMTX. La pagina mostra i passi e, alla
 fine, le porte da inoltrare sul router, che restano a mano. Un agente più
-vecchio non lo sa fare: la pagina chiede di rilanciare `prepara-host.sh`.
+vecchio non lo sa fare (la versione 3 non porta `drone-converti.sh`): la
+pagina chiede di rilanciare `prepara-host.sh`.
 Oppure a mano, sull'host, dopo aver creato l'istanza:
 
 ```
 sudo scripts/docker/attiva-drone.sh <nome> [porta-rtmp] [porta-webrtc]
 ```
 
-Lo script copia `compose.yaml` e `mediamtx.yml` nella cartella dell'istanza,
+Lo script copia `compose.yaml`, `mediamtx.yml` e `drone-converti.sh` nella
+cartella dell'istanza,
 crea `drone/registrazioni` dell'utente dell'istanza, scrive nel `.env`
 `COMPOSE_PROFILES=drone`, il segreto (`ORION_DRONE_SEGRETO`), il dominio e le
-porte, apre nel firewall la porta RTMP (TCP) e quella di WebRTC (UDP) e avvia
-il container `drone`. Le porte si possono dare a mano; se mancano, lo script
-tiene quelle che l'istanza ha già, oppure prende le prime libere partendo da
-1935 e 8189, saltando quelle del drone di altre istanze e quelle su cui
+porte, apre nel firewall la porta RTMP (TCP) e quelle di WebRTC e SRT (UDP) e
+avvia il container `drone`. Le porte si possono dare a mano
+(`attiva-drone.sh <nome> [rtmp] [webrtc] [srt]`); se mancano, lo script tiene
+quelle che l'istanza ha già, oppure prende le prime libere partendo da 1935,
+8189 e 8890, saltando quelle del drone di altre istanze e quelle su cui
 qualcosa sull'host è già in ascolto (per saperlo usa `ss`, del pacchetto
-iproute2). Così più istanze sullo stesso host ricevono 1935 e 8189, poi 1936
-e 8190, e via così; il messaggio finale dice quali porte ha scelto. Le porte
-sono due per istanza qualunque sia il numero di droni: MediaMTX riceve tutti
-i piloti sulla stessa porta RTMP, distinti dalla chiave nell'indirizzo, e
-manda tutte le dirette WebRTC dalla stessa porta UDP. Le porte riservate
-stanno nel `.env` di ogni istanza (`ORION_DRONE_PORTA_RTMP`,
-`ORION_DRONE_PORTA_WEBRTC`), ed è lì che lo script guarda quelle delle
-altre; `sudo scripts/docker/attiva-drone.sh --elenco` le mostra tutte, per
+iproute2). WebRTC e SRT sono tutte e due UDP: una porta data all'una non va
+mai all'altra, nemmeno in istanze diverse. Così più istanze sullo stesso host
+ricevono 1935, 8189 e 8890, poi 1936, 8190 e 8891, e via così; il messaggio
+finale dice quali porte ha scelto. Le porte sono tre per istanza qualunque sia
+il numero di droni: MediaMTX riceve tutti i piloti sulla stessa porta RTMP o
+SRT, distinti dalla chiave, e manda tutte le dirette WebRTC dalla stessa porta
+UDP. Le porte riservate stanno nel `.env` di ogni istanza
+(`ORION_DRONE_PORTA_RTMP`, `ORION_DRONE_PORTA_WEBRTC`,
+`ORION_DRONE_PORTA_SRT`), ed è lì che lo script guarda quelle delle altre; `sudo scripts/docker/attiva-drone.sh --elenco` le mostra tutte, per
 sapere cosa aprire sul router. Per cambiarle si rilancia lo script con le
 porte nuove: rifiuta quelle di un'altra istanza e quelle già in ascolto
 sull'host, toglie dal firewall le vecchie regole e ricorda di chiudere le
 vecchie porte sul router e di ridare al pilota l'indirizzo, che contiene la
 porta RTMP quando non è 1935. Il container gira con
 l'utente dell'istanza, il file system in sola lettura e nessun privilegio;
-l'API (9997) e il WHEP (8889) restano nella rete dei container. Se il
+l'API (9997) e il WHEP (8889) restano nella rete dei container, l'RTSP
+(8554) dentro il container. I file del drone non cambiano con gli
+aggiornamenti di ORION: per portare a un'istanza la versione nuova di
+`mediamtx.yml` e dello script, per esempio la conversione, si rilancia
+`attiva-drone.sh` con il suo nome, che tiene porte e segreto. Se il
 server sta dietro un router, le due porte vanno inoltrate al server. Poi si
 accende il modulo in Impostazioni, Moduli, Drone: la pagina dice se MediaMTX
 non è configurato e mostra le porte dell'istanza (`GET /api/drone/stato`, che
-le legge da `ORION_DRONE_RTMP_PORTA` e `ORION_DRONE_WEBRTC_PORTA`) e il numero
+le legge da `ORION_DRONE_RTMP_PORTA`, `ORION_DRONE_WEBRTC_PORTA` e
+`ORION_DRONE_SRT_PORTA`) e il numero
 massimo di droni in onda insieme (`drone_max_dirette`, da 1 a 20, di serie
 3). Il massimo protegge la banda della connessione, circa 4 Mbit/s in
 ingresso per drone: quando MediaMTX chiede se un pilota può trasmettere e ce
@@ -2371,13 +2725,16 @@ pilota, `ORION_DRONE_WEBRTC_PORTA` per mostrare la porta UDP nelle Impostazioni,
 
 **Il Matrice 4E.** In DJI Pilot 2: Diretta (Live Stream), RTMP
 personalizzato, l'indirizzo completo dato da ORION (o inquadrato dal QR). Il
-video va in H.264, perché H.265 molti browser non lo mostrano, a 720p o
-1080p, con 2-4 Mbit/s: il radiocomando deve avere una SIM dati o il
-collegamento a un hotspot.
+video va meglio in H.264, a 720p o 1080p, con 2-4 Mbit/s: l'H.265 lo
+converte il server, con un po' di ritardo in più e il suo costo. Il
+radiocomando deve avere una SIM dati o il collegamento a un hotspot.
 
-`npm run test:drone` prova chiavi, autorizzazioni, visione, sessioni,
-raccolta, cifratura e permessi con un MediaMTX finto
+`npm run test:drone` prova chiavi, autorizzazioni, tentativi, conversione,
+visione, sessioni, raccolta, cifratura e permessi con un MediaMTX finto
 (`tests/mediamtx-finto.mjs`), che però non manda video.
+`tests/drone-converti.mjs` prova lo script di conversione con un `ffprobe`
+finto per ogni caso e, dove c'è ffmpeg, fa la conversione vera di un video
+H.265 con B-frame e controlla che ne esca H.264 senza.
 
 **Provare senza volare.** Con MediaMTX vero sul server, una diretta si
 simula in tre modi, tutti con una chiave data dal pannello Drone come per un
@@ -2385,7 +2742,9 @@ pilota vero, quindi con autorizzazione, pannello, parete e registrazione
 nell'archivio come in emergenza. Dal computer, `scripts/drone-finto.sh
 <indirizzo completo> [video] [minuti]` manda con `ffmpeg` quello che manda
 DJI Pilot 2: video H.264 a 720p e 30 fotogrammi, senza B-frame, 3 Mbit/s,
-un fotogramma chiave ogni due secondi, audio AAC muto. Senza video manda
+un fotogramma chiave ogni due secondi, audio AAC muto. Con `CODIFICA=h265`
+o `CODIFICA=bframe` davanti manda invece H.265 o H.264 con i B-frame, come
+certi droni DJI, per vedere la conversione. Senza video manda
 l'immagine di prova con l'orologio, che fa vedere a occhio il ritardo della
 sala; con un video, per esempio una ripresa scaricata dall'archivio, lo
 ripete finché non si ferma con Ctrl+C. Dal telefono, un'app che trasmette in
@@ -2395,6 +2754,23 @@ con la SIM; va impostata in H.264, 720p, 2-4 Mbit/s. Da OBS Studio si sceglie
 un servizio personalizzato con server `rtmp://<dominio>[:porta]/drone` e la
 chiave come chiave dello stream, e nelle impostazioni dell'uscita un
 fotogramma chiave ogni 2 secondi e il profilo baseline, che non usa B-frame.
+
+**SRT.** Gli encoder professionali, OBS e Larix trasmettono anche in SRT, che
+sulla rete mobile regge meglio di RTMP perché richiede i pacchetti persi. Il
+pannello dà per ogni chiave anche l'indirizzo
+`srt://<dominio>:<porta>?streamid=publish:drone/<chiave>`, con il percorso
+nello streamid come lo vuole MediaMTX; in OBS si incolla come server di un
+servizio personalizzato, senza chiave dello stream. MediaMTX chiede a ORION
+l'autorizzazione come per RTMP, con `protocol: srt`, e il pannello mostra
+l'ultimo collegamento allo stesso modo. SRT si accende solo dove c'è la porta
+riservata: `mediamtx.yml` ha `srt: no` e il compose lo accende con
+`MTX_SRT=${ORION_DRONE_SRT}`, che scrive `attiva-drone.sh`; senza porta, la
+porta 8890 del container è pubblicata su una porta a caso di 127.0.0.1,
+quindi un'istanza installata prima non si scontra con le altre e non espone
+niente. Niente passphrase SRT: in MediaMTX è una sola per tutti i
+percorsi, non per chiave, e la chiave nell'indirizzo è già il segreto, come
+per RTMP. Il drone finto trasmette in SRT se gli si dà l'indirizzo `srt://`,
+con un ffmpeg che ha libsrt.
 
 
 ## 10. L'app Android

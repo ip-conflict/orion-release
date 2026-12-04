@@ -19,9 +19,15 @@
         pc.addEventListener('connectionstatechange', () => { if (['failed', 'closed'].includes(pc.connectionState)) suFine(pc.connectionState); });
         await pc.setLocalDescription(await pc.createOffer());
         await attendiCandidati(pc);
-        const r = await fetch(`/api/drone/dirette/${encodeURIComponent(chiaveId)}/whep`, {
+        const chiedi = () => fetch(`/api/drone/dirette/${encodeURIComponent(chiaveId)}/whep`, {
             method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/sdp' }, body: pc.localDescription.sdp
         });
+        // 425: il drone è appena andato in onda e il server prepara il video per il browser; la stessa offerta vale ancora.
+        let r = await chiedi();
+        for (let i = 0; r.status === 425 && i < 20 && pc.connectionState !== 'closed'; i++) {
+            await new Promise(fatto => setTimeout(fatto, 2000));
+            r = await chiedi();
+        }
         if (!r.ok) {
             pc.close();
             const dati = await r.json().catch(() => ({}));

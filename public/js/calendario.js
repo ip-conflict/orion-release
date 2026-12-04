@@ -540,6 +540,8 @@ quandoPronto(() => {
         $('f-app').checked = a ? a.avviso_app : true;
         $('f-email').checked = a ? a.avviso_email : false;
         $('campo-avvisa').hidden = !a;
+        if (a) $('spunta-telegram-attivita').hidden = true;
+        else mostraSpuntaTelegram($('spunta-telegram-attivita'));
         scelti = new Set((a?.persone || []).filter(p => p.convocato).map(p => p.id));
         $('cerca-persone').value = '';
         disegnaScelta();
@@ -758,7 +760,8 @@ quandoPronto(() => {
             obiettivi: $('f-obiettivi').value.trim(),
             enti: $('f-enti').value.trim(),
             regia: [...regiaScelta],
-            scenario_id: daScenario?.id ?? null
+            scenario_id: daScenario?.id ?? null,
+            telegram: valoreSpuntaTelegram($('spunta-telegram-attivita'))
         };
         const pulsante = $('salva-attivita');
         pulsante.disabled = true;

@@ -26,6 +26,7 @@
         .dr-voce { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border-color); }
         .dr-voce .dr-nome { flex: 1; }
         .dr-voce small { display: block; color: var(--text-muted); }
+        .dr-voce small.dr-diagnosi.attenzione { color: var(--warning-text, #b45309); }
         .dr-stato { font-size: .8rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--secondary-bg-color); }
         .dr-stato.onda { background: #dc2626; color: #fff; }
         .dr-nuova { display: grid; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-color); }
@@ -63,7 +64,8 @@
         if (!b) {
             const vicino = $('funzioni-btn');
             if (!vicino) return null;
-            b = el('button', { type: 'button', id: 'drone-btn', class: 'button-style button-secondary', title: 'Le riprese del drone in diretta', suClick: apri },
+            // Nasce nascosto: si mostra solo quando il server dice che il modulo è acceso e c'è un'emergenza.
+            b = el('button', { type: 'button', id: 'drone-btn', class: 'button-style button-secondary', style: 'display: none', title: 'Le riprese del drone in diretta', suClick: apri },
                 el('i', { class: 'fas fa-helicopter', 'aria-hidden': 'true' }), el('span', { class: 'etichetta-testata', testo: ' Drone' }));
             vicino.after(b);
         }
@@ -221,6 +223,37 @@
         });
     }
 
+    const ESITI = {
+        in_onda: 'accettato',
+        doppione: 'respinto, la chiave era già in onda (un altro collegamento, o il drone finto ancora acceso)',
+        massimo: 'respinto, c\'erano già il massimo di droni in onda',
+        revocata: 'respinto, la chiave era stata tolta',
+        altra_emergenza: 'respinto, la chiave è di un\'emergenza chiusa',
+        nessuna_emergenza: 'respinto, non c\'era un\'emergenza aperta',
+        spento: 'respinto, il modulo drone era spento'
+    };
+    const CODIFICHE = { H264: 'H.264', H265: 'H.265', AV1: 'AV1', VP9: 'VP9' };
+    // Il pilota vede solo "connessione fallita": qui si dice cosa è arrivato al server, e con che video.
+    function diagnosi(k) {
+        if (k.revocata_il) return null;
+        if (k.in_onda && k.video) {
+            const codifica = k.video.tracce?.map(t => CODIFICHE[t]).find(Boolean) || (k.video.codifica ? k.video.codifica.toUpperCase() : null);
+            const banda = k.video.kbps ? `${(k.video.kbps / 1000).toLocaleString('it-IT', { maximumFractionDigits: 1 })} Mbit/s` : null;
+            const daSecondi = (Date.now() - Date.parse(k.in_onda_da || 0)) / 1000;
+            if (!k.video.sala && daSecondi > 20) {
+                return { attenzione: true, testo: `Video ${codifica || 'in arrivo'}${banda ? `, ${banda}` : ''}: la conversione per la sala non è partita, e senza non si registra. Su un drone installato prima di questa versione va rilanciato attiva-drone.sh sul server.` };
+            }
+            const sala = k.video.sala === 'conversione' ? ', convertito in H.264 per la sala' : '';
+            return { testo: [codifica ? `Video ${codifica}${sala}` : null, banda].filter(Boolean).join(' · ') || null };
+        }
+        if (k.tentativo) {
+            const esito = ESITI[k.tentativo.esito] || k.tentativo.esito;
+            return { attenzione: k.tentativo.esito !== 'in_onda', testo: `Ultimo collegamento alle ${ora(k.tentativo.il)}${k.tentativo.ip ? ` da ${k.tentativo.ip}` : ''}: ${esito}.` };
+        }
+        if (!k.ultima_diretta_il) return { testo: 'Nessun collegamento è arrivato al server con questa chiave: se il pilota sta già trasmettendo, il problema è la rete o la porta, non la chiave.' };
+        return null;
+    }
+
     function disegna(dati) {
         if (!pannello) return;
         ultimiDati = dati;
@@ -235,6 +268,8 @@
             el('button', { type: 'button', class: 'dr-chiudi', 'aria-label': 'Chiudi', testo: '×', suClick: chiudi }))];
         if (dati && dati.mediamtx === false) parti.push(el('p', { class: 'messaggio messaggio-errore', testo: 'Il server delle dirette (MediaMTX) non risponde: le chiavi restano valide, la diretta torna quando riparte.' }));
         if (dati?.respinto) parti.push(el('p', { class: 'messaggio messaggio-avviso', testo: `Alle ${ora(dati.respinto.il)} ${dati.respinto.nome} ha provato a trasmettere, ma c'erano già ${dati.respinto.massimo} droni in onda, il massimo per questa istanza (si cambia in Impostazioni, Moduli, Drone).` }));
+        if (dati?.chiusura) parti.push(el('p', { class: 'messaggio messaggio-avviso', testo: `Alle ${ora(dati.chiusura.il)} è arrivato un collegamento ${dati.chiusura.protocollo}${dati.chiusura.ip ? ` da ${dati.chiusura.ip}` : ''}, ma si è chiuso prima di andare in onda: ${dati.chiusura.spiegazione || 'vedi il motivo'} (MediaMTX: "${dati.chiusura.motivo}"). Il pilota può vedersi in diretta lo stesso: in RTMP l'app lo crede appena si collega.` }));
+        if (dati?.sconosciuto) parti.push(el('p', { class: 'messaggio messaggio-avviso', testo: `Alle ${ora(dati.sconosciuto.il)} è arrivato un collegamento${dati.sconosciuto.ip ? ` da ${dati.sconosciuto.ip}` : ''} con una chiave che non esiste: la rete funziona, ma la chiave è sbagliata. Ricopiala dal QR o dall'indirizzo completo.` }));
         if (nelPannello.length) parti.push(el('div', { class: 'dr-griglia' }, nelPannello.map(riquadro)));
         else if (!inOnda.length) parti.push(el('p', { class: 'dr-nota', testo: chiavi.some(k => !k.revocata_il) ? 'Nessun drone sta trasmettendo adesso.' : 'Per trasmettere il pilota ha bisogno di una chiave per questa emergenza.' }));
         if (inFinestra) parti.push(el('p', { class: 'dr-nota', testo: inFinestra === 1 ? 'Una diretta è in una finestra a parte.' : `${inFinestra} dirette sono in finestre a parte.` }));
@@ -242,11 +277,12 @@
         for (const k of chiavi) {
             let statoTesto = k.revocata_il ? 'tolta' : k.in_onda ? `in onda dalle ${ora(k.in_onda_da)}` : k.ultima_diretta_il ? `ultima diretta alle ${ora(k.ultima_diretta_il)}` : 'mai trasmesso';
             const guardata = visioni.get(k.id);
-            const legame = [k.squadra ? `squadra ${k.squadra.nome_radio}` : null, k.pilota ? `pilota ${k.pilota.nome || ''}`.trim() : null].filter(Boolean).join(' · ');
+            const legame = [k.fissa ? 'chiave fissa' : null, k.squadra ? `squadra ${k.squadra.nome_radio}` : null, k.pilota ? `pilota ${k.pilota.nome || ''}`.trim() : null].filter(Boolean).join(' · ');
             if (legame) statoTesto = `${statoTesto} · ${legame}`;
             parti.push(el('div', { class: 'dr-voce', 'data-chiave': k.id },
                 el('span', { class: `dr-stato${k.in_onda ? ' onda' : ''}`, testo: k.in_onda ? 'IN ONDA' : k.revocata_il ? 'TOLTA' : 'SPENTO' }),
-                el('span', { class: 'dr-nome' }, el('strong', { testo: k.nome }), el('small', { testo: guardata ? `${statoTesto} · ${guardata.dove === 'finestra' ? 'in finestra' : 'nel pannello'}` : statoTesto })),
+                el('span', { class: 'dr-nome' }, el('strong', { testo: k.nome }), el('small', { testo: guardata ? `${statoTesto} · ${guardata.dove === 'finestra' ? 'in finestra' : 'nel pannello'}` : statoTesto }),
+                    ((d) => d?.testo ? el('small', { class: `dr-diagnosi${d.attenzione ? ' attenzione' : ''}`, testo: d.testo }) : null)(diagnosi(k))),
                 k.in_onda && !guardata ? el('button', { type: 'button', class: 'button-style button-small', testo: 'Guarda', title: 'Nel pannello, accanto alle altre', suClick: () => guarda(k) }) : null,
                 k.in_onda && !guardata ? el('button', { type: 'button', class: 'button-style button-secondary button-small', title: 'In una finestra da spostare sopra la mappa', 'aria-label': `Guarda ${k.nome} in una finestra`, suClick: () => guarda(k, 'finestra') },
                     el('i', { class: 'fas fa-up-right-from-square', 'aria-hidden': 'true' })) : null,
@@ -267,7 +303,8 @@
     }
 
     async function togli(k) {
-        if (!confirm(`Togliere la chiave di ${k.nome}? Se sta trasmettendo la diretta si ferma, e per riprendere serve una chiave nuova.`)) return;
+        const dopo = k.fissa ? 'e la chiave fissa smette di valere anche nelle prossime emergenze: una nuova la dà l\'amministratore dalle Impostazioni' : 'e per riprendere serve una chiave nuova';
+        if (!confirm(`Togliere la chiave di ${k.nome}? Se sta trasmettendo la diretta si ferma, ${dopo}.`)) return;
         try {
             await fetchApi(`/api/drone/chiavi/${k.id}`, { method: 'DELETE' });
             chiaveMostrata = null;
@@ -319,7 +356,7 @@
         const legame = sceltaLegame();
         const crea = el('button', { type: 'submit', class: 'button-style', testo: 'Dai una chiave al pilota' });
         const f = el('form', { class: 'dr-nuova' }, el('strong', { testo: 'Nuovo collegamento' }),
-            el('p', { class: 'dr-nota', testo: "Vale per questa emergenza (o simulazione) e smette di valere alla chiusura. Il pilota la inserisce una volta in DJI Pilot 2. Dall'app lo vedono la sala, i caposquadra e la squadra del pilota o quella scelta." }),
+            el('p', { class: 'dr-nota', testo: "Vale per questa emergenza (o simulazione) e smette di valere alla chiusura; i droni dell'associazione possono avere una chiave fissa, dalle Impostazioni. Il pilota la inserisce una volta in DJI Pilot 2. Dall'app lo vedono la sala, i caposquadra e la squadra del pilota o quella scelta." }),
             nome, legame.nodo, crea);
         f.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -344,7 +381,10 @@
             el('span', { testo: 'Indirizzo completo' }), el('code', { testo: k.indirizzo }),
             el('button', { type: 'button', class: 'button-style button-secondary button-small', testo: 'Copia l\'indirizzo', suClick: () => copia(k.indirizzo) }),
             el('span', { testo: 'Se l\'app chiede server e chiave separati' }), el('code', { testo: `${k.server}  ·  ${k.chiave}` }),
-            el('p', { class: 'dr-nota', testo: 'Nel drone: video H.264 (non H.265), 720p o 1080p, 2-4 Mbit/s.' }));
+            k.indirizzo_srt ? el('span', { testo: 'In SRT, per OBS, Larix e gli encoder (regge meglio la rete mobile)' }) : null,
+            k.indirizzo_srt ? el('code', { testo: k.indirizzo_srt }) : null,
+            k.indirizzo_srt ? el('button', { type: 'button', class: 'button-style button-secondary button-small', testo: 'Copia l\'indirizzo SRT', suClick: () => copia(k.indirizzo_srt) }) : null,
+            el('p', { class: 'dr-nota', testo: 'Nel drone: 720p o 1080p, 2-4 Mbit/s, meglio in H.264. Un video H.265 lo converte il server, che però ci mette un po\' di ritardo e di potenza.' }));
     }
 
     document.addEventListener('DOMContentLoaded', () => setTimeout(aggiorna, 1200));

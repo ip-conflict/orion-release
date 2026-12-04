@@ -75,6 +75,7 @@ voci sono divise in due gruppi.
 | Rientro materiale | Il materiale che torna in magazzino | Chi consegna |
 | Magazzino | Inventario, scadenze, chi ha cosa, registro | Chi gestisce il magazzino |
 | Segreteria | Scadenze, fascicoli, visite e corsi | Chi gestisce visite e corsi |
+| Tesserini dei volontari | Il tesserino di un altro volontario | Coordinatori, segreteria e amministratori |
 | Esci | Esce dall'app e ferma gli avvisi | Tutti |
 
 Sotto le voci, un riquadro segnala quello che va sistemato: per esempio la
@@ -177,19 +178,85 @@ rete.
 ![Orion Voice](immagini/app/30-voce.png)
 
 Se l'associazione ha acceso Orion Voice, durante un'emergenza chi è in squadra
-parla con la squadra e con la sala tenendo premuto **PARLA**, come con la
-radio. In fondo a ogni schermata compare una barra con il canale, chi sta
-parlando e un PARLA piccolo; toccando il nome del canale si apre la schermata
-di Orion Voice, con i messaggi del canale. Un tocco su un messaggio lo riascolta,
+parla con la squadra e con la sala come con la radio. La schermata è fatta
+come la sala radio del web, così chi usa tutte e due non impara due cose.
+
+In cima c'è una **striscia sola**: a riposo dice se la voce è collegata, il
+proprio stato e chi ha parlato per ultimo ("Collegata · In ascolto · ultimo
+Sala 16:07"); diventa arancione con il canale e il nome di chi si sta
+ascoltando, verde con i secondi mentre si parla, color sabbia quando manca la
+rete. Toccandola a riposo si cambia il proprio stato.
+
+Sotto c'è il **canale selezionato**, grande al centro ("CANALE · 1 DI 3 ·
+BRAVO"), con una freccia a sinistra e una a destra e dei puntini colorati sotto,
+uno per canale. I canali sono in quest'ordine: la propria squadra, il
+**Generale** (blu), **Sala** (viola) se la sala ha aperto il canale diretto solo
+con la persona, poi i canali permanenti. Le frecce spostano di un canale alla
+volta, si fermano al primo e all'ultimo e non funzionano mentre si parla; a ogni
+cambio il telefono dice il nome del canale ad alta voce, così si sa dove si
+parlerà anche con il telefono in tasca. Il canale non cambia mai da solo, e
+fuori dalla propria squadra compare **Torna a Bravo**. Se la sala chiude il
+canale su cui si è, il telefono torna da solo alla squadra e lo dice ("Canale
+chiuso: ora sei su Bravo").
+
+![Sul Generale, con le frecce](immagini/app/31b-voce-sala.png)
+
+In fondo c'è il **tasto grande**, del colore del canale selezionato: ardesia la
+squadra ("PARLA A BRAVO · Ti sentono la squadra e la sala"), blu il Generale
+("PARLA SUL GENERALE · Ti sentono tutti"), viola la sala ("PARLA ALLA SALA · Ti
+sente solo la sala"), verde acqua i canali permanenti. Il tasto grande, il
+tasto laterale dei telefoni da lavoro, il pulsante Bluetooth e quello
+dell'auricolare parlano tutti sul canale selezionato. Sul Generale parlano la
+sala, chi coordina e i capisquadra: il volontario lo può selezionare per
+ascoltare e rileggere, e il tasto dice "SOLO ASCOLTO".
+
+Se l'associazione ha scelto il solo Generale, il canale della squadra non c'è:
+il tasto grande è "PARLA SUL GENERALE", lo sentono tutti, e i tasti fisici
+parlano lì. Se la scelta cambia durante l'emergenza il telefono lo annuncia
+("Ora sei in Generale") e passa da solo al canale nuovo.
+
+Prima di ogni messaggio si sente un segnale breve, diverso per la squadra
+(un bip), per il Generale e gli avvisi (due note che salgono) e per la sala
+(due bip uguali): con il telefono in tasca si capisce da dove arriva la voce
+prima che cominci.
+
+Un tocco su un messaggio, in qualunque punto della bolla, lo riascolta;
 tenendolo premuto lo riascolta più veloce. Se l'associazione ha acceso la
 trascrizione, sotto ogni messaggio compare anche il testo, tra virgolette: è
-automatico e può sbagliare, l'audio resta da ascoltare. La casella in cima
-cerca nei testi e nei nomi. I messaggi stanno nell'ordine in cui sono stati
+automatico e può sbagliare, l'audio resta da ascoltare. La lente accanto a
+"MESSAGGI DI BRAVO" apre la ricerca nei testi e nei nomi. I messaggi stanno nell'ordine in cui sono stati
 detti, anche quelli registrati senza rete e arrivati dopo. Anche i propri si
 riascoltano con un tocco, e dicono a che punto sono: in invio, consegnato,
-sentito dalla sala, ricevuto da chi ha confermato. Tutti sentono il canale **Generale** e gli avvisi della sala: i
-loro messaggi compaiono fra quelli della squadra, con il nome del canale. Il
-caposquadra sul Generale può anche parlare, scegliendolo sopra il tasto.
+sentito dalla sala, ricevuto da chi ha confermato. In fondo alle altre
+schermate dell'app compare una barra con il canale selezionato, chi sta
+parlando e un PARLA piccolo; toccando il nome si apre Orion Voice.
+
+Il proprio **stato** si cambia toccando la striscia in cima: si sceglie fra in
+ascolto, non disturbare (per un'ora, fino a stasera, fino a domattina o finché
+non lo si toglie) e assente. In non disturbare i messaggi non suonano e restano
+da ascoltare; allo scadere si torna in ascolto da soli e arrivano. Mettere il
+telefono in silenzioso vale come non disturbare, e toglierlo riporta in ascolto.
+Assente spegne la radio e la notifica fissa; si torna con **Torna in ascolto**.
+In emergenza, per chi è in squadra, solo i messaggi d'emergenza superano il non
+disturbare.
+
+Se l'associazione usa i **canali permanenti**, chi fa parte di un gruppo ha la
+radio anche senza emergenza: le frecce passano fra i suoi canali, e si parte da
+quello scelto come casa dalla pagina Canali radio del web. Si entra solo su
+invito: la notifica "Invito al canale radio" si tocca e si sceglie **Accetta** o
+**Rifiuta**. Quando si apre un'emergenza e si è in squadra, i canali permanenti
+vanno in pausa ("In pausa durante l'emergenza" sotto il nome) e si parte dalla squadra;
+i loro messaggi si ascoltano dopo. L'SOS c'è solo durante un'emergenza.
+
+**SOS** sta in alto a destra, rosso, lontano dal pollice e dal tasto PARLA. Si tiene premuto
+due secondi (un tocco per sbaglio non parte): il microfono si apre da solo per
+dieci secondi e il messaggio va alla squadra e alla sala con la posizione, e
+in sala suona l'allarme finché qualcuno non lo prende in carico. Quando la
+sala lo prende in carico il telefono suona tre note che salgono e dice "La
+sala ha ricevuto", con il nome di chi lo segue. Se dopo trenta secondi in sala
+nessuno l'ha preso, l'avviso arriva anche ai coordinatori e ai capisquadra.
+Senza rete il telefono lo dice subito: "Nessuna rete: usa la radio o chiama il
+112"; l'SOS resta registrato e parte appena torna il campo.
 
 ![Mentre si parla](immagini/app/31-voce-parla.png)
 
@@ -222,7 +289,9 @@ senza rete si ascoltano con **Ascolta** in cima alla schermata.
 ![PARLA a telefono bloccato](immagini/app/34-voce-telefono-bloccato.png)
 
 Dalla notifica, **Apri Orion Voice** apre il tasto anche a telefono bloccato, senza
-sbloccarlo: si vedono solo il canale e chi parla. Sui telefoni da lavoro con il
+sbloccarlo: si vedono il canale, chi parla e gli ultimi tre messaggi, che si
+riascoltano con un tocco. Il canale lì non si cambia: per le frecce bisogna
+sbloccare, così il telefono in tasca non passa a un altro canale per sbaglio. Sui telefoni da lavoro con il
 tasto laterale per parlare basta quello; il tasto dell'auricolare si accende
 nelle impostazioni di Orion Voice (l'ingranaggio), dove si sceglie anche il
 microfono dell'auricolare Bluetooth, la **sensibilità del microfono** (se in
@@ -328,10 +397,26 @@ l'**Attestato** in PDF da dare al datore di lavoro.
 ![I miei dati](immagini/app/13-miei-dati.png)
 
 È il fascicolo in tasca. In alto il **tesserino** con il QR, che funziona anche
-senza rete. Sotto i **DPI** in carico e, dopo l'impronta o il PIN del telefono,
+senza rete, e **Mostra il tesserino**, che apre il tesserino com'è stampato. Sotto i **DPI** in carico e, dopo l'impronta o il PIN del telefono,
 le **visite** e i **corsi** (sono dati sanitari). Se il magazzino chiede la
 conferma di una consegna, qui compare "Da confermare": confermare vale come
 firma.
+
+![Il mio tesserino](immagini/app/38-tesserino.png)
+
+**Il mio tesserino** è lo stesso che stampa la segreteria, con i colori, i loghi,
+la foto, il codice fiscale e il QR scelti dall'associazione, fronte e retro se
+il modello ha il retro. Lo disegna il server ogni volta che si apre con la rete,
+e l'app ne tiene una copia: senza rete si vede quella, con la data. Mentre è
+aperto lo schermo va alla luminosità massima, perché chi controlla legga bene il
+QR o il codice a barre; e non si possono fare schermate. Uscendo dall'app la
+copia si cancella.
+
+Coordinatori, segreteria e amministratori hanno in home, fra gli strumenti,
+**Tesserini dei volontari**: si cerca per nome o cognome e si apre il tesserino
+di chiunque, per un controllo o per chi ha dimenticato il suo. Quello degli
+altri si vede solo con la rete e non resta sul telefono, e ogni tesserino aperto
+finisce nel registro delle operazioni, con chi l'ha guardato.
 
 ![Un DPI](immagini/app/14-scheda-dpi.png)
 
@@ -363,10 +448,28 @@ blocca lo stesso.
 ![Le notifiche](immagini/app/16-notifiche.png)
 
 Le notifiche arrivano in quattro gruppi: **Emergenza** (ingresso in squadra,
-intervento assegnato, chiamata), **Per te** (DPI da confermare, proprie
-scadenze), **Segreteria** e **Magazzino** (i riepiloghi del mattino, per chi ha
-quei ruoli). Ogni gruppo è un canale di Android, che si può silenziare senza
-perdere gli altri. Toccando una notifica si arriva dove la cosa si guarda.
+intervento assegnato, chiamata), **Per te** (convocazioni, inviti, DPI da
+confermare, proprie scadenze), **Segreteria** e **Magazzino** (i riepiloghi del
+mattino, per chi ha quei ruoli). Toccando una notifica si arriva dove la cosa si
+guarda.
+
+Sul telefono, cioè nelle impostazioni di Android, conta invece quanto la
+notifica si fa notare, e i canali sono questi:
+
+| Canale | Cosa porta | Come si presenta |
+|---|---|---|
+| Emergenza | Apertura dell'emergenza, ingresso in squadra, intervento, chiamata in emergenza, SOS | Compare sullo schermo, accende lo schermo, si legge anche a telefono bloccato |
+| Convocazioni e messaggi | Convocazioni, attività cambiate o annullate, chiamate per un'attività, inviti ai canali radio, allerte meteo, conferma dell'accesso, nuovo telefono collegato, la prova | Come un messaggio di WhatsApp: compare sullo schermo e accende lo schermo |
+| Promemoria | Scadenze di visite e corsi, DPI da confermare, aggiornamenti, problemi dei backup | Suona e resta fra le notifiche, senza comparire sullo schermo; a telefono bloccato dice solo "Hai una novità su ORION" |
+| Segreteria, Magazzino | I riepiloghi del mattino | Come i promemoria |
+
+Ognuno si può regolare o silenziare senza toccare gli altri. I promemoria a
+telefono bloccato non dicono di cosa si tratta perché una scadenza può essere
+una visita medica. Chi aveva l'app prima di questa versione trova il vecchio
+canale "Avvisi" con il nome "Promemoria" e le stesse regolazioni di prima, e un
+canale nuovo per le convocazioni. Su alcuni telefoni, Samsung in testa, nelle
+impostazioni di un canale c'è la voce "Mostra come pop-up": per Emergenza e
+Convocazioni e messaggi deve restare accesa.
 
 ![Gli avvisi sul telefono](immagini/app/17-avvisi.png)
 
@@ -375,8 +478,9 @@ server (un'icona discreta fra le notifiche). Se l'associazione usa Firebase,
 l'icona non c'è: il telefono viene svegliato a ogni avviso e la schermata
 dice "Avvisi con Firebase". Non c'è niente da fare: l'app passa da sola a
 Firebase e torna indietro se l'associazione lo spegne. La schermata **Avvisi sul
-telefono** controlla tutto quello che serve: permesso delle notifiche, canale
-Emergenza non silenziato, risparmio energetico, collegamento con il server.
+telefono** controlla tutto quello che serve: permesso delle notifiche, canali
+Emergenza e Convocazioni che compaiono sullo schermo, risparmio energetico,
+collegamento con il server.
 Ogni voce da sistemare si tocca e porta dove si sistema. **Manda una prova** fa
 arrivare una notifica dopo venti secondi: conviene farla appena installata
 l'app, con lo schermo spento.
@@ -516,6 +620,7 @@ installa solo un file firmato con la stessa chiave e più recente.
 | La richiesta d'accesso non compare sul telefono | Aprire l'app: compare da sola; altrimenti "Usa un codice" nel browser |
 | Telefono collegato perso o cambiato | Un codice di riserva, poi si collega il nuovo; senza codici l'amministratore azzera la verifica |
 | Le notifiche non arrivano ad app chiusa | Avvisi sul telefono: sistemare le voci segnalate e fare la prova |
+| Le convocazioni arrivano ma non compaiono a schermo bloccato | Avvisi sul telefono, voce "Emergenze e convocazioni": toccarla e accendere "Mostra come pop-up" (o l'importanza alta) |
 | La sala non vede la squadra | Posizione "Consenti sempre" e persona in squadra |
 | Una consegna non compare sul web | È in coda: parte appena c'è campo |
 | L'accesso esterno è finito | L'emergenza è chiusa o l'accesso è stato revocato |

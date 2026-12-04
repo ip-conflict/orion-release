@@ -2,7 +2,7 @@
 //   node tests/voce-regole.mjs
 
 import crypto from 'crypto';
-import { canaliDi, prioritaConsentita } from '../src/voceCanali.js';
+import { canaliDi, prioritaConsentita, puoParlareSu } from '../src/voceCanali.js';
 import { creaParola } from '../src/voceParola.js';
 import { campioniPacchetto, leggiOggOpus, oggInWav, scriviOggOpus } from '../src/voceOgg.js';
 
@@ -30,6 +30,25 @@ verifica('l\'esterno con la casella spenta ascolta la squadra ma non parla',
     elenco(persona({ id: 7, ruoli: ['esterno'], voce_parla: false, squadra: { id: 6, nome_radio: 'Bravo', coc: false } })) === 'avvisi generale squadra:6');
 verifica('un esterno non coordina anche con i permessi',
     elenco(persona({ id: 8, ruoli: ['esterno'], permessi: ['emergenze.apertura'], squadra: { id: 6, nome_radio: 'Bravo', coc: false } })) === 'avvisi generale squadra:6+');
+const soloGenerale = (p) => canaliDi(p, { ...contesto, perSquadra: false }).map(c => `${c.id}${c.parla ? '+' : ''}${c.primo_piano ? '*' : ''}`).sort().join(' ');
+verifica('solo Generale: il volontario parla lì, ed è il suo tasto grande',
+    soloGenerale(persona({ squadra: { id: 5, nome_radio: 'Alfa', coc: false, caposquadra: false } })) === 'avvisi diretto:1+ generale+*');
+verifica('solo Generale: la sala non ha canali di squadra',
+    soloGenerale(persona({ id: 3, squadra: { id: 1, nome_radio: 'COC', coc: true } })) === 'avvisi+ diretto:1+ generale+');
+verifica('solo Generale: l\'esterno con la casella spenta ascolta e basta',
+    soloGenerale(persona({ id: 7, ruoli: ['esterno'], voce_parla: false, squadra: { id: 6, nome_radio: 'Bravo', coc: false } })) === 'avvisi generale*');
+verifica('solo Generale: fuori squadra resta senza canali', soloGenerale(persona({ id: 9 })) === '');
+verifica('solo Generale: i permanenti restano, in pausa per chi è in squadra',
+    canaliDi(persona({ id: 2, squadra: { id: 5, coc: false }, permanenti: [{ id: 3, nome: 'Montagna' }] }), { ...contesto, perSquadra: false, permanenti: true })
+        .find(c => c.id === 'permanente:3')?.in_pausa === true);
+{
+    const esterno = persona({ id: 7, ruoli: ['esterno'], voce_parla: false, squadra: { id: 6, nome_radio: 'Bravo', coc: false } });
+    const suo = (perSquadra, id) => canaliDi(esterno, { ...contesto, perSquadra }).find(c => c.id === id);
+    verifica('l\'esterno che ascolta soltanto manda l\'SOS sulla squadra, non sul generale', puoParlareSu(suo(true, 'squadra:6'), 'emergenza')
+        && !puoParlareSu(suo(true, 'generale'), 'emergenza') && !puoParlareSu(suo(true, 'squadra:6'), 'normale'));
+    verifica('solo Generale: l\'esterno che ascolta soltanto l\'SOS lo manda sul generale', puoParlareSu(suo(false, 'generale'), 'emergenza')
+        && !puoParlareSu(suo(false, 'generale'), 'normale') && !puoParlareSu(suo(false, 'avvisi'), 'emergenza'));
+}
 const volontario = persona({ squadra: { id: 5, coc: false } });
 verifica('priorità alta solo per la sala e chi coordina', !prioritaConsentita(volontario, 'squadra:5', 'alta')
     && prioritaConsentita(persona({ squadra: { id: 1, coc: true } }), 'squadra:5', 'alta'));

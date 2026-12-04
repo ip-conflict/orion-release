@@ -62,6 +62,7 @@ const editMapSelectionFeedback = document.getElementById('edit-map-selection-fee
 
 const openEmergencyModalElement = document.getElementById('open-emergency-modal');
 const openEmergencyForm = document.getElementById('open-emergency-form');
+mostraSpuntaTelegram(document.getElementById('spunta-telegram-emergenza'));
 const emergencyExternalCodeInput = document.getElementById('emergency-external-code');
 const closeOpenEmergencyModalBtn = document.getElementById('closeOpenEmergencyModalBtn');
 const cancelOpenEmergencyBtn = document.getElementById('cancelOpenEmergencyBtn');
@@ -894,7 +895,9 @@ async function mostraPercorso(squadra, meta, { inquadra }) {
     L.circleMarker(meta.posizione, { radius: 18, color: '#d4453c', weight: 3, fill: false, interactive: false, className: 'meta-percorso' }).addTo(livelloPercorso);
     mostraInfoPercorso(squadra, meta, percorso);
     if (inquadra) {
-        const aperti = 40 + (document.body.classList.contains('eventi-aperti') ? 290 : 0) + (document.body.classList.contains('voce-aperta') ? 340 : 0);
+        const larghezza = (id) => document.getElementById(id)?.getBoundingClientRect().width || 0;
+        const aperti = 40 + (document.body.classList.contains('eventi-aperti') ? larghezza('contenuto-eventi') : 0)
+            + (document.body.classList.contains('voce-aperta') ? larghezza('contenuto-voce') : 0);
         const alta = map.getSize().y >= 500;
         map.fitBounds(linea.getBounds().extend(da), {
             paddingTopLeft: alta ? [60, 250] : [70, 70],
@@ -973,12 +976,14 @@ function updateEmergencyStatusUI(emergencyData) {
     if (emergencyStatusDisplay) {
         if (activeEmergency) {
             const startTime = new Date(activeEmergency.start_time).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-            emergencyStatusDisplay.innerHTML = 'Emergenza Attiva: <strong>' + escapeHTML(activeEmergency.code) + '</strong> (Aperta da: ' + escapeHTML(startTime) + ')';
+            emergencyStatusDisplay.innerHTML = '<span class="emergenza-dettaglio">Emergenza Attiva: </span><strong>' + escapeHTML(activeEmergency.code) + '</strong><span class="emergenza-dettaglio"> (Aperta da: ' + escapeHTML(startTime) + ')</span>';
+            emergencyStatusDisplay.title = `Emergenza attiva ${activeEmergency.code}, aperta da ${startTime}`;
             emergencyStatusDisplay.style.backgroundColor = 'var(--danger-soft-bg)';
             emergencyStatusDisplay.style.color = 'var(--danger-text)';
             emergencyStatusDisplay.style.border = '1px solid var(--danger-text)';
         } else {
             emergencyStatusDisplay.innerHTML = '<span>Nessuna Emergenza Attiva</span>';
+            emergencyStatusDisplay.title = '';
             emergencyStatusDisplay.style.backgroundColor = 'var(--success-soft-bg)';
             emergencyStatusDisplay.style.color = 'var(--success-text)';
             emergencyStatusDisplay.style.border = '1px solid var(--success-text)';
@@ -2981,7 +2986,8 @@ async function handleOpenEmergencySubmit(event) {
         const requestBody = {
             external_code: externalCode,
             azzera_squadre: interrompi ? false : azzeraSquadre,
-            interrompi_simulazione: interrompi
+            interrompi_simulazione: interrompi,
+            telegram: valoreSpuntaTelegram(document.getElementById('spunta-telegram-emergenza'))
         };
 
         const result = await fetchApi('/api/emergencies/open', {

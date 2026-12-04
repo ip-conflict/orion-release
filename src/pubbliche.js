@@ -40,6 +40,29 @@ export async function qrVolontariAttivi() {
     return !(r.rowCount > 0 && String(r.rows[0].setting_value) === 'false');
 }
 
+// Il QR fuori emergenza porta a una pagina dell'associazione: solo https, perché la apre chiunque inquadri il tesserino.
+export function indirizzoPubblico(testo) {
+    if (typeof testo !== 'string' || testo.length > 500) return false;
+    try {
+        const u = new URL(testo);
+        return u.protocol === 'https:' && !!u.hostname && !u.username && !u.password;
+    } catch {
+        return false;
+    }
+}
+
+async function tesserinoNonVerificabile(res, motivo, message) {
+    const { rows } = await pool.query("SELECT setting_key, setting_value FROM branding_settings WHERE setting_key IN ('badge_qr_rimando', 'association_name')");
+    const v = Object.fromEntries(rows.map(r => [r.setting_key, r.setting_value]));
+    res.status(200).json({
+        available: false,
+        motivo,
+        message,
+        rimando: indirizzoPubblico(v.badge_qr_rimando) ? v.badge_qr_rimando : null,
+        associazione: v.association_name || null
+    });
+}
+
 async function tesserinoConsultabile(req) {
     if (activeEmergency) return true;
     const overrideRes = await pool.query("SELECT setting_value FROM branding_settings WHERE setting_key = 'badge_qr_always_on'");
@@ -69,7 +92,7 @@ const IMPOSTAZIONI_PUBBLICHE = [
     'association_name', 'map_center_lat', 'map_center_lon', 'map_zoom_level',
     'minuti_attesa_critica', 'magazzino_enabled', 'card_district_label',
     'card_regional_entity_name', 'badge_qr_always_on', 'badge_qr_enabled', 'badge_cf_barcode', 'badge_modello', 'app_android_enabled',
-    'segreteria_config', 'funzioni_enabled', 'attivita_enabled', 'voce_enabled', 'voce_tasto', 'drone_enabled'
+    'segreteria_config', 'funzioni_enabled', 'attivita_enabled', 'voce_enabled', 'voce_canali_enabled', 'voce_tasto', 'drone_enabled'
 ];
 const CAMPI_SEGRETERIA_PUBBLICI = ['enabled', 'block_on_medical', 'block_on_course'];
 
@@ -323,14 +346,10 @@ export function registraRottePubbliche(app) {
         }
 
         try {
-            if (!await qrVolontariAttivi()) {
-                return res.status(200).json({ available: false, message: 'La verifica dei tesserini con il QR è disattivata.' });
-            }
+            if (!await qrVolontariAttivi()) return await tesserinoNonVerificabile(res, 'spenti', 'La verifica dei tesserini con il QR è disattivata.');
             if (!await tesserinoConsultabile(req)) {
-                return res.status(200).json({
-                    available: false,
-                    message: "Verifica non disponibile al momento: nessuna emergenza attiva. Chi ha fatto l'accesso a ORION la vede sempre."
-                });
+                return await tesserinoNonVerificabile(res, 'fuori_emergenza',
+                    "Verifica non disponibile al momento: nessuna emergenza attiva. Chi ha fatto l'accesso a ORION la vede sempre.");
             }
         } catch (error) {
             logger.error('Errore lettura badge_qr_always_on:', error);

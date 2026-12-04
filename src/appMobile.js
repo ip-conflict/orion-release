@@ -26,6 +26,8 @@ const CATEGORIA_DEL_TIPO = {
     imprevisto: 'emergenza',
     regia_telefona: 'emergenza',
     avviso_sala: 'emergenza',
+    sos: 'emergenza',
+    invito_canale: 'personale',
     allerta_meteo: 'personale',
     dpi_da_confermare: 'personale',
     scadenza: 'personale',
@@ -68,10 +70,15 @@ export function creaNotifiche({ pool, logger, avvisaUtente, svegliaTelefoni = nu
         }
     }
 
+    let inoltro = null;
+    // Un altro canale (Telegram) riceve una copia; un suo errore non ferma la consegna.
+    const inoltraA = (f) => { inoltro = f; };
+
     function consegna(userId, creata) {
         if (typeof avvisaUtente === 'function' && creata) {
             avvisaUtente(userId, 'notifica', { notifica: creata });
         }
+        if (inoltro && creata) Promise.resolve().then(() => inoltro(userId, creata)).catch(e => logger.warn(`[Notifiche] Inoltro non riuscito: ${e.message}`));
         if (typeof svegliaTelefoni === 'function' && creata) svegliaTelefoni(userId);
     }
 
@@ -115,7 +122,7 @@ export function creaNotifiche({ pool, logger, avvisaUtente, svegliaTelefoni = nu
         }
     }
 
-    return { notifica, notificaA, scadi, consegna, pulisci };
+    return { notifica, notificaA, scadi, consegna, pulisci, inoltraA };
 }
 
 export async function leggiNotifiche(pool, userId, dopo = null) {
@@ -175,7 +182,7 @@ export function registraRotteApp(app, ctx) {
     // L'app mostra solo questo, ma decidono le rotte. L'emergenza la vede solo chi è in
     // squadra; gli esterni sempre, anche in attesa di squadra.
     // emergenza.sala e squadre: anche al coordinatore e all'amministratore, che possono essere fuori sala.
-    function capacita(req, moduli, inSquadra, inSala = false, regia = false, inCoc = false) {
+    function capacita(req, moduli, inSquadra, inSala = false, regia = false, inCoc = false, inCanali = false) {
         const esterno = ruoliDi(req.user).includes('esterno');
         const elenco = [];
         const apre = !esterno && haPermesso(req, 'emergenze.apertura');
@@ -190,11 +197,16 @@ export function registraRotteApp(app, ctx) {
             elenco.push('io', 'documenti');
             if (inSquadra) elenco.push('emergenza');
             if (moduli.drone && emergenzaAttiva() && (inSquadra || apre || inCoc)) elenco.push('drone');
-            if (moduli.voce && emergenzaAttiva() && (inSquadra || haPermesso(req, 'emergenze.apertura'))) elenco.push('voce');
+            if (moduli.voce && emergenzaAttiva() && (inSquadra || haPermesso(req, 'emergenze.apertura') || haPermesso(req, 'voce.sala'))) elenco.push('voce');
             if (moduli.attivita) elenco.push('calendario');
             if (moduli.magazzino && haPermesso(req, 'magazzino.consegne')) elenco.push('magazzino.consegna');
             if (moduli.magazzino && haPermesso(req, 'magazzino.gestione')) elenco.push('magazzino.inventario');
             if (moduli.segreteria && haPermesso(req, 'volontari.sanitario')) elenco.push('segreteria');
+        }
+        // I canali permanenti: la voce c'è anche senza emergenza, e il telefono si collega per la persona.
+        if (moduli.voce && moduli.canali_permanenti && inCanali) {
+            if (!elenco.includes('voce')) elenco.push('voce');
+            elenco.push('voce.permanente');
         }
         return elenco;
     }
@@ -214,7 +226,7 @@ export function registraRotteApp(app, ctx) {
 
     app.get('/api/app/contesto', async (req, res) => {
         try {
-            const [magazzinoAcceso, configSegreteria, nomeAssociazione, squadra, nonLette, qrTesserini, anagrafica, funzioniAcceso, attivitaAcceso, voceAccesa, droneAcceso] = await Promise.all([
+            const [magazzinoAcceso, configSegreteria, nomeAssociazione, squadra, nonLette, qrTesserini, anagrafica, funzioniAcceso, attivitaAcceso, voceAccesa, droneAcceso, canaliAccesi, inCanali] = await Promise.all([
                 impostazione('magazzino_enabled'),
                 impostazione('segreteria_config'),
                 impostazione('association_name'),
@@ -230,7 +242,10 @@ export function registraRotteApp(app, ctx) {
                 impostazione('funzioni_enabled'),
                 impostazione('attivita_enabled'),
                 impostazione('voce_enabled'),
-                impostazione('drone_enabled')
+                impostazione('drone_enabled'),
+                impostazione('voce_canali_enabled'),
+                pool.query(`SELECT 1 FROM voce_canali_membri m JOIN voce_canali c ON c.id = m.canale_id
+                             WHERE m.user_id = $1 AND c.chiuso_il IS NULL AND (c.scade_il IS NULL OR c.scade_il > NOW()) LIMIT 1`, [req.user.id])
             ]);
 
             const moduli = {
@@ -240,6 +255,7 @@ export function registraRotteApp(app, ctx) {
                 tesserini_qr: String(qrTesserini) !== 'false',
                 attivita: String(attivitaAcceso ?? 'true') !== 'false',
                 voce: String(voceAccesa) === 'true',
+                canali_permanenti: String(canaliAccesi) === 'true',
                 drone: String(droneAcceso) === 'true' && droneConfigurato()
             };
             const configMagazzino = moduli.magazzino ? await leggiConfigMagazzino() : null;
@@ -283,7 +299,7 @@ export function registraRotteApp(app, ctx) {
                     ente: anagrafica.rows[0]?.ente || null
                 },
                 moduli,
-                capacita: capacita(req, moduli, squadra.rowCount > 0, squadra.rows[0]?.coc === true && !!emergenza, regia, squadra.rows[0]?.coc === true),
+                capacita: capacita(req, moduli, squadra.rowCount > 0, squadra.rows[0]?.coc === true && !!emergenza, regia, squadra.rows[0]?.coc === true, inCanali.rowCount > 0),
                 magazzino: configMagazzino ? {
                     conferma_dpi: !!configMagazzino.conferma_dpi,
                     verbale_consegna: !!configMagazzino.verbale_consegna,

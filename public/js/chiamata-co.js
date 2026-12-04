@@ -361,7 +361,11 @@
         const lApp = el('label'); lApp.append(cApp, " Avviso nell'app");
         const lEmail = el('label'); lEmail.append(cEmail, ' Email');
         lApp.style.marginRight = '16px';
-        modi.append(lApp, lEmail);
+        const cTelegram = el('input'); cTelegram.type = 'checkbox'; cTelegram.checked = true;
+        const lTelegram = el('label'); lTelegram.append(cTelegram, ' Anche su Telegram');
+        lTelegram.style.marginLeft = '16px';
+        mostraSpuntaTelegram(lTelegram);
+        modi.append(lApp, lEmail, lTelegram);
         modulo.appendChild(modi);
         const attesaRiga = el('label');
         const selAttesa = el('select');
@@ -444,7 +448,7 @@
                         criterio: k, corso_id: k === 'corso' ? Number(selCorso.value) : undefined,
                         persone: k === 'scelti' ? [...scelti] : undefined,
                         messaggio: testo.value, avviso_app: cApp.checked, avviso_email: cEmail.checked,
-                        minuti_attesa: Number(selAttesa.value)
+                        minuti_attesa: Number(selAttesa.value), telegram: valoreSpuntaTelegram(lTelegram)
                     })
                 });
                 notifica(r.chiamati === 1 ? 'Chiamata partita: 1 persona.' : `Chiamata partita: ${r.chiamati} persone.`, 'successo');

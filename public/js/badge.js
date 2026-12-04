@@ -22,9 +22,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         console.log("Dati ricevuti dal server ORION:", data);
 
-        // Il tesserino non è consultabile: nessun dato personale.
+        // Il tesserino non è consultabile: nessun dato personale. Se l'associazione ha indicato una sua pagina
+        // si va lì, altrimenti si spiega cos'è ORION. Solo https: il server lo controlla, qui lo si ricontrolla.
         if (data.available === false) {
             loading.style.display = 'none';
+            if (typeof data.rimando === 'string' && data.rimando.startsWith('https://')) {
+                document.getElementById('rimando-msg').style.display = 'block';
+                window.location.replace(data.rimando);
+                return;
+            }
+            if (data.associazione) document.getElementById('u-associazione').textContent = data.associazione;
+            if (data.motivo === 'spenti') {
+                document.getElementById('u-motivo').textContent = 'La verifica dei tesserini con il QR è spenta da questa associazione.';
+                unavailableMsg.querySelector('.nota-accesso').hidden = true;
+            }
             unavailableMsg.style.display = 'block';
             return;
         }

@@ -1,0 +1,26 @@
+.cr-scheda {
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+}
+.cr-scheda h2 { margin: 0 0 10px; font-size: 1.15rem; }
+.cr-scheda h3 { margin: 14px 0 6px; font-size: 0.95rem; color: var(--text-muted); }
+.cr-nota { color: var(--text-muted); margin: 0 0 10px; }
+.cr-azioni { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cr-azioni .attivo { outline: 2px solid var(--primary-color); }
+.cr-campi { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.cr-campi label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+.cr-elenco { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cr-elenco li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--border-light-color); }
+.cr-elenco li:last-child { border-bottom: none; }
+.cr-elenco .cr-nome { flex: 1; min-width: 160px; }
+.cr-segno { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: var(--secondary-bg-color); color: var(--text-muted); }
+.cr-segno.resp { background: var(--info-soft-bg); color: var(--info-text); }
+.cr-segno.ascolto { background: var(--success-soft-bg); color: var(--success-text); }
+.cr-segno.nondist { background: var(--warning-soft-bg); color: var(--warning-text); }
+.cr-segno.finito { background: var(--danger-soft-bg); color: var(--danger-text); }
+.cr-testa { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cr-testa h2 { margin: 0; flex: 1; }
+.btn-piccolo { padding: 4px 10px; font-size: 0.85rem; }

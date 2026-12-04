@@ -37,6 +37,7 @@ import { cleanupRevokedTokens, runDailyExpiryCheck } from './scadenze.js';
 import { registraRotteSegnalazioni } from './segnalazioni.js';
 import { registraRotteLetture } from './letture.js';
 import { registraRotteSegreteria } from './segreteria.js';
+import { registraRotteTesserino } from './tesserinoServer.js';
 import { registraRotteSessioni } from './sessioni.js';
 import { registraRotteEsportazioni } from './esportazioni.js';
 import { controllaSegnalazioniInRitardo, registraRotteAvvisiSala } from './avvisiSala.js';
@@ -44,6 +45,9 @@ import { controllaDirette, raccogliRegistrazioni, registraRotteDrone, registraRo
 import { registraRotteAvvisi, registraRotteAvvisiTelefono } from './avvisi.js';
 import { registraRotteFirebase, registraRotteFirebaseTelefono } from './firebase.js';
 import { controlloDrive, registraRitornoDrive, registraRotteDrive } from './drive.js';
+import { accorciaRegistroMediaMtx, registraRotteRegistri } from './registri.js';
+import { registraRotteTelegram, registraWebhookTelegram } from './telegram.js';
+import { registraRotteCanaliPermanenti } from './voceCanaliPermanenti.js';
 import { registraRotteGestionePermessi } from './gestionePermessi.js';
 import { richiedePermesso } from './permessi.js';
 import { registraRotteFunzioni } from './funzioni.js';
@@ -143,11 +147,11 @@ const PAGINE_RISERVATE = new Set([
     '/centro-operativo.html', '/profile.html', '/admin-segreteria.html',
     '/magazzino.html', '/magazzino-etichette.html', '/magazzino-verbale.html',
     '/print-report.html', '/situazione.html', '/parete.html', '/rubrica.html', '/documenti.html', '/calendario.html',
-    '/chiamata.html', '/copione.html', '/simulazioni.html'
+    '/chiamata.html', '/copione.html', '/simulazioni.html', '/sala-radio.html', '/canali-radio.html'
 ]);
 // Le rotte di queste pagine rifiutano già gli esterni: senza questo si aprirebbero vuote, con pulsanti che falliscono.
 const PAGINE_NON_PER_ESTERNI = new Set([
-    '/admin-segreteria.html', '/magazzino.html', '/magazzino-etichette.html', '/simulazioni.html', '/copione.html'
+    '/admin-segreteria.html', '/magazzino.html', '/magazzino-etichette.html', '/simulazioni.html', '/copione.html', '/sala-radio.html'
 ]);
 app.use(async (req, res, next) => {
     if (!PAGINE_RISERVATE.has(req.path)) return next();
@@ -218,6 +222,7 @@ registraRottePrimoAccesso(app);
 registraRotteInformativaPubblica(app);
 registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk: CARTELLA_APK });
 registraRitornoDrive(app, { registraAudit });
+registraWebhookTelegram(app);
 
 // Il limite per persona viene dopo: una sala dietro lo stesso indirizzo non deve
 // dividersi un limite solo.
@@ -245,7 +250,8 @@ registraRotteEsterniTemporanei(app, {
     inviaEmail: sendEmailUtility, dominio: domainName, chiudiSessioni
 });
 
-registraRotteVoce(app);
+registraRotteVoce(app, { notifiche });
+registraRotteCanaliPermanenti(app);
 
 registraRotteDiarioSala(app, {
     pool, logger, nonEsterni, nomeUtente, avvisaClienti, emergenzaAttiva: () => activeEmergency
@@ -326,6 +332,8 @@ const manutenzione = registraRotteManutenzione(app, {
     caricaArchivio: uploadArchivioBackup
 });
 registraRotteDrive(app, { soloAdmin: checkAdminRole, registraAudit, fermo: () => !!manutenzioneInCorso });
+registraRotteRegistri(app, { soloAdmin: checkAdminRole, registraAudit, logger });
+registraRotteTelegram(app, { soloAdmin: checkAdminRole });
 
 const pagina = (cartella, nome) => (req, res) => res.sendFile(path.join(cartella, nome));
 const nonEsternoPagina = (req, res, next) => (ruoliDi(req.user).includes('esterno')
@@ -345,7 +353,7 @@ app.get('/admin/tesserino.html', authenticateToken, checkAdminRole, pagina(ADMIN
 registraRotteSessioni(app);
 registraRotteEsportazioni(app);
 registraRotteAvvisiSala(app);
-registraRotteDrone(app);
+registraRotteDrone(app, { soloAdmin: checkAdminRole });
 registraRotteInformativa(app);
 usaNotificheMfa(notifiche);
 registraRotteMfa(app);
@@ -357,6 +365,7 @@ registraRotteSquadre(app);
 registraRotteSegnalazioni(app);
 registraRotteLetture(app);
 registraRotteSegreteria(app);
+registraRotteTesserino(app);
 
 app.use((err, req, res, next) => {
     logger.error("ERRORE NON GESTITO:", err);
@@ -404,6 +413,7 @@ app.use((err, req, res, next) => {
         avviaAllerta();
         manutenzione.controlloAutomatico();
         setInterval(manutenzione.controlloAutomatico, 3600000);
+        setInterval(accorciaRegistroMediaMtx, 600000);
         setInterval(manutenzione.controlloBackup, parseInt(process.env.ORION_CONTROLLO_BACKUP_MS, 10) || 3600000);
         setInterval(() => controlloDrive({ fermo: () => !!manutenzioneInCorso }).catch(e => logger.error('[Drive] Controllo non riuscito:', e)),
             parseInt(process.env.ORION_DRIVE_CONTROLLO_MS, 10) || 3600000);
