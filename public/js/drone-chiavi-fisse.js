@@ -63,15 +63,17 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        $('drone-fisse-nuova')?.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const nome = $('drone-fisse-nome');
+        const nome = $('drone-fisse-nome');
+        async function dai() {
             try {
                 mostra(await fetchApi('/api/drone/chiavi-fisse', { method: 'POST', body: JSON.stringify({ nome: nome.value }) }));
                 nome.value = '';
                 carica();
             } catch (err) { notifica(err.message, 'errore'); }
-        });
+        }
+        $('drone-fisse-dai')?.addEventListener('click', dai);
+        // Invio nel nome manderebbe il form delle impostazioni che lo contiene.
+        nome?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); dai(); } });
         carica();
     });
 })();

@@ -78,9 +78,16 @@ try {
     const altro = persone.find(p => p.username !== (process.env.ORION_ADMIN_USER || 'admin'));
     verifica('chi ha il permesso trova i volontari, senza dati che non servono', persone.length > 0 && persone.every(p => !('codice_fiscale' in p) && !('email' in p)), persone[0]);
     if (altro) {
+        const visti = async () => (await chiama('/api/admin/audit-log?action=tesserino.visto&limit=1', { token: admin })).corpo?.pagination?.totalEntries ?? 0;
+        const vistiPrima = await visti();
         const suo = await pdf(`/api/tesserini/${altro.id}`);
-        const registro = JSON.stringify((await chiama('/api/admin/audit-log?limit=20', { token: admin })).corpo || '');
-        verifica('e apre il tesserino di un altro, che resta nel registro', suo.stato === 200 && suo.pdf && registro.includes('tesserino.visto'), { suo, registro: registro.slice(0, 200) });
+        // Il server scrive nel registro dopo aver risposto: su una macchina lenta la riga arriva un attimo dopo.
+        let vistiDopo = await visti();
+        for (let i = 0; i < 15 && vistiDopo <= vistiPrima; i++) {
+            await new Promise(r => setTimeout(r, 200));
+            vistiDopo = await visti();
+        }
+        verifica('e apre il tesserino di un altro, che resta nel registro', suo.stato === 200 && suo.pdf && vistiDopo > vistiPrima, { suo, vistiPrima, vistiDopo });
     }
     verifica('un volontario che non esiste -> 404', (await pdf('/api/tesserini/999999999')).stato === 404);
 } finally {

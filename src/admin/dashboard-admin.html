@@ -313,10 +313,11 @@
                                 <strong style="color: var(--text-color);">Chiavi fisse dei droni dell'associazione</strong>
                                 <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">Si inserisce una volta sul radiocomando e vale in ogni emergenza o simulazione aperta, finché non la togli o la rigeneri; senza emergenza aperta il server la respinge. Se il radiocomando si perde o passa ad altri, toglila subito.</p>
                                 <div id="drone-fisse-elenco" style="display: grid; gap: 6px;"></div>
-                                <form id="drone-fisse-nuova" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                <!-- Non un form: sta dentro quello delle impostazioni, e il browser ignora un form annidato. -->
+                                <div id="drone-fisse-nuova" style="display: flex; gap: 8px; flex-wrap: wrap;">
                                     <input type="text" id="drone-fisse-nome" maxlength="80" placeholder="Matrice 4E dell'associazione" aria-label="Nome del drone" style="flex: 1; min-width: 200px; padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color);">
-                                    <button type="submit" class="button-style">Dai una chiave fissa</button>
-                                </form>
+                                    <button type="button" id="drone-fisse-dai" class="button-style">Dai una chiave fissa</button>
+                                </div>
                                 <div id="drone-fisse-scheda"></div>
                             </div>
                             <p style="margin: 15px 0 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">Il drone trasmette al server con il programma MediaMTX, che si installa insieme a ORION (manuale tecnico, "Il drone"). Le chiavi per il pilota si danno dal centro operativo, una per emergenza o simulazione, e smettono di valere alla chiusura; ai droni dell'associazione si può dare qui sopra una chiave fissa, che vale in ogni emergenza aperta finché non la si toglie. Le riprese restano cifrate con l'emergenza, entrano nei backup e si cancellano quando si elimina l'emergenza. Riprendono persone e case: prima di accenderlo aggiornate la valutazione d'impatto (DPIA) e l'informativa.</p>

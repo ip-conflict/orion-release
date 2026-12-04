@@ -117,8 +117,13 @@ try {
     const puntoCantina = geoJson?.features?.find(f => f.properties?.numero === cantina.emergency_report_number);
     verifica('GeoJSON: punti con le coordinate nell\'ordine giusto (lon, lat)', geoJson?.type === 'FeatureCollection' && puntoCantina?.geometry?.coordinates?.[0] === 11.92, puntoCantina);
     verifica('GeoJSON: la segnalazione senza punto resta fuori', geoJson?.features?.filter(f => f.properties?.tipo_elemento === 'segnalazione').length === 2, geoJson?.features?.length);
-    const audit = (await chiama('/api/admin/audit-log?limit=20', { token: admin })).corpo;
-    verifica("l'esportazione resta nel registro", JSON.stringify(audit || '').includes('emergenza.esportata'), typeof audit);
+    // Il server scrive nel registro dopo aver risposto: su una macchina lenta la riga arriva un attimo dopo.
+    let esportazioni = [];
+    for (let i = 0; i < 15 && !esportazioni.some(r => r.entity_id === String(chiusa)); i++) {
+        if (i) await new Promise(r => setTimeout(r, 200));
+        esportazioni = (await chiama('/api/admin/audit-log?action=emergenza.esportata&limit=10', { token: admin })).corpo?.entries || [];
+    }
+    verifica("l'esportazione resta nel registro", esportazioni.some(r => r.entity_id === String(chiusa)), esportazioni.slice(0, 3));
 } finally {
     if (aperta) await chiama('/api/emergencies/close', { method: 'POST', token: admin, body: {} });
     for (const p of persone) await chiama(`/api/users/${p}`, { method: 'DELETE', token: admin, body: { beni: [] } });

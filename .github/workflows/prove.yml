@@ -1,9 +1,12 @@
-# Le prove del server a ogni modifica, e prima di pubblicare un'immagine (lo chiama immagine.yml).
+# Le prove del server a ogni pull request e su master, e prima di pubblicare un'immagine (lo chiama immagine.yml).
 # La prova dei container è lenta e vuole Docker da root: parte solo a mano, con la casella "container".
 name: Prove
 
+# Al push solo master: un branch si prova con la sua pull request, e in orion-release (ramo main e tag)
+# lo stesso codice lo prova la batteria intera prima dell'immagine.
 on:
   push:
+    branches: [master]
   pull_request:
   workflow_call:
   workflow_dispatch:

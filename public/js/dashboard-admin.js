@@ -27,6 +27,7 @@ quandoPronto(() => {
         if (!blocco || !campo || !stato?.porte) return;
         campo.value = stato.max_dirette;
         campo.dataset.caricato = 'si';
+        fissaNellaCopia('drone_max_dirette', campo.value.trim());
         const quanti = () => parseInt(campo.value, 10) || 3;
         const scrivi = () => {
             document.getElementById('drone-porte').textContent = stato.configurato
@@ -440,10 +441,14 @@ quandoPronto(() => {
     // Si manda solo quello che è cambiato rispetto a quanto letto: salvare la mappa non deve toccare
     // i moduli, e due amministratori non devono cancellarsi le scelte a vicenda.
     let copia = null;
+    // Un campo che arriva dopo la copia (il massimo dei droni, con /api/drone/stato) non è una modifica.
+    function fissaNellaCopia(chiave, valore) {
+        if (copia && !(chiave in copia)) copia[chiave] = valore;
+    }
     function cambiati() {
         if (!copia) return {};
         const ora = valoriPagina();
-        const diversi = Object.fromEntries(Object.entries(ora).filter(([k, v]) => copia[k] !== v));
+        const diversi = Object.fromEntries(Object.entries(ora).filter(([k, v]) => k in copia && copia[k] !== v));
         if (smtpPassInput?.value?.trim()) diversi.smtp_pass = smtpPassInput.value.trim();
         return diversi;
     }

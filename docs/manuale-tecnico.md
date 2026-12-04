@@ -3025,8 +3025,9 @@ e una che non parte. Le tre immagini, con il prefisso `localhost/orion`, le
 costruisce `tests/container-immagini.sh` da una copia del codice e stampa le
 versioni da passare alla prova (la testa dei due file dice come lanciarli).
 Su GitHub la prova dei container parte dal flusso "Prove" lanciato a mano con
-la casella "container"; il resto delle prove parte a ogni modifica, e il
-flusso "Immagine" non pubblica se sono rosse.
+la casella "container"; il resto delle prove parte a ogni pull request e a
+ogni push su master (in `orion-release`, dove il ramo è `main`, solo dalla
+release), e il flusso "Immagine" non pubblica se sono rosse.
 
 L'app ha i suoi test su JVM. Quelli di contratto leggono risposte vere del
 server salvate in `app/src/test/resources/risposte`: quando il server cambia
