@@ -105,11 +105,19 @@ export function registraRotteAvvisi(app, { notifiche }) {
         const precedente = typeof req.body?.precedente === 'string' ? req.body.precedente : null;
         const token = crypto.randomBytes(32).toString('base64url');
         try {
-            if (precedente) await pool.query('DELETE FROM token_avvisi WHERE impronta = $1 AND user_id = $2', [impronta(precedente), req.user.id]);
+            let telefonoChiave = null;
+            if (precedente) {
+                const r = await pool.query('DELETE FROM token_avvisi WHERE impronta = $1 AND user_id = $2 RETURNING telefono_chiave_id', [impronta(precedente), req.user.id]);
+                telefonoChiave = r.rows[0]?.telefono_chiave_id ?? null;
+            }
+            if (telefonoChiave === null && Number.isInteger(req.user.tel)) {
+                const r = await pool.query('SELECT id FROM telefoni_chiave WHERE id = $1 AND user_id = $2', [req.user.tel, req.user.id]);
+                telefonoChiave = r.rows[0]?.id ?? null;
+            }
             await pool.query(
-                `INSERT INTO token_avvisi (user_id, impronta, dispositivo, scade_il)
-                 VALUES ($1, $2, $3, NOW() + ($4::int * INTERVAL '1 day'))`,
-                [req.user.id, impronta(token), dispositivo, GIORNI_AVVISI]);
+                `INSERT INTO token_avvisi (user_id, impronta, dispositivo, scade_il, telefono_chiave_id)
+                 VALUES ($1, $2, $3, NOW() + ($4::int * INTERVAL '1 day'), $5)`,
+                [req.user.id, impronta(token), dispositivo, GIORNI_AVVISI, telefonoChiave]);
             // Un telefono che reinstalla l'app non li accumula.
             await pool.query(
                 `DELETE FROM token_avvisi WHERE user_id = $1 AND id NOT IN

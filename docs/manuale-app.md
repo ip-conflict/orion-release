@@ -34,7 +34,8 @@ Chi ha già un account scrive l'indirizzo della web app (lo stesso del
 browser), il nome utente e la password. Se il telefono è collegato, la
 verifica in due passaggi è solo l'impronta o il PIN; altrimenti si conferma da
 un altro telefono collegato, con il codice a sei cifre o con un codice di
-riserva. Chi la deve avere e non l'ha ancora tocca **Collega questo
+riserva. L'app ripropone il metodo usato l'ultima volta da quel telefono, e
+**Usa un altro metodo** mostra gli altri. Chi la deve avere e non l'ha ancora tocca **Collega questo
 telefono**. Subito dopo l'app propone di entrare la volta dopo con
 l'**impronta**: conviene accettare, e la password non resta sul telefono.
 Dopo cinque password sbagliate di fila l'account si ferma per qualche minuto,
@@ -60,23 +61,42 @@ sala vede la squadra anche con il telefono in tasca.
 
 ![La schermata principale](immagini/app/02-home.png)
 
-In alto il nome dell'associazione e il saluto; il pulsante tondo aggiorna. Le
-voci sono divise in due gruppi.
+In alto il nome dell'associazione e il saluto; il pulsante tondo aggiorna e la
+campanella apre le notifiche, con il numero di quelle da leggere. Le voci sono
+divise in tre gruppi, e ognuno vede solo quelle che gli spettano.
 
-| Voce | Cosa contiene | Chi la vede |
-|---|---|---|
-| Le mie attività | Gli incarichi della propria funzione di supporto | Chi è in una funzione, durante l'emergenza |
-| Regia: osservazioni | Gli appunti della regia in una simulazione | La regia, a sala aperta |
-| I miei dati | Tesserino, DPI in carico, visite, corsi, profilo | Tutti gli interni |
-| Calendario | Attività, convocazioni, presenze, assenze | Tutti gli interni |
-| Documenti | Piano, procedure, libretti | Tutti |
-| Notifiche | Gli avvisi ricevuti | Tutti |
-| Consegna materiale | Consegna a una persona | Chi consegna |
-| Rientro materiale | Il materiale che torna in magazzino | Chi consegna |
-| Magazzino | Inventario, scadenze, chi ha cosa, registro | Chi gestisce il magazzino |
-| Segreteria | Scadenze, fascicoli, visite e corsi | Chi gestisce visite e corsi |
-| Tesserini dei volontari | Il tesserino di un altro volontario | Coordinatori, segreteria e amministratori |
-| Esci | Esce dall'app e ferma gli avvisi | Tutti |
+**Adesso** c'è solo quando serve e raccoglie quello che conta in quel momento:
+la sala operativa, gli incarichi della propria funzione, la radio, il drone, la
+regia di una simulazione. **Per te** sono le cose personali, sempre al loro
+posto. **Gestione** raccoglie gli strumenti di chi organizza, divisi per area:
+Squadre e radio, Magazzino, Volontari. Chi ha una sola area trova i suoi
+strumenti direttamente in home; chi ne ha più di una, come un coordinatore che
+segue anche il magazzino, vede una riga per area che apre la pagina con i suoi
+strumenti, e un'area con un solo strumento porta dritta lì.
+
+| Gruppo | Voce | Cosa contiene | Chi la vede |
+|---|---|---|---|
+| Adesso | Sala operativa | Segnalazioni, ritardi e squadre dell'emergenza | Coordinatori e amministratori fuori dalle squadre, a emergenza aperta |
+| Adesso | Le mie attività | Gli incarichi della propria funzione di supporto | Chi è in una funzione, durante l'emergenza |
+| Adesso | Radio | Orion Voice: canale di casa, stato, messaggi da ascoltare | Chi ha la radio, in emergenza o con i canali permanenti |
+| Adesso | Drone | Le riprese in diretta | Chi è in squadra o coordina, a emergenza aperta |
+| Adesso | Regia: osservazioni | Gli appunti della regia in una simulazione | La regia, a sala aperta |
+| Per te | I miei dati | Tesserino, DPI in carico, visite, corsi, profilo | Tutti gli interni |
+| Per te | Calendario | Attività, convocazioni, presenze, assenze | Tutti gli interni |
+| Per te | Documenti | Piano, procedure, libretti | Tutti |
+| Per te | Mappa | Zone del piano, strade chiuse, radar della pioggia | Tutti |
+| Squadre e radio | Squadre | Comporre, nominare il caposquadra, sciogliere | Coordinatori, amministratori e squadra COC |
+| Squadre e radio | Canali radio | I canali permanenti: inviti, responsabili, chiusura | Chi gestisce i canali radio |
+| Magazzino | Consegna materiale | Consegna a una persona | Chi consegna |
+| Magazzino | Rientro materiale | Il materiale che torna in magazzino | Chi consegna |
+| Magazzino | Magazzino | Inventario, scadenze, chi ha cosa, registro | Chi gestisce il magazzino |
+| Volontari | Segreteria | Scadenze, fascicoli, visite e corsi | Chi gestisce visite e corsi |
+| Volontari | Iscrivi un volontario | Il QR per attivare una persona nuova | Chi gestisce l'anagrafica |
+| Volontari | Tesserini dei volontari | Il tesserino di un altro volontario | Coordinatori, segreteria e amministratori |
+
+In fondo, **Entra in un altro ORION** e **Esci**, che esce dall'app e ferma
+gli avvisi; sul telefono collegato come chiave restano solo le richieste di
+conferma dell'accesso.
 
 Sotto le voci, un riquadro segnala quello che va sistemato: per esempio la
 posizione non concessa "sempre", o gli avvisi da attivare. Toccandolo si arriva
@@ -156,7 +176,7 @@ squadre che vengono da fuori hanno davanti la sigla della loro qualifica
 ("VVF Bravo", "PL Charlie").
 
 **Squadre.** Il coordinatore, l'amministratore e chi è nella squadra COC
-trovano fra gli strumenti la voce **Squadre**, con un'emergenza aperta e anche
+trovano in Gestione la voce **Squadre**, con un'emergenza aperta e anche
 fuori. Toccando una squadra se ne vedono i membri: **Capo** nomina il
 caposquadra, **Togli** fa uscire una persona, e sotto si cerca per nome fra chi
 è senza squadra e si tocca **Aggiungi**. **Sciogli la squadra** si può solo
@@ -229,22 +249,48 @@ detti, anche quelli registrati senza rete e arrivati dopo. Anche i propri si
 riascoltano con un tocco, e dicono a che punto sono: in invio, consegnato,
 sentito dalla sala, ricevuto da chi ha confermato. In fondo alle altre
 schermate dell'app compare una barra con il canale selezionato, chi sta
-parlando e un PARLA piccolo; toccando il nome si apre Orion Voice.
+parlando e un PARLA piccolo; toccando il nome si apre Orion Voice. Orion Voice
+si apre anche dalla voce **Radio** della schermata principale, che dice il
+canale di casa, il proprio stato e quanti messaggi aspettano.
 
 Il proprio **stato** si cambia toccando la striscia in cima: si sceglie fra in
 ascolto, non disturbare (per un'ora, fino a stasera, fino a domattina o finché
 non lo si toglie) e assente. In non disturbare i messaggi non suonano e restano
 da ascoltare; allo scadere si torna in ascolto da soli e arrivano. Mettere il
 telefono in silenzioso vale come non disturbare, e toglierlo riporta in ascolto.
-Assente spegne la radio e la notifica fissa; si torna con **Torna in ascolto**.
+Assente spegne la radio, la notifica fissa e la barra in fondo; si torna da
+**Radio** nella schermata principale, con **Torna in ascolto**.
 In emergenza, per chi è in squadra, solo i messaggi d'emergenza superano il non
 disturbare.
 
+Chi è in una squadra durante un'emergenza deve poter essere raggiunto: se la
+radio è assente o in non disturbare, oppure se il telefono è in "Non disturbare"
+o in silenzioso, l'app lo dice con la notifica "Sei in squadra ma non sei
+raggiungibile" e con una fascia rossa nella schermata principale. Tutte e due
+portano a **Torna operativo**: un tocco rimette la radio in ascolto (e la
+riaccende se era assente) e toglie il "Non disturbare" e il silenzioso del
+telefono, se si è dato a ORION il permesso di farlo; senza permesso la schermata
+offre **Consenti a ORION**, oppure lo si toglie dalla tendina. ORION non lo fa
+mai da sé. Finché si è in squadra il silenzioso non mette più la radio in non
+disturbare. La sala, nella pagina Sala radio, vede chi della squadra non è
+raggiungibile e perché.
+
 Se l'associazione usa i **canali permanenti**, chi fa parte di un gruppo ha la
 radio anche senza emergenza: le frecce passano fra i suoi canali, e si parte da
-quello scelto come casa dalla pagina Canali radio del web. Si entra solo su
-invito: la notifica "Invito al canale radio" si tocca e si sceglie **Accetta** o
-**Rifiuta**. Quando si apre un'emergenza e si è in squadra, i canali permanenti
+quello scelto come casa. Si entra solo su invito: la notifica "Invito al canale
+radio" si tocca e si sceglie **Accetta** o **Rifiuta**.
+
+**Canali radio** si apre dall'antenna in alto in Orion Voice e, per chi li
+gestisce, da Gestione. Ognuno vede i propri canali con chi c'è e il suo stato,
+gli inviti in attesa da accettare, sceglie il **Canale di casa** (quello del
+tasto grande fuori dalle emergenze) ed **Esce dal canale** quando vuole: per
+rientrare serve un nuovo invito. Il responsabile di un canale invita le
+persone, ritira gli inviti e toglie chi non deve più esserci. Chi gestisce i
+canali radio (di serie il coordinatore) crea un canale con il nome, quanti
+giorni tenere i messaggi (7, 30 o 90) e una scadenza facoltativa, lo modifica,
+nomina e toglie i responsabili e lo chiude. Chi gestisce i canali vede chi c'è
+ma non sente i messaggi di un canale di cui non fa parte. Tutto quello che si
+fa qui finisce nel registro delle operazioni, come dal web. Quando si apre un'emergenza e si è in squadra, i canali permanenti
 vanno in pausa ("In pausa durante l'emergenza" sotto il nome) e si parte dalla squadra;
 i loro messaggi si ascoltano dopo. L'SOS c'è solo durante un'emergenza.
 
@@ -412,7 +458,7 @@ aperto lo schermo va alla luminosità massima, perché chi controlla legga bene 
 QR o il codice a barre; e non si possono fare schermate. Uscendo dall'app la
 copia si cancella.
 
-Coordinatori, segreteria e amministratori hanno in home, fra gli strumenti,
+Coordinatori, segreteria e amministratori hanno in Gestione
 **Tesserini dei volontari**: si cerca per nome o cognome e si apre il tesserino
 di chiunque, per un controllo o per chi ha dimenticato il suo. Quello degli
 altri si vede solo con la rete e non resta sul telefono, e ogni tesserino aperto
@@ -434,7 +480,11 @@ una notifica per una segnalazione ad alta priorità, per una segnalazione
 rimasta senza squadra troppo a lungo e per una squadra entrata in una zona
 interdetta, anche quando non si è in sala. Cambiando la password gli altri
 dispositivi devono rientrare. **Conferma gli accessi** collega questo telefono
-alla verifica in due passaggi, o lo scollega, chiedendo la password.
+alla verifica in due passaggi, o lo scollega, chiedendo la password. **App
+dei codici** aggiunge Google Authenticator o un'app simile come secondo modo
+di entrare, utile se si disinstalla ORION o si cambia telefono: dopo la
+password si apre l'app dei codici da ORION, o vi si copia la chiave, e si
+scrive il codice che mostra. Per cambiarla si passa dal web.
 
 **Entrare dal computer.** Con il telefono collegato, dopo la password il
 browser mostra un numero e sul telefono arriva "Stai entrando in ORION?" con
@@ -573,7 +623,7 @@ i propri avvisi via email. La stampa delle etichette resta sul web.
 
 ## 11. Iscrivere un volontario
 
-Chi gestisce l'anagrafica trova nella schermata principale **Iscrivi un
+Chi gestisce l'anagrafica trova in Gestione **Iscrivi un
 volontario**: nome, cognome ed email facoltativa. L'app mostra un QR da far
 inquadrare con la fotocamera del telefono della persona, che si attiva da sola
 come nel primo accesso. Il link vale sette giorni; se c'è l'email parte anche
@@ -617,7 +667,7 @@ installa solo un file firmato con la stessa chiave e più recente.
 | "Troppi tentativi sbagliati per questo account" | Aspettare il tempo indicato e riprovare |
 | La password nuova viene rifiutata | Il messaggio dice perché: meglio una frase o più parole che non stanno insieme |
 | Il codice a sei cifre viene rifiutato | L'ora del telefono deve essere automatica |
-| La richiesta d'accesso non compare sul telefono | Aprire l'app: compare da sola; altrimenti "Usa un codice" nel browser |
+| La richiesta d'accesso non compare sul telefono | Aprire l'app: compare da sola; altrimenti "Usa un altro metodo" nel browser |
 | Telefono collegato perso o cambiato | Un codice di riserva, poi si collega il nuovo; senza codici l'amministratore azzera la verifica |
 | Le notifiche non arrivano ad app chiusa | Avvisi sul telefono: sistemare le voci segnalate e fare la prova |
 | Le convocazioni arrivano ma non compaiono a schermo bloccato | Avvisi sul telefono, voce "Emergenze e convocazioni": toccarla e accendere "Mostra come pop-up" (o l'importanza alta) |

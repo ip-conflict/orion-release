@@ -556,7 +556,7 @@ function setupPasswordForm() {
 
             try {
                 await fetchApi('/api/users/change-password', {
-                    method: 'POST', body: JSON.stringify({ currentPassword: curr, newPassword: newP })
+                    method: 'POST', body: JSON.stringify({ currentPassword: curr, newPassword: newP, confirmPassword: confP })
                 });
                 fb.style.color = 'green'; fb.textContent = 'Password aggiornata con successo!';
                 pwdForm.reset();

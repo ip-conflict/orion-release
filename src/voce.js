@@ -47,6 +47,10 @@ const SILENZIO_MASSIMO_MS = 60_000;
 // rete persa senza chiusura, e il canale resterebbe occupato fino al ping, quasi un minuto.
 const SILENZIO_DIRETTA_MS = 5_000;
 const ETA_MASSIMA_MS = 24 * 3600_000;
+// Il ping stacca un telefono sparito in meno di un minuto: il resto lascia passare una galleria o un cambio di rete.
+const SOGLIA_NON_RAGGIUNGIBILE_MS = 2 * 60_000;
+const ultimoContattoApp = new Map();
+const avvioVoce = Date.now();
 const ECO_RITARDO_MS = 2_000;
 const MAX_TOKEN_PER_PERSONA = 3;
 // Un messaggio rimasto a metà tiene il suo audio in memoria fino a dieci minuti: senza tetto si
@@ -539,6 +543,12 @@ async function comando(ws, testo) {
             return;
         }
         case 'ciao': return mandaPersi(ws, Number(c.ultimo) || 0);
+        // Non disturbare o silenzioso di Android: solo il telefono lo sa, la sala lo vede fra i non raggiungibili.
+        case 'telefono': {
+            if (typeof c.muto !== 'boolean' || !ws.voce.app) return;
+            ws.voce.telefonoMuto = c.muto;
+            return;
+        }
         case 'cuffie': {
             if (!Array.isArray(c.canali)) return;
             ws.voce.cuffie = new Set(c.canali.map(String).filter(id => ws.voce.canali.has(id)));
@@ -600,6 +610,19 @@ function inFila(ws, lavoro) {
     });
 }
 
+// Solo chi è in una squadra operativa: per gli altri la sala non si aspetta di trovarli.
+function motivoNonRaggiungibile(p, telefoniApp, conApp) {
+    if (!p.squadra || p.squadra.coc) return null;
+    const stato = statoVoceDi(p);
+    if (stato === 'assente') return 'assente';
+    if (telefoniApp.has(p.id)) {
+        if (stato === 'non_disturbare') return 'non_disturbare';
+        return telefoniApp.get(p.id) ? 'telefono_muto' : null;
+    }
+    if (!conApp.has(p.id) && !ultimoContattoApp.has(p.id)) return 'senza_app';
+    return Date.now() - (ultimoContattoApp.get(p.id) || avvioVoce) > SOGLIA_NON_RAGGIUNGIBILE_MS ? 'scollegata' : null;
+}
+
 async function collegato(ws) {
     ws.vivo = true;
     let pronto;
@@ -611,6 +634,7 @@ async function collegato(ws) {
     ws.on('close', () => {
         const t = ws.voce.trasmissione;
         if (t && !t.chiusa) sospendiTrasmissione(t);
+        if (ws.voce.app) ultimoContattoApp.set(ws.voce.userId, Date.now());
         presenzeCambiate();
     });
     ws.on('error', (e) => logger.warn(`[Voce] Errore sul collegamento di ${ws.voce.userId}: ${e.message}`));
@@ -916,6 +940,31 @@ async function canaliDellaRichiesta(req) {
     return { profilo, canali: new Map(canaliDi(profilo, contesto).map(c => [c.id, c])) };
 }
 
+// I membri si vedono come nella pagina Canali radio; in emergenza chi è in squadra ha i permanenti in pausa.
+async function permanentiDellaSala(io, collegamento, inEmergenza) {
+    const miei = io.permanenti || [];
+    if (!miei.length) return [];
+    const { rows } = await pool.query(
+        `SELECT m.canale_id, m.user_id, m.responsabile, c.conservazione_giorni, c.scade_il
+           FROM voce_canali_membri m JOIN voce_canali c ON c.id = m.canale_id
+          WHERE m.canale_id = ANY($1::int[])`, [miei.map(c => c.id)]);
+    const profili = await leggiProfili(pool, [...new Set(rows.map(r => r.user_id))]);
+    return miei.map(c => {
+        const righe = rows.filter(r => r.canale_id === c.id);
+        const membri = righe.map(r => profili.get(r.user_id)).filter(p => p?.attivo).map(p => ({
+            id: p.id, nome: p.nome,
+            responsabile: righe.find(r => r.user_id === p.id).responsabile === true,
+            collegato: collegamento.get(p.id) || null,
+            stato: statoVoceDi(p),
+            in_pausa: inEmergenza && !!p.squadra && !p.squadra.coc
+        })).sort((a, b) => Number(b.responsabile) - Number(a.responsabile) || a.nome.localeCompare(b.nome, 'it'));
+        return {
+            canale: canalePermanente(c.id), id: c.id, nome: c.nome, responsabile: c.responsabile === true,
+            conservazione_giorni: righe[0]?.conservazione_giorni ?? null, scade_il: righe[0]?.scade_il ?? null, membri
+        };
+    });
+}
+
 export function registraRotteVoce(app, { notifiche = null } = {}) {
     notificheVoce = notifiche;
     async function soloSeAcceso(req, res, next) {
@@ -1142,15 +1191,21 @@ export function registraRotteVoce(app, { notifiche = null } = {}) {
 
     // La pagina Sala radio: le squadre con quello che stanno facendo, le persone da chiamare e chi
     // ha la voce accesa. Chi è collegato si legge dai collegamenti, non dal database.
+    // Fuori dall'emergenza la sala mostra solo i canali permanenti di cui chi guarda fa parte.
     app.get('/api/voce/sala', soloSeAcceso, async (req, res) => {
         try {
-            const io = await diSalaLaRichiesta(req);
-            if (!io) return res.status(403).json({ message: 'La sala radio è per chi fa la sala.' });
+            const io = await profiloDi(req);
+            const ruolo = io ? ruoloVoce(io) : {};
+            if (!ruolo.sala && !ruolo.coordinatore) return res.status(403).json({ message: 'La sala radio è per chi fa la sala.' });
             const emergenza = activeEmergency;
             const collegamento = new Map();
             for (const ws of collegati()) {
                 const prima = collegamento.get(ws.voce.profilo.id);
                 collegamento.set(ws.voce.profilo.id, prima === 'app' || ws.voce.app ? 'app' : 'web');
+            }
+            const permanenti = (await moduloCanaliAcceso()) ? await permanentiDellaSala(io, collegamento, !!emergenza) : [];
+            if (!emergenza) {
+                return res.json({ emergenza: false, canali_squadra: false, squadre: [], coordinatori: [], capisquadra: [], recenti: [], rubrica: [], permanenti, gestisce_canali: haPermesso(req, 'voce.canali') });
             }
             const { rows: inSquadra } = await pool.query(
                 `SELECT DISTINCT u.id FROM squadra_membri sm JOIN users u ON u.username = sm.username
@@ -1158,10 +1213,17 @@ export function registraRotteVoce(app, { notifiche = null } = {}) {
             const profili = await leggiProfili(pool, [...new Set([...inSquadra.map(r => r.id), ...collegamento.keys()])]);
             const diretti = await leggiDiretti(pool, emergenza.id);
             const aperti = new Set(diretti.map(d => d.user_id));
+            const telefoniApp = new Map();
+            for (const ws of collegati()) if (ws.voce.app) telefoniApp.set(ws.voce.profilo.id, ws.voce.telefonoMuto === true);
+            // Un telefono che ha fatto l'accesso all'app ha un token degli avvisi valido.
+            const conApp = new Set((await pool.query(
+                'SELECT DISTINCT user_id FROM token_avvisi WHERE scade_il > NOW() AND user_id = ANY($1::int[])', [inSquadra.map(r => r.id)])).rows.map(r => r.user_id));
+            const nonRaggiungibile = (p) => motivoNonRaggiungibile(p, telefoniApp, conApp);
             const persona = (p) => ({
                 id: p.id, nome: p.nome, ruolo: nomeRuoloVoce(p),
                 squadra: p.squadra && !p.squadra.coc ? p.squadra.nome_radio : null,
                 collegato: collegamento.get(p.id) || null,
+                non_raggiungibile: nonRaggiungibile(p),
                 diretto: p.id !== io.id && riceveDiretti(p),
                 canale: aperti.has(p.id) ? canaleDiretto(p.id) : null
             });
@@ -1182,7 +1244,7 @@ export function registraRotteVoce(app, { notifiche = null } = {}) {
                     stato: i ? ETICHETTA_STATO_SQUADRA[i.stato] || i.stato : 'libera',
                     dove: i ? (i.location_address || i.title || '').trim() || null : null,
                     membri: tutti.filter(p => p.squadra?.id === s.id)
-                        .map(p => ({ id: p.id, nome: p.nome, caposquadra: p.squadra.caposquadra, collegato: collegamento.get(p.id) || null }))
+                        .map(p => ({ id: p.id, nome: p.nome, caposquadra: p.squadra.caposquadra, collegato: collegamento.get(p.id) || null, non_raggiungibile: nonRaggiungibile(p) }))
                 };
             });
 
@@ -1197,7 +1259,10 @@ export function registraRotteVoce(app, { notifiche = null } = {}) {
                 coordinatori: coordinatori.map(persona),
                 capisquadra: capisquadra.map(persona),
                 recenti: recenti.map(persona),
-                rubrica: tutti.filter(p => p.id !== io.id).map(persona)
+                rubrica: tutti.filter(p => p.id !== io.id).map(persona),
+                emergenza: true,
+                permanenti,
+                gestisce_canali: haPermesso(req, 'voce.canali')
             });
         } catch (e) {
             logger.error('Errore GET /api/voce/sala:', e);

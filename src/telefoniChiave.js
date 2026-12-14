@@ -208,7 +208,7 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
                 await client.query(
                     `INSERT INTO prese_visione (user_id, persona, versione, impronta_testi, canale) VALUES ($1, $2, $3, $4, 'app')`,
                     [u.id, `${[u.nome, u.cognome].filter(Boolean).join(' ') || u.username} (${u.username})`, versioneInformativa, impronta]);
-                await chiudiSessioni(u.id, client);
+                await chiudiSessioni(u.id, client, { tieniTelefoniChiave: true });
                 return conTelefono ? collegaTelefono(client, u, telefono) : {};
             });
             if (esito.errore) return res.status(400).json({ message: esito.errore, campo: conTelefono ? 'telefono' : undefined });
@@ -217,7 +217,7 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
             if (esito.id) registraAudit(req, 'mfa.telefono_collegato', { tipo: 'utente', id: u.id, dettagli: { telefono: esito.id, attivazione: true } });
             logger.info(`[Attivazione] ${u.username} ha attivato l'account dall'app${esito.id ? ' collegando il telefono' : ''}.`);
             if (u.mfa_attiva) return res.json({ username: u.username, accedi: true, message: 'Password salvata: ora accedi.' });
-            const { token: sessione, principale, ruoliUtente } = emettiSessione(res, u, u.ruoli, { mfa: !!esito.id });
+            const { token: sessione, principale, ruoliUtente } = emettiSessione(res, u, u.ruoli, { mfa: !!esito.id, telefono: esito.id ?? null });
             res.json({
                 message: 'Account attivato', userId: u.id, username: u.username, role: principale, ruoli: ruoliUtente,
                 permessi: await permessiDellaPersona(u.id, ruoliUtente), token: sessione,
@@ -305,7 +305,7 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
             const utente = await leggiUtente(sfida.userId);
             if (!utente?.is_active) return res.status(403).json({ message: 'Il tuo account è sospeso. Contatta la segreteria.' });
             await pool.query('UPDATE telefoni_chiave SET usato_il = NOW() WHERE id = $1', [t.id]);
-            return accessoVerificato(req, res, sfida, utente);
+            return accessoVerificato(req, res, sfida, utente, {}, { telefono: t.id });
         } catch (e) {
             logger.error('[Telefoni] Errore nell\'accesso con la chiave:', e);
             res.status(500).json({ message: 'Errore interno del server.' });
@@ -325,7 +325,7 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
             if (utente.mfa_attiva) return res.status(409).json({ message: "La verifica è già attiva: rifai l'accesso.", sfida_scaduta: true });
             const esito = await inTransazione(async (client) => {
                 const collegato = await collegaTelefono(client, utente, telefono || {});
-                if (!collegato.errore) await chiudiSessioni(utente.id, client);
+                if (!collegato.errore) await chiudiSessioni(utente.id, client, { tieniTelefoniChiave: true });
                 return collegato;
             });
             if (esito.errore) return res.status(400).json({ message: esito.errore });
@@ -333,7 +333,7 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
             req.user = { id: utente.id, username: utente.username };
             registraAudit(req, 'mfa.telefono_collegato', { tipo: 'utente', id: utente.id, dettagli: { telefono: esito.id, al_primo_accesso: true } });
             avvisaNuovoTelefono(notifiche, utente, telefono?.nome);
-            return accessoVerificato(req, res, sfida, utente, { telefono: esito.id, codici_riserva: esito.codici });
+            return accessoVerificato(req, res, sfida, utente, { telefono: esito.id, codici_riserva: esito.codici }, { telefono: esito.id });
         } catch (e) {
             logger.error('[Telefoni] Errore nel collegare il telefono all\'accesso:', e);
             res.status(500).json({ message: 'Errore interno del server.' });
@@ -396,6 +396,8 @@ export function registraRotteConfermeTelefono(app, { notifiche }) {
             c.stato = 'approvata';
             c.telefono = t.id;
             await pool.query('UPDATE telefoni_chiave SET usato_il = NOW() WHERE id = $1', [t.id]);
+            // La firma prova che chi tiene questo token ha anche la chiave.
+            await pool.query('UPDATE token_avvisi SET telefono_chiave_id = $2 WHERE id = $1', [utente.token_id, t.id]);
             res.json({ message: 'Accesso confermato.' });
         } catch (e) {
             logger.error('[Telefoni] Errore nella risposta alla conferma:', e);
@@ -434,8 +436,8 @@ export function registraRotteTelefoni(app, { notifiche }) {
             let token = null;
             // Come all'attivazione con l'app dei codici: le altre sessioni sono nate senza verifica.
             if (esito.codici) {
-                await chiudiSessioni(req.user.id);
-                token = emettiSessione(res, req.user, req.user.ruoli, { mfa: true }).token;
+                await chiudiSessioni(req.user.id, pool, { tieniTelefoniChiave: true });
+                token = emettiSessione(res, req.user, req.user.ruoli, { mfa: true, telefono: esito.id }).token;
             }
             res.status(201).json({ message: 'Telefono collegato.', telefono: esito.id, codici_riserva: esito.codici, token });
         } catch (e) {

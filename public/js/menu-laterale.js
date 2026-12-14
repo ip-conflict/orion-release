@@ -11,6 +11,7 @@
     // resta nascosta.
     const VOCI = [
         ['sidebar-centro', '/centro-operativo.html', 'fa-tachometer-alt', 'Centro Operativo', () => true],
+        ['sidebar-sala-radio', '/sala-radio.html', 'fa-headset', 'Sala radio', (m) => m.voce && !esterno() && puo('voce.sala', 'emergenze.apertura')],
         ['sidebar-segreteria', '/admin-segreteria.html', 'fa-folder-open', 'Segreteria', (m) => m.segreteria && puo('volontari.sanitario', 'volontari.anagrafica')],
         ['sidebar-magazzino', '/magazzino.html', 'fa-boxes-stacked', 'Magazzino', (m) => m.magazzino && !esterno()],
         ['sidebar-teams', '/admin/squadre.html', 'fa-truck-pickup', 'Squadre', () => !esterno()],
@@ -130,6 +131,7 @@
                 magazzino: String(impostazioni.magazzino_enabled) === 'true',
                 funzioni: String(impostazioni.funzioni_enabled) === 'true',
                 attivita: String(impostazioni.attivita_enabled) !== 'false',
+                voce: String(impostazioni.voce_enabled) === 'true',
                 canaliRadio: String(impostazioni.voce_enabled) === 'true' && String(impostazioni.voce_canali_enabled) === 'true'
             };
             mostra(moduli);

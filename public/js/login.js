@@ -91,6 +91,12 @@ function paginaChiesta() {
 async function primaPagina(data) {
     const ruoli = Array.isArray(data.ruoli) && data.ruoli.length ? data.ruoli : [data.role];
     if (ruoli.includes('admin') || ruoli.includes('esterno')) return '/centro-operativo.html';
+    // Chi fa solo la radio entra direttamente in sala, con o senza emergenza.
+    const soloRadio = ruoli.includes('operatore_radio') && ruoli.every(r => r === 'operatore_radio' || r === 'volontario');
+    if (soloRadio) {
+        const voce = await fetch('/api/branding/settings').then(r => r.json()).catch(() => ({}));
+        if (String(voce.voce_enabled) === 'true') return '/sala-radio.html';
+    }
     try {
         const r = await fetch('/api/emergencies/status', { headers: data.token ? { Authorization: `Bearer ${data.token}` } : {}, credentials: 'same-origin' });
         const stato = await r.json();
@@ -109,7 +115,7 @@ function abilitaAccesso(si) {
     loginForm.querySelector('button[type=submit]').disabled = !si;
 }
 
-const VISTE = ['login-form', 'forgot-password-form', 'mfa-form', 'mfa-telefono', 'mfa-attiva-form', 'mfa-codici', 'primo-accesso-fatto'];
+const VISTE = ['login-form', 'forgot-password-form', 'mfa-form', 'mfa-telefono', 'mfa-scegli', 'mfa-attiva-form', 'mfa-codici', 'primo-accesso-fatto'];
 function mostraVista(vista) {
     if (vista?.id !== 'mfa-telefono') fermaAttesaTelefono();
     for (const id of VISTE) {
@@ -124,6 +130,19 @@ function mostraVista(vista) {
 let sfidaMfa = null;
 let usernameMfa = '';
 let attesaTelefono = null;
+// Metodi che la persona ha, saputi solo dopo la password giusta.
+let metodiMfa = { telefono: false, app: false, riserva: true };
+
+// L'ultimo metodo usato si ricorda su questo browser, per persona: il server non lo sa e
+// accetta comunque tutti i metodi che la persona ha. Il codice di riserva non si ricorda,
+// è un ripiego.
+const chiaveMetodo = (username) => `orion.mfaMetodo.${String(username || '').toLowerCase()}`;
+function ultimoMetodo(username) {
+    try { return localStorage.getItem(chiaveMetodo(username)); } catch { return null; }
+}
+function ricordaMetodo(username, metodo) {
+    try { localStorage.setItem(chiaveMetodo(username), metodo); } catch { /* si ripropone quello di serie */ }
+}
 
 function messaggioMfa(id, testo, errore = true) {
     const el = document.getElementById(id);
@@ -147,7 +166,8 @@ function tornaAllAccesso(testo) {
 
 function chiediMfa(data, username) {
     sfidaMfa = data.sfida;
-    usernameMfa = username;
+    // Il server rimanda lo username anche a chi è entrato con l'email.
+    usernameMfa = data.username || username;
     if (data.mfa === 'attivazione') {
         OrionMfa.disegnaQr(document.getElementById('mfa-attiva-qr'), data.uri, data.segreto);
         document.getElementById('mfa-attiva-codice').value = '';
@@ -155,18 +175,38 @@ function chiediMfa(data, username) {
         mostraVista(document.getElementById('mfa-attiva-form'));
         document.getElementById('mfa-attiva-codice').focus();
     } else {
-        if (data.totp === false) document.getElementById('mfa-spiega').textContent = 'Scrivi uno dei codici di riserva.';
-        document.getElementById('mfa-al-telefono').hidden = !(data.telefoni > 0);
-        if (data.telefoni > 0) return confermaSulTelefono();
-        mostraCodice();
+        metodiMfa = { telefono: data.telefoni > 0, app: data.totp !== false, riserva: true };
+        const ultimo = ultimoMetodo(usernameMfa);
+        const metodo = (ultimo === 'telefono' || ultimo === 'app') && metodiMfa[ultimo] ? ultimo
+            : metodiMfa.telefono ? 'telefono' : metodiMfa.app ? 'app' : 'riserva';
+        usaMetodo(metodo);
     }
 }
 
-function mostraCodice() {
-    document.getElementById('mfa-codice').value = '';
+function usaMetodo(metodo) {
+    if (metodo === 'telefono' && metodiMfa.telefono) return confermaSulTelefono();
+    mostraCodice(metodo === 'app' && metodiMfa.app ? 'app' : 'riserva');
+}
+
+function scegliMetodo() {
+    for (const b of document.querySelectorAll('#mfa-scegli [data-metodo]')) b.hidden = !metodiMfa[b.dataset.metodo];
+    mostraVista(document.getElementById('mfa-scegli'));
+    document.querySelector('#mfa-scegli [data-metodo]:not([hidden])')?.focus();
+}
+
+function mostraCodice(modo = 'app') {
+    const campo = document.getElementById('mfa-codice');
+    const app = modo === 'app';
+    document.getElementById('mfa-spiega').textContent = app
+        ? "Apri l'app di autenticazione sul telefono e scrivi il codice di sei cifre di ORION."
+        : 'Scrivi uno dei codici di riserva (dieci caratteri). Ognuno vale una volta.';
+    document.getElementById('mfa-codice-etichetta').textContent = app ? 'Codice' : 'Codice di riserva';
+    campo.inputMode = app ? 'numeric' : 'text';
+    campo.placeholder = app ? '123456' : 'ABCDE-FGHIJ';
+    campo.value = '';
     messaggioMfa('mfa-messaggio', '');
     mostraVista(document.getElementById('mfa-form'));
-    document.getElementById('mfa-codice').focus();
+    campo.focus();
 }
 
 function fermaAttesaTelefono() {
@@ -213,6 +253,7 @@ async function controllaTelefono() {
         }
         if (r.ok) {
             sfidaMfa = null;
+            ricordaMetodo(usernameMfa, 'telefono');
             return entra(data, usernameMfa);
         }
         if (data.sfida_scaduta) return tornaAllAccesso(data.message);
@@ -225,8 +266,8 @@ async function controllaTelefono() {
 }
 
 document.getElementById('mfa-telefono-di-nuovo').addEventListener('click', confermaSulTelefono);
-document.getElementById('mfa-al-codice').addEventListener('click', (e) => { e.preventDefault(); mostraCodice(); });
-document.getElementById('mfa-al-telefono').addEventListener('click', (e) => { e.preventDefault(); confermaSulTelefono(); });
+document.querySelectorAll('[data-mfa-altro]').forEach(a => a.addEventListener('click', (e) => { e.preventDefault(); scegliMetodo(); }));
+document.querySelectorAll('#mfa-scegli [data-metodo]').forEach(b => b.addEventListener('click', () => usaMetodo(b.dataset.metodo)));
 
 async function inviaCodiceMfa(modulo, campo, idMessaggio) {
     const codice = document.getElementById(campo).value.trim();
@@ -247,6 +288,8 @@ async function inviaCodiceMfa(modulo, campo, idMessaggio) {
             return;
         }
         sfidaMfa = null;
+        // Il server accetta i due tipi di codice nello stesso campo: conta quello usato davvero.
+        if (modulo.id === 'mfa-form' && !Number.isInteger(data.codici_riserva_rimasti)) ricordaMetodo(usernameMfa, 'app');
         if (Array.isArray(data.codici_riserva) && data.codici_riserva.length) {
             OrionMfa.mostraCodici(document.getElementById('mfa-codici-contenuto'), data.codici_riserva);
             mostraVista(document.getElementById('mfa-codici'));
@@ -394,7 +437,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     campo.addEventListener('input', () => { nonSeiTu.hidden = true; }, { once: true });
     document.getElementById('cambia-utente').addEventListener('click', (e) => {
         e.preventDefault();
-        try { localStorage.removeItem(ULTIMO_UTENTE); } catch { /* niente */ }
+        try {
+            localStorage.removeItem(ULTIMO_UTENTE);
+            // Su un computer di tanti non resta nemmeno come si è verificato chi c'era prima.
+            Object.keys(localStorage).filter(k => k.startsWith('orion.mfaMetodo.')).forEach(k => localStorage.removeItem(k));
+        } catch { /* niente */ }
         campo.value = '';
         nonSeiTu.hidden = true;
         campo.focus();

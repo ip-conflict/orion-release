@@ -54,10 +54,12 @@ const scrivi = (chiave, valore) => {
 const cuffieSpente = new Set(leggi(CHIAVE_CUFFIE, []));
 // Senza scelta per postazione: il tasto lo decide l'amministratore per tutti (voce_tasto).
 const tasti = { parla: 'F9', ricevuto: 'F8' };
-// La pagina Sala radio usa lo stesso collegamento con un'altra vista: lì tasto, barra e pedale parlano sempre sul Generale.
+// La pagina Sala radio usa lo stesso collegamento con un'altra vista: lì tasto, barra e pedale parlano sul canale
+// del tasto grande, il Generale in emergenza, e tiene anche i canali permanenti.
 const modoSala = document.body.dataset.voce === 'sala-radio';
 let vista = null;
-export const sala = { coda: 'subito' };
+export const sala = { coda: 'subito', canaleTasto: () => 'generale' };
+const canaliDaTenere = (canali) => (modoSala ? canali : canali.filter(c => c.tipo !== 'permanente'));
 const aMano = (meta) => modoSala && sala.coda === 'a_mano' && meta.priorita !== 'emergenza';
 // Con la sala radio aperta in un'altra scheda dello stesso browser, il centro operativo tace: si sentirebbe tutto due volte.
 const SALA_VIVA_MS = 5_000;
@@ -120,11 +122,12 @@ async function verifica() {
         return;
     }
     const dati = risposta.ok ? await risposta.json().catch(() => null) : null;
-    // I canali permanenti si usano dall'app; qui la voce è quella dell'emergenza.
-    const disponibile = !!dati?.attiva && !!dati.emergenza && (!modoSala || !!(dati.ruolo?.sala || dati.ruolo?.coordinatore));
+    // Nel centro operativo la voce è quella dell'emergenza; la sala radio ha anche i canali permanenti, fuori dall'emergenza.
+    const faLaSala = !!(dati?.ruolo?.sala || dati?.ruolo?.coordinatore);
+    const disponibile = !!dati?.attiva && (modoSala ? faLaSala : !!dati.emergenza);
     vista?.verificata?.(dati);
     const link = document.getElementById('sala-radio-btn');
-    if (link) link.hidden = !(dati?.attiva && dati.emergenza && (dati.ruolo?.sala || dati.ruolo?.coordinatore));
+    if (link) link.hidden = !(dati && !dati.modulo_spento && faLaSala);
     if (disponibile && !stato.disponibile) {
         stato.disponibile = true;
         stato.utente = { ...dati.ruolo };
@@ -213,14 +216,14 @@ function gestisci(m) {
         case 'stato':
             stato.utente = { ...stato.utente, ...m.utente };
             stato.emergenza = m.emergenza;
-            stato.canali = new Map(m.canali.filter(c => c.tipo !== 'permanente').map(c => [c.id, c]));
+            stato.canali = new Map(canaliDaTenere(m.canali).map(c => [c.id, c]));
             stato.parola = m.parola || {};
             if (!stato.selezionato || !stato.canali.has(stato.selezionato)) stato.selezionato = primoCanale();
             mandaCuffie();
             if (pannello && !modoSala && fisso() !== document.body.classList.contains('voce-fissa')) apriPannello(fisso() || stato.aperto);
             break;
         case 'canali':
-            stato.canali = new Map(m.canali.filter(c => c.tipo !== 'permanente').map(c => [c.id, c]));
+            stato.canali = new Map(canaliDaTenere(m.canali).map(c => [c.id, c]));
             if (!stato.canali.has(stato.selezionato)) stato.selezionato = primoCanale();
             mandaCuffie();
             break;
@@ -341,7 +344,7 @@ function primoCanale() {
 }
 
 function ordineCanali() {
-    const peso = { generale: 0, squadra: 1, diretto: 2, avviso: 3 };
+    const peso = { generale: 0, squadra: 1, diretto: 2, avviso: 3, permanente: 4 };
     return [...stato.canali.values()]
         .filter(c => c.tipo !== 'avviso')
         .sort((a, b) => peso[a.tipo] - peso[b.tipo] || String(a.nome).localeCompare(String(b.nome), 'it'));
@@ -542,7 +545,7 @@ document.addEventListener('keydown', (e) => {
     if (!stato.disponibile || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key === tasti.parla || tastoGenerale(e)) {
         e.preventDefault();
-        if (!e.repeat) iniziaTrasmissione(modoSala ? 'generale' : stato.selezionato);
+        if (!e.repeat) iniziaTrasmissione(modoSala ? sala.canaleTasto() : stato.selezionato);
     } else if (e.key === tasti.ricevuto && diSala()) {
         e.preventDefault();
         if (!e.repeat && stato.ultimoAscoltato) confermaRicevuto(stato.ultimoAscoltato);

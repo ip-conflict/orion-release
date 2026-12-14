@@ -282,7 +282,7 @@ export function registraRottePubbliche(app) {
                 'UPDATE users SET password = $1, reset_token = NULL, reset_token_expires = NULL WHERE id = $2',
                 [newPasswordHash, id]
             );
-            await chiudiSessioni(id);
+            await chiudiSessioni(id, pool, { tieniTelefoniChiave: true });
 
             res.status(200).json({ message: 'Password aggiornata con successo.', username: user.username });
         } catch (error) {

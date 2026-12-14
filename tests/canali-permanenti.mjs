@@ -143,6 +143,10 @@ try {
     const elenco = (await chiama('/api/voce/canali-permanenti', { token: admin })).corpo?.canali?.find(c => c.id === canaleId);
     verifica('chi gestisce vede chi c\'è, non i messaggi', elenco?.membri?.length === 2 && elenco.sono_membro === false && !JSON.stringify(elenco).includes('trascrizione'));
 
+    const salaGestore = await chiama('/api/voce/sala', { token: gestore.token });
+    verifica('senza emergenza la sala radio si apre a chi coordina, solo con i canali di cui fa parte', salaGestore.stato === 200
+        && salaGestore.corpo?.emergenza === false && salaGestore.corpo.permanenti?.length === 0 && salaGestore.corpo.gestisce_canali === true, salaGestore.corpo);
+    verifica('a un volontario membro del canale no', (await chiama('/api/voce/sala', { token: anna.token })).stato === 403);
     verifica('il non disturbare dura al massimo una settimana', (await chiama('/api/voce/mio-stato', { method: 'PUT', token: bruno.token, body: { stato: 'non_disturbare', fino: new Date(Date.now() + 30 * 86400000).toISOString() } })).stato === 400);
     await chiama('/api/voce/mio-stato', { method: 'PUT', token: bruno.token, body: { stato: 'non_disturbare', fino: new Date(Date.now() + 3600000).toISOString() } });
     verifica('il telefono sa che è in non disturbare', !!(await B.aspetta(m => m.t === 'mio_stato' && m.stato === 'non_disturbare')));

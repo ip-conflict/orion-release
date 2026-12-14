@@ -49,8 +49,10 @@ dal telefono. Con l'app ORION collegata, la pagina mostra un numero e sul
 telefono arriva la richiesta: si tocca lo stesso numero e si conferma con
 impronta o PIN, e la pagina entra da sola. Senza l'app (per esempio con un
 iPhone) si usa un codice di sei cifre preso da un'app per i codici a tempo
-(Google Authenticator, Microsoft Authenticator, Aegis, FreeOTP); "Usa un
-codice" passa dall'una all'altra. È obbligatoria per gli amministratori e per
+(Google Authenticator, Microsoft Authenticator, Aegis, FreeOTP). Chi ha più
+di un metodo ritrova quello usato l'ultima volta da quel browser; "Usa un
+altro metodo" mostra gli altri (conferma sul telefono, codice dell'app, codice
+di riserva) e si cambia quante volte si vuole. È obbligatoria per gli amministratori e per
 chi gestisce visite mediche e corsi; per gli altri si attiva dall'app o dal
 profilo. All'attivazione si ricevono dieci codici di riserva, da conservare
 lontano dal telefono: ognuno vale una volta, al posto della conferma.
@@ -508,10 +510,14 @@ Chrome, Edge o Firefox recente; un browser più vecchio può solo ascoltare.
 
 Chi fa la sala radio per tutto il turno ha una pagina sua, a schermo intero,
 che risponde a due domande: chi mi sta parlando, e chi mi sentirà se premo.
-Si apre dal centro operativo con il pulsante **Sala radio** in alto, accanto a
-Funzioni e Rubrica, oppure con il quadratino con la freccia nella testata del
-pannello di Orion Voice; tutti e due compaiono a emergenza aperta per chi fa
-la sala, e la pagina si apre in una scheda sua. Il pulsante in alto a destra
+Si apre dalla voce **Sala radio** del menu, subito sotto Centro operativo,
+oppure dal centro operativo con il pulsante **Sala radio** in alto, accanto a
+Funzioni e Rubrica, che la apre in una scheda sua; a emergenza aperta c'è anche
+il quadratino con la freccia nella testata del pannello di Orion Voice. La voce
+del menu e il pulsante ci sono sempre, anche senza emergenza, per chi fa la
+sala: l'Operatore radio, il Coordinatore e l'Amministratore. Chi ha solo il
+ruolo Operatore radio, o Operatore radio e Volontario, entrando nella web app
+arriva direttamente in sala radio. Il pulsante in alto a destra
 della pagina la mette a tutto schermo. È scura di serie, perché la sala sta spesso in penombra; dalle
 impostazioni (il pulsante con i cursori) si passa al tema chiaro.
 
@@ -524,7 +530,11 @@ storico.
 Sotto ci sono due colonne. I **canali**: in cima il **Generale**, che si
 tocca per tornarci da qualunque scelta ed è segnato quando non si è scelto
 niente, poi una riga per squadra con quello che sta facendo ("Sul posto · via dei Mulini"), quanti telefoni hanno la voce
-accesa e quanti messaggi nessuno ha ancora ascoltato; e le **persone**: in cima
+accesa, quanti messaggi nessuno ha ancora ascoltato e, in rosso con il
+triangolo, quanti membri non sono raggiungibili (passandoci sopra si leggono
+nomi e motivi: senza ORION Mobile, app non collegata da più di due minuti,
+radio assente o in non disturbare, telefono in Non disturbare o silenzioso; la
+stessa scritta compare sotto la persona); e le **persone**: in cima
 i coordinatori, poi i capisquadra, poi i recenti, cioè le persone con cui la
 sala ha aperto un canale diretto. Un clic su una squadra o una persona la
 **sceglie**: a destra compare il suo riquadro-tasto, viola per le persone e
@@ -543,7 +553,9 @@ Sotto il riquadro c'è lo **storico** del canale scelto, o del Generale se non
 c'è scelta: chi, ora, durata, la trascrizione se c'è, il tasto per
 riascoltare e "Ricevuto". I messaggi della sala hanno il bordo viola.
 
-In fondo, sempre, c'è il tasto blu **PARLA SUL GENERALE**: lo sentono tutti.
+In fondo, sempre, c'è il tasto blu **PARLA SUL GENERALE**: lo sentono tutti
+(fuori dall'emergenza diventa il tasto del canale permanente, come si legge
+più sotto).
 La barra spaziatrice e il tasto PARLA delle postazioni (F9 o quello scelto
 dall'amministratore, a cui si assegna anche il pedale) parlano sempre sul
 Generale, qualunque sia la scelta: il canale non cambia mai da solo, e per
@@ -573,8 +585,28 @@ diretti più bassi e da un lato della cuffia, così si capisce da dove arriva la
 voce prima di guardare lo schermo. Lato e volume si regolano nelle
 impostazioni, e valgono per quel browser.
 
-La sala radio e il centro operativo mostrano solo i canali dell'emergenza: i
-canali permanenti dei gruppi si usano dall'app.
+**Senza emergenza** la sala radio serve per i canali permanenti dei gruppi di
+cui si fa parte. In testata si legge "Nessuna emergenza aperta · canali
+permanenti". A sinistra ci sono i propri canali, in verde acqua, con quanti
+membri sono collegati e quanti messaggi nessuno ha ancora ascoltato; al centro
+i membri del canale scelto, collegati e no, con il loro stato (in ascolto, non
+disturbare, assente) e se sono dall'app o dal web; a destra la durata dei
+messaggi, il pulsante "Gestisci" per chi ne è responsabile o gestisce i canali,
+e lo storico. Il tasto grande in fondo diventa verde acqua, **PARLA SU** e il
+nome del canale, e dice quanti lo sentono subito; barra spaziatrice, tasto
+PARLA e pedale parlano su quel canale. All'inizio è scelto il canale di casa.
+I canali di cui non si fa parte non compaiono e non si sentono, nemmeno a chi
+li gestisce. Chi non è in nessun canale trova la pagina vuota, con l'invito a
+entrare in un canale da Canali radio; si accende da sola quando si apre
+un'emergenza.
+
+**Con l'emergenza aperta** la sala è quella descritta sopra; i propri canali
+permanenti stanno sotto le squadre, nella fascia "I miei canali permanenti".
+Si scelgono come una squadra e hanno il loro riquadro-tasto, verde acqua. I
+loro messaggi hanno la priorità normale e aspettano dietro al traffico
+dell'emergenza, e chi è in squadra non li sente finché l'emergenza è aperta.
+Il centro operativo mostra solo i canali dell'emergenza. Una postazione web
+non ha gli stati dell'app: con la sala radio aperta si sente tutto.
 
 Due postazioni con la sala radio aperta sentono tutte e due tutto. Se nello
 stesso browser sono aperti la sala radio e il centro operativo, il centro
@@ -1027,7 +1059,7 @@ intero.
 | Coordinatore | Aprire e chiudere emergenze, archivio, piano sulla mappa, funzioni di supporto, organizzare attività, fare la sala radio, gestire i canali radio permanenti, vedere dall'app i tesserini dei volontari |
 | Segreteria | Anagrafica e tesserini, visite mediche e corsi, vedere dall'app i tesserini dei volontari |
 | Magazziniere | Gestire il magazzino, consegnare e far rientrare materiale |
-| Operatore radio | Fare la sala radio in emergenza (tutti i canali, Generale e avvisi) senza essere nella squadra COC e senza aprire emergenze |
+| Operatore radio | Fare la sala radio in emergenza (tutti i canali, Generale e avvisi) senza essere nella squadra COC e senza aprire emergenze, e fuori dall'emergenza sui canali permanenti di cui fa parte; entrando nella web app arriva in sala radio. Per creare e gestire i canali permanenti gli si dà in più "Gestire i canali permanenti" |
 | Amministratore | Tutto, più account, impostazioni, backup e aggiornamenti |
 | Esterno | Solo l'emergenza in corso |
 

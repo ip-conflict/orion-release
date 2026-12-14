@@ -1579,6 +1579,17 @@ Come per le password, i codici ancora in verifica contano come errori, così
 un'ondata di richieste mandate insieme su più sfide non scavalca il conto. Un'app che non conosce il secondo passo mostra il
 messaggio della risposta, che dice di aggiornarla.
 
+La risposta con la sfida dice anche quali metodi ha la persona (`telefoni`,
+`totp`; i codici di riserva ci sono sempre). La pagina d'accesso e l'app
+aprono l'ultimo metodo usato con successo da quel dispositivo, e "Usa un altro
+metodo" offre gli altri. L'ultimo metodo sta solo sul dispositivo
+(`localStorage` `orion.mfaMetodo.<username>` nel browser, le preferenze
+dell'app per server e username), mai sul server: la scelta cambia solo la
+schermata, la sfida resta la stessa con i suoi limiti, e il server accetta gli
+stessi fattori di prima. Il codice di riserva non diventa mai l'ultimo metodo.
+Se l'ultimo metodo è l'app dei codici la richiesta al telefono non parte da
+sola.
+
 Per gli amministratori è obbligatoria. A un amministratore senza verifica
 `/login` risponde `mfa: "attivazione"` con il segreto e l'indirizzo
 `otpauth://` da mostrare come QR: la verifica si attiva con il primo codice
@@ -2009,6 +2020,23 @@ di arrivare. Il token si revoca con l'uscita dall'app (`DELETE /api/app/avvisi`)
 con `chiudiSessioni` (cambio password) e con la sospensione o l'eliminazione
 della persona; al massimo tre per persona.
 
+Il token del telefono che fa da chiave fa eccezione, perché è il canale delle
+richieste di conferma dell'accesso: se sparisse, la persona dovrebbe riaprire
+l'app e rifare l'accesso prima di poter confermare dal telefono. Il token si
+lega alla chiave (`token_avvisi.telefono_chiave_id`) solo quando il telefono ha
+appena provato di averla: con una sessione nata dalla chiave (il campo `tel`
+del token di sessione, messo da `/api/accesso/chiave`, dall'attivazione e dal
+collegamento del telefono), con una conferma d'accesso firmata, o ereditandolo
+dal token precedente. `chiudiSessioni` lo lascia con `tieniTelefoniChiave`,
+che si usa solo dove la persona resta padrona dell'account: cambio della
+password propria o dal link, attivazione o cambio della verifica. La chiusura
+delle altre sessioni, che si usa anche per un telefono perso, il ripristino
+della password fatto da un amministratore, l'azzeramento della verifica, la
+sospensione e l'eliminazione tolgono tutto; scollegare il telefono toglie
+anche il suo token. L'app, quando
+la persona esce, tiene il token del telefono che fa da chiave e mostra solo le
+richieste di conferma finché non si rientra.
+
 Sul telefono il servizio "Avvisi attivi" (servizio in primo piano di tipo
 `specialUse`, con la notifica fissa sul canale di importanza minima) tiene il
 collegamento aperto anche ad app chiusa, riparte dopo un riavvio e dopo un
@@ -2219,6 +2247,7 @@ messaggio (4 byte), il numero del pacchetto (2 byte) e il pacchetto.
 | `ricevuto` (`id`) | | la conferma esplicita della sala |
 | `ciao` (`ultimo`) | `persi` | i messaggi arrivati mentre il client era scollegato |
 | `cuffie` (`canali`) | | i canali che una postazione di sala ascolta, per "nessuna postazione ascolta" |
+| `telefono` (`muto`) | | solo dall'app: il telefono è in Non disturbare o in silenzioso; parte all'apertura e a ogni cambio |
 
 Dal server arrivano anche `stato` all'apertura, `canali` quando cambiano,
 `parola` con chi sta parlando, `inizio` e `fine` di un messaggio in diretta,
@@ -2279,18 +2308,38 @@ La pagina Sala radio (`public/sala-radio.html`, `public/js/sala-radio.js`) non
 ha un collegamento suo: importa `public/js/voce-co.js`, che riconosce la pagina
 da `data-voce="sala-radio"` sul `body` e lascia il disegno alla vista che la
 pagina gli passa con `usaVista`. Il protocollo, la coda e l'audio restano uno
-solo. In quel modo la barra spaziatrice e il tasto PARLA parlano sempre su
-`generale`, le cuffie per canale non valgono (si sente tutto), e la pagina si
-apre solo per chi ha `sala` o `coordinatore` in `ruoloVoce`. `MotoreVoce`
+solo. In quel modo la barra spaziatrice e il tasto PARLA parlano sul canale
+che la vista dà con `sala.canaleTasto` (`generale` in emergenza, fuori il
+canale permanente mostrato), le cuffie per canale non valgono (si sente tutto),
+la vista tiene i canali `permanente:<id>` che il centro operativo scarta, e la
+pagina si apre solo per chi ha `sala` o `coordinatore` in `ruoloVoce`, anche
+senza emergenza. La voce Sala radio del menu (`public/js/menu-laterale.js`)
+compare con il modulo della voce acceso a chi ha `voce.sala` o
+`emergenze.apertura`, il pulsante nel centro operativo a chi ha `sala` o
+`coordinatore`; `primaPagina` in `public/js/login.js` manda in sala radio chi
+ha solo i ruoli `operatore_radio` e `volontario`, se la voce è accesa. `MotoreVoce`
 accetta due agganci che il centro operativo non usa: `posizione(meta)`, che dà
 a ogni voce un guadagno e un `StereoPanner` suoi, e `trattieni(voce)`, che
 tiene in coda un messaggio finché qualcun altro ha la parola. La pagina manda
 ogni due secondi un segnale su un `BroadcastChannel`, e il centro operativo
 dello stesso browser, sentendolo, smette di suonare. `GET /api/voce/sala`
-(solo per la sala) dà le squadre con lo stato dell'ultimo impegno e i membri,
-coordinatori, capisquadra, recenti (i diretti aperti, dal più nuovo) e la
-rubrica; chi è collegato, e se dall'app o dal web, si legge dai collegamenti
-del server, non dal database. Un canale diretto si apre con chi è in una
+(solo per la sala) dà `emergenza`, `gestisce_canali` e `permanenti`, i canali
+permanenti di cui chi chiede è membro, con durata, scadenza e membri (nome,
+responsabile, collegato dall'app o dal web, stato, `in_pausa` per chi è in
+squadra durante l'emergenza). Senza emergenza dà solo quelli, con gli elenchi
+dell'emergenza vuoti; con l'emergenza dà anche le squadre con lo stato
+dell'ultimo impegno e i membri, coordinatori, capisquadra, recenti (i diretti
+aperti, dal più nuovo) e la rubrica; chi è collegato, e se dall'app o dal web, si legge dai collegamenti
+del server, non dal database. Per chi è in una squadra non COC ogni persona
+porta anche `non_raggiungibile`, `null` o il motivo (`motivoNonRaggiungibile`
+in `src/voce.js`): `assente` e `non_disturbare` dallo stato della radio,
+`telefono_muto` da quello che l'app manda con `telefono`, `senza_app` se non ha
+nessun token degli avvisi valido, `scollegata` se l'app non ha la voce
+collegata da più di due minuti. Non serve un segnale periodico nuovo: il ping
+del server ogni 25 secondi chiude in meno di un minuto il collegamento di un
+telefono sparito, l'ora della chiusura sta in memoria (dopo un riavvio vale
+quella dell'avvio) e i due minuti lasciano passare una galleria o un cambio di
+rete. Un canale diretto si apre con chi è in una
 squadra non COC o con un coordinatore anche fuori dalle squadre
 (`riceveDiretti` in `src/voceCanali.js`), mai con sé stessi.
 

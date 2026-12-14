@@ -148,11 +148,12 @@ export const COSTO_BCRYPT = 12;
 
 // jwtid rende unici due accessi nello stesso secondo, che altrimenti si chiuderebbero a vicenda.
 // via: 'rinnovo' segna le sessioni nate dall'impronta, che non possono crearne un'altra (sessioni.js).
-export function emettiSessione(res, utente, ruoli, { mfa = false, via = null } = {}) {
+// telefono: la chiave con cui l'app ha appena provato chi è, per legarle il token degli avvisi.
+export function emettiSessione(res, utente, ruoli, { mfa = false, via = null, telefono = null } = {}) {
     const ruoliUtente = (ruoli && ruoli.length > 0) ? ruoli : [utente.role];
     const principale = ruoloPrincipale(ruoliUtente);
     // ems: l'emissione al millisecondo (iat conta i secondi), per tokenSuperato.
-    const token = jwt.sign({ id: utente.id, role: principale, ruoli: ruoliUtente, username: utente.username, ems: Date.now(), mfa: mfa === true, ...(via ? { via } : {}) },
+    const token = jwt.sign({ id: utente.id, role: principale, ruoli: ruoliUtente, username: utente.username, ems: Date.now(), mfa: mfa === true, ...(via ? { via } : {}), ...(Number.isInteger(telefono) ? { tel: telefono } : {}) },
         process.env.JWT_SECRET, { expiresIn: '1d', algorithm: 'HS256', jwtid: crypto.randomUUID() });
     res.cookie('__Secure-token', token, {
         httpOnly: true,
@@ -175,11 +176,15 @@ export function quandoSiChiudonoLeSessioni(funzione) {
 }
 
 // L'ora è quella di questo processo, lo stesso orologio che firma i token, non quella del database.
-export async function chiudiSessioni(userId, esecutore = pool) {
+// tieniTelefoniChiave: senza, le richieste di conferma non arrivano più al telefono finché non si
+// rientra dall'app. Solo dove la persona resta la stessa, mai per un account forse compromesso o chiuso.
+export async function chiudiSessioni(userId, esecutore = pool, { tieniTelefoniChiave = false } = {}) {
     await esecutore.query('UPDATE users SET sessioni_valide_dal = to_timestamp($2::double precision / 1000) WHERE id = $1',
         [userId, Date.now()]);
     await esecutore.query('DELETE FROM token_rinnovo WHERE user_id = $1', [userId]);
-    await esecutore.query('DELETE FROM token_avvisi WHERE user_id = $1', [userId]);
+    await esecutore.query(
+        `DELETE FROM token_avvisi WHERE user_id = $1 AND ($2::boolean = false OR telefono_chiave_id IS NULL)`,
+        [userId, tieniTelefoniChiave]);
     for (const funzione of allaChiusuraDelleSessioni) {
         try {
             await funzione(userId);

@@ -280,9 +280,9 @@ async function promuoviRinnovo(req, sfida, utente) {
     if (r.rowCount) registraAudit(req, 'sessione.rinnovo_verificato', { tipo: 'utente', id: utente.id });
 }
 
-export async function accessoVerificato(req, res, sfida, utente, extra = {}) {
+export async function accessoVerificato(req, res, sfida, utente, extra = {}, { telefono = null } = {}) {
     await promuoviRinnovo(req, sfida, utente);
-    const sessione = emettiSessione(res, utente, utente.ruoli, { mfa: true, via: sfida.rinnovo ? 'rinnovo' : null });
+    const sessione = emettiSessione(res, utente, utente.ruoli, { mfa: true, via: sfida.rinnovo ? 'rinnovo' : null, telefono });
     return res.json(await rispostaAccesso(utente, sessione, extra));
 }
 
@@ -329,7 +329,7 @@ export function registraRotteMfaPubbliche(app) {
                 }
                 sfide.delete(id);
                 const codici = await salvaAttivazione(utente.id, sfida.segreto, passo);
-                await chiudiSessioni(utente.id);
+                await chiudiSessioni(utente.id, pool, { tieniTelefoniChiave: true });
                 registraAudit(req, 'mfa.attivata', { tipo: 'utente', id: utente.id, dettagli: { al_primo_accesso: true } });
                 avvisaVerificaCambiata(utente, 'attivata');
                 logger.info(`[MFA] ${utente.username} ha attivato la verifica in due passaggi.`);
@@ -422,7 +422,7 @@ export function registraRotteMfa(app) {
             }
             const giaAttiva = prima.mfa_attiva === true;
             const codici = await salvaAttivazione(req.user.id, preparata.segreto, passo);
-            await chiudiSessioni(req.user.id);
+            await chiudiSessioni(req.user.id, pool, { tieniTelefoniChiave: true });
             const { token } = emettiSessione(res, req.user, req.user.ruoli, { mfa: true });
             registraAudit(req, giaAttiva ? 'mfa.telefono_cambiato' : 'mfa.attivata', { tipo: 'utente', id: req.user.id });
             avvisaVerificaCambiata(prima, giaAttiva ? 'app_cambiata' : 'attivata');

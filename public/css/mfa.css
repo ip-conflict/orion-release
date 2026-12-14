@@ -13,6 +13,8 @@
 .mfa .mfa-numero { font-size: 3.2em; font-weight: 700; text-align: center; letter-spacing: 0.08em; margin: 0.25rem 0 1rem; font-variant-numeric: tabular-nums; }
 .mfa .mfa-messaggio { margin: 0.9rem 0 0; font-size: 0.9em; text-align: center; min-height: 1em; }
 .mfa .mfa-messaggio.errore { color: var(--danger-color, #dc3545); }
+.mfa-metodi { display: flex; flex-direction: column; gap: 0.6rem; }
+.mfa-metodi [hidden] { display: none; }
 .mfa .mfa-indietro { display: block; text-align: center; margin-top: 0.9rem; font-size: 0.9em; color: var(--link-color); text-decoration: none; }
 .mfa-qr { display: flex; justify-content: center; margin: 0.5rem auto 0.75rem; padding: 12px; background: #fff; border-radius: 8px; width: max-content; }
 .mfa-qr img, .mfa-qr canvas { display: block; }

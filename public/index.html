@@ -32,13 +32,12 @@
 
       <form id="mfa-form" class="mfa" hidden novalidate>
         <h2>Verifica in due passaggi</h2>
-        <p class="mfa-spiega" id="mfa-spiega">Apri l'app di autenticazione sul telefono e scrivi il codice di sei cifre di ORION.
-          Senza telefono, scrivi uno dei codici di riserva.</p>
-        <label for="mfa-codice">Codice</label>
+        <p class="mfa-spiega" id="mfa-spiega">Apri l'app di autenticazione sul telefono e scrivi il codice di sei cifre di ORION.</p>
+        <label for="mfa-codice" id="mfa-codice-etichetta">Codice</label>
         <input type="text" id="mfa-codice" class="mfa-codice" autocomplete="one-time-code"
                autocapitalize="characters" spellcheck="false" maxlength="11" placeholder="123456" required />
         <button class="button-style" type="submit">Verifica</button>
-        <a href="#" class="mfa-indietro" id="mfa-al-telefono" hidden>Conferma sul telefono</a>
+        <a href="#" class="mfa-indietro" data-mfa-altro>Usa un altro metodo</a>
         <a href="#" class="mfa-indietro" data-mfa-indietro>Torna all'accesso</a>
         <p id="mfa-messaggio" class="mfa-messaggio" role="alert"></p>
       </form>
@@ -48,9 +47,19 @@
         <p class="mfa-spiega" style="text-align: center;">Apri la notifica di ORION e tocca questo numero.</p>
         <div id="mfa-telefono-numero" class="mfa-numero" aria-live="polite">··</div>
         <button class="button-style" type="button" id="mfa-telefono-di-nuovo" hidden>Manda di nuovo</button>
-        <a href="#" class="mfa-indietro" id="mfa-al-codice">Usa un codice</a>
+        <a href="#" class="mfa-indietro" data-mfa-altro>Usa un altro metodo</a>
         <a href="#" class="mfa-indietro" data-mfa-indietro>Torna all'accesso</a>
         <p id="mfa-telefono-messaggio" class="mfa-messaggio" role="alert"></p>
+      </div>
+
+      <div id="mfa-scegli" class="mfa" hidden>
+        <h2>Come vuoi verificare?</h2>
+        <div class="mfa-metodi">
+          <button class="button-style button-secondary" type="button" data-metodo="telefono">Conferma sul telefono collegato</button>
+          <button class="button-style button-secondary" type="button" data-metodo="app">Codice dell'app di autenticazione</button>
+          <button class="button-style button-secondary" type="button" data-metodo="riserva">Codice di riserva</button>
+        </div>
+        <a href="#" class="mfa-indietro" data-mfa-indietro>Torna all'accesso</a>
       </div>
 
       <form id="mfa-attiva-form" class="mfa" hidden novalidate>

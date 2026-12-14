@@ -24,3 +24,10 @@
 .cr-testa { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cr-testa h2 { margin: 0; flex: 1; }
 .btn-piccolo { padding: 4px 10px; font-size: 0.85rem; }
+.cr-campi input, .cr-campi select, .cr-azioni select {
+    padding: 10px; border: 1px solid var(--border-color); border-radius: 8px;
+    box-sizing: border-box; color: var(--text-color); font: inherit; font-weight: 400;
+    color-scheme: light dark;
+}
+.cr-campi input[type="text"] { min-width: 240px; }
+.cr-azioni select { min-width: 220px; }

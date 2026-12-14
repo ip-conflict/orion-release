@@ -361,3 +361,21 @@ body.sala-radio {
     .sr-poi { display: none; }
     .sr-piede { position: sticky; bottom: 0; }
 }
+
+/* Verde acqua per i canali permanenti: non si confonde con il blu del Generale né con l'ambra di chi parla. */
+:root { --sr-permanente: #0d9488; --sr-permanente-testo: #ffffff; }
+:root[data-theme="light"] { --sr-permanente: #0f766e; }
+.sr-lettera.sr-lettera-permanente { background: var(--sr-permanente); color: var(--sr-permanente-testo); }
+.sr-riga.sr-scelta.sr-permanente { border-color: var(--sr-permanente); }
+.sr-pillola.sr-permanente { background: var(--sr-permanente); color: var(--sr-permanente-testo); }
+.sr-riquadro-tasto.sr-permanente { background: var(--sr-permanente); color: var(--sr-permanente-testo); }
+.sr-tasto-generale.sr-tasto-permanente { background: var(--sr-permanente); color: var(--sr-permanente-testo); }
+.sr-tasto-generale.sr-tasto-permanente.sr-premuto { background: var(--sr-parla); color: var(--sr-parla-testo); }
+.sr-info-canale { background: var(--sr-superficie); border-radius: 14px; padding: 14px 16px; margin-bottom: 16px; border-left: 4px solid var(--sr-permanente); }
+.sr-info-canale p { margin: 6px 0 0; color: var(--sr-tenue); font-size: 0.9rem; }
+.sr-info-canale .sr-riquadro-testa { margin-bottom: 0; }
+.sr-nota-permanenti { list-style: none; margin: 10px 4px 8px; }
+.sr-gruppo-permanenti { list-style: none; margin-top: 12px; }
+.sr-gruppo-permanenti h3 { margin-top: 6px; }
+.sr-non-raggiungibili { font-size: 0.8rem; font-weight: 700; color: var(--sr-sos); white-space: nowrap; }
+.sr-non-raggiungibile { font-size: 0.8rem; font-weight: 600; color: var(--sr-sos); }

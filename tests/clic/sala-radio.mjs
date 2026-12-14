@@ -75,9 +75,9 @@ try {
     await p.goto(BASE + '/centro-operativo.html');
     await p.waitForSelector('#sala-radio-btn:not([hidden])', { timeout: 15000 }).catch(() => {});
     await p.waitForSelector('#apri-sala-radio', { timeout: 10000 }).catch(() => {});
-    controlla('dal centro operativo la sala radio si apre dalla testata e dal pannello della voce, senza cercarla nel menu',
+    controlla('dal centro operativo la sala radio si apre dalla testata, dal pannello della voce e dal menu',
         await p.isVisible('#sala-radio-btn') && await p.getAttribute('#apri-sala-radio', 'href') === '/sala-radio.html'
-        && await p.locator('#menu-scorrevole a[href="/sala-radio.html"]').count() === 0);
+        && await p.locator('#menu-scorrevole a[href="/sala-radio.html"]').count() === 1);
     await p.goto(BASE + '/sala-radio.html');
     await p.waitForSelector('#sr-pagina:not([hidden])', { timeout: 15000 }).catch(() => {});
     await p.waitForSelector(`#sr-squadre [data-canale="squadra:${prima.id}"]`, { timeout: 10000 }).catch(() => {});

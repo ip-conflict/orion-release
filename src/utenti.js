@@ -175,7 +175,7 @@ export function registraRotteUtenti(app) {
             // Le altre sessioni si chiudono (la password poteva essere rubata); questa continua
             // con un token nuovo.
             await pool.query('UPDATE users SET password = $1 WHERE id = $2', [newPasswordHash, userId]);
-            await chiudiSessioni(userId);
+            await chiudiSessioni(userId, pool, { tieniTelefoniChiave: true });
             const { token } = emettiSessione(res, req.user, req.user.ruoli, { mfa: req.user.mfa });
 
             logger.info(`Password aggiornata con successo per utente ID: ${userId}; altre sessioni chiuse.`);

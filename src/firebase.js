@@ -155,7 +155,11 @@ async function mandaATutti(conf, righe, dati) {
         try {
             const esito = await manda(conf, r.fcm_token, dati);
             if (esito === 'ok') mandati++;
-            else await pool.query('UPDATE token_avvisi SET fcm_token = NULL, fcm_progetto = NULL, fcm_il = NULL WHERE id = $1 AND fcm_token = $2', [r.id, r.fcm_token]);
+            else {
+                await pool.query('UPDATE token_avvisi SET fcm_token = NULL, fcm_progetto = NULL, fcm_il = NULL WHERE id = $1 AND fcm_token = $2', [r.id, r.fcm_token]);
+                // Il telefono torna al servizio in ascolto solo quando se ne accorge: qui si vede perché le notifiche non arrivano.
+                logger.warn(`[Firebase] Firebase non riconosce più il telefono del token degli avvisi ${r.id}: tolto, aspetto che si registri di nuovo.`);
+            }
         } catch (e) {
             ultimoErrore = { il: new Date(), messaggio: e.message };
             logger.warn(`[Firebase] Segnale non mandato: ${e.message}`);

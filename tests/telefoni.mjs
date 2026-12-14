@@ -4,7 +4,7 @@
 
 import 'dotenv/config';
 import crypto from 'crypto';
-import { accediConFetch, PASSWORD_PROVA } from './accesso-prova.mjs';
+import { accediConFetch, PASSWORD_PROVA, PASSWORD_PROVA_NUOVA } from './accesso-prova.mjs';
 
 const BASE = (process.env.ORION_URL || 'http://localhost:3000').replace(/\/$/, '');
 const ADMIN = process.env.ORION_ADMIN_USER || 'admin';
@@ -132,10 +132,22 @@ try {
     verifica('con il numero giusto e l\'impronta il telefono conferma', r.stato === 200, r.corpo);
     r = await chiama('/api/accesso/telefono/stato', { method: 'POST', body: { sfida } });
     verifica('e il browser entra, con il cookie della sessione', r.stato === 200 && !!r.corpo?.token && r.cookie.includes('__Secure-token'), r.corpo);
+    const sessioneBrowser = r.corpo?.token;
     r = await chiama('/api/accesso/telefono/stato', { method: 'POST', body: { sfida } });
     verifica('la stessa sfida non fa entrare due volte', r.stato === 401, r.corpo);
     r = await chiama('/api/avvisi/conferme', { avvisi });
     verifica('non resta nessuna richiesta in attesa', Array.isArray(r.corpo) && r.corpo.length === 0, r.corpo);
+
+    const avvisiSenzaChiave = (await chiama('/api/app/avvisi', { method: 'POST', token: sessioneBrowser, body: { dispositivo: 'Senza chiave' } })).corpo?.avvisi;
+    const cambiaPassword = (da, a) => chiama('/api/users/change-password', { method: 'POST', token: sessione, body: { currentPassword: da, newPassword: a, confirmPassword: a } });
+    r = await cambiaPassword(password, PASSWORD_PROVA_NUOVA);
+    verifica('si cambia la password', r.stato === 200 && !!r.corpo?.token, r.corpo);
+    sessione = r.corpo.token;
+    r = await chiama('/api/avvisi/conferme', { avvisi });
+    verifica('il token degli avvisi del telefono chiave resta: le conferme continuano ad arrivare', r.stato === 200, r.stato);
+    r = await chiama('/api/avvisi/conferme', { avvisi: avvisiSenzaChiave });
+    verifica('un token degli avvisi chiesto senza la chiave invece cade', r.stato === 401, r.stato);
+    sessione = (await cambiaPassword(PASSWORD_PROVA_NUOVA, password)).corpo?.token || sessione;
 
     const secondo = nuovoTelefono('Secondo');
     r = await chiama('/api/telefoni', { method: 'POST', token: sessione, body: { password: 'sbagliata', telefono: secondo.perCollegare() } });
@@ -148,6 +160,8 @@ try {
     verifica("l'elenco ha due telefoni, senza chiavi", r.corpo?.length === 2 && r.corpo.every(t => !('chiave_pubblica' in t)), r.corpo);
     r = await chiama(`/api/telefoni/${idTelefono}`, { method: 'DELETE', token: sessione, body: { password } });
     verifica('si scollega il primo', r.stato === 200, r.corpo);
+    r = await chiama('/api/avvisi/conferme', { avvisi });
+    verifica('e con lui se ne va il suo token degli avvisi', r.stato === 401, r.stato);
     r = await login(vol.username, password);
     r = await chiama('/api/accesso/chiave', { method: 'POST', body: { sfida: r.corpo.sfida, telefono: idTelefono, firma: telefono.firma(`orion-accesso:${r.corpo.sfida}`) } });
     verifica('il telefono scollegato non fa più entrare', r.stato === 401 && r.corpo?.telefono_scollegato === true, r.corpo);
