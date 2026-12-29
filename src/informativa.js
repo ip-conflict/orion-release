@@ -85,10 +85,10 @@ export function registraRotteInformativa(app) {
         const [conteggi, mancano] = await Promise.all([
             pool.query(
                 `SELECT COUNT(*)::int AS attivi, COUNT(*) FILTER (WHERE presa_visione_versione = $1)::int AS con_presa_visione
-                 FROM users WHERE COALESCE(is_active, true) AND NOT COALESCE(temporaneo, false) AND eliminato_il IS NULL`, [versioneInformativa]),
+                 FROM users WHERE COALESCE(is_active, true) AND NOT COALESCE(temporaneo, false) AND eliminato_il IS NULL AND NOT dispositivo`, [versioneInformativa]),
             pool.query(
                 `SELECT nome, cognome, username FROM users
-                 WHERE COALESCE(is_active, true) AND NOT COALESCE(temporaneo, false) AND eliminato_il IS NULL
+                 WHERE COALESCE(is_active, true) AND NOT COALESCE(temporaneo, false) AND eliminato_il IS NULL AND NOT dispositivo
                    AND presa_visione_versione IS DISTINCT FROM $1
                  ORDER BY cognome, nome LIMIT 100`, [versioneInformativa])
         ]);

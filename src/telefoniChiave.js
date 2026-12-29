@@ -13,11 +13,13 @@ import { pool } from './db.js';
 import { sendEmailUtility } from './email.js';
 import { testiInVigore } from './informativa.js';
 import {
-    accessoVerificato, chiudiSfida, leggiUtente, mfaObbligatoria, nuoviCodiciRiserva, sfidaValida, troppiTentativi
+    SFIDA_CADUTA, accessoVerificato, chiudiSfida, leggiUtente, mfaObbligatoria, nuoviCodiciRiserva, sfidaCaduta, sfidaValida, troppiTentativi
 } from './mfa.js';
 import { apiLimiter, passwordLimiter } from './middleware/rateLimiters.js';
 import { controllaPassword } from './password.js';
+import { confermaPassword } from './passwordDiConferma.js';
 import { versioneInformativa } from './statoInformativa.js';
+import { chiediConferma, confermaApprovata, confermaRifiutata } from './tentativiAccesso.js';
 
 const DURATA_CONFERMA = 2 * 60 * 1000;
 const CONFERME_PER_SFIDA = 3;
@@ -102,6 +104,15 @@ function avvisaNuovoTelefono(notifiche, utente, nome) {
             `Ciao ${utente.nome || utente.username},\n\n${nomeTelefono(nome)} ora conferma i tuoi accessi a ORION.\nSe non sei stato tu, avvisa subito un amministratore.`)
             .catch(e => logger.warn(`[Telefoni] Email di avviso non mandata a ${utente.username}: ${e.message}`));
     }
+}
+
+// Per arrivare alla conferma serve la password giusta: un "Non sono io" vuol dire che la conosce qualcun altro.
+function avvisaAccessoRifiutato(notifiche, utente, conferma) {
+    if (!confermaRifiutata(utente.id).primoRifiuto) return;
+    const testo = `Dal telefono è stato bloccato un accesso con la tua password (${conferma.browser}). Se non eri tu, cambiala subito e avvisa un amministratore.`;
+    notifiche?.notifica(utente.id, { tipo: 'accesso_rifiutato', titolo: 'Accesso bloccato', testo });
+    leggiUtente(utente.id).then(u => u?.email && sendEmailUtility(u.email, 'ORION: accesso bloccato', `Ciao ${u.nome || u.username},\n\n${testo}`))
+        .catch(e => logger.warn(`[Telefoni] Email di avviso non mandata a ${utente.username}: ${e.message}`));
 }
 
 function descriviBrowser(agente = '') {
@@ -214,7 +225,10 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
             if (esito.errore) return res.status(400).json({ message: esito.errore, campo: conTelefono ? 'telefono' : undefined });
             registraAudit(req, 'utente.attivato', { tipo: 'utente', id: u.id, dettagli: { canale: 'app', telefono: !!esito.id } });
             registraAudit(req, 'condizioni.accettate', { tipo: 'utente', id: u.id, dettagli: { versione: versioneInformativa, canale: 'app' } });
-            if (esito.id) registraAudit(req, 'mfa.telefono_collegato', { tipo: 'utente', id: u.id, dettagli: { telefono: esito.id, attivazione: true } });
+            if (esito.id) {
+                registraAudit(req, 'mfa.telefono_collegato', { tipo: 'utente', id: u.id, dettagli: { telefono: esito.id, attivazione: true } });
+                avvisaNuovoTelefono(notifiche, u, telefono?.nome);
+            }
             logger.info(`[Attivazione] ${u.username} ha attivato l'account dall'app${esito.id ? ' collegando il telefono' : ''}.`);
             if (u.mfa_attiva) return res.json({ username: u.username, accedi: true, message: 'Password salvata: ora accedi.' });
             const { token: sessione, principale, ruoliUtente } = emettiSessione(res, u, u.ruoli, { mfa: !!esito.id, telefono: esito.id ?? null });
@@ -235,10 +249,17 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
         if (!sfida || sfida.tipo !== 'codice') return res.status(401).json({ message: "Tempo scaduto: rifai l'accesso con la password.", sfida_scaduta: true });
         try {
             const utente = await leggiUtente(sfida.userId);
+            if (utente && sfidaCaduta(id, sfida, utente)) return res.status(401).json(SFIDA_CADUTA);
             if (!utente?.telefoni) return res.status(409).json({ message: 'Non hai telefoni collegati: usa il codice.' });
             if ((sfida.conferme = (sfida.conferme || 0) + 1) > CONFERME_PER_SFIDA) {
                 chiudiSfida(id);
                 return res.status(401).json({ message: "Troppe richieste: rifai l'accesso con la password.", sfida_scaduta: true });
+            }
+            const attesa = chiediConferma(utente.id);
+            if (attesa) {
+                const minuti = Math.ceil(attesa / 60);
+                res.set('Retry-After', String(attesa));
+                return res.status(429).json({ message: `Troppe richieste di conferma senza risposta: riprova fra ${minuti === 1 ? 'un minuto' : `${minuti} minuti`}, oppure usa un codice.` });
             }
             pulisciConferme();
             const numero = crypto.randomInt(10, 100);
@@ -281,6 +302,7 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
             conferme.delete(sfida.conferma);
             const utente = await leggiUtente(sfida.userId);
             if (!utente?.is_active) return res.status(403).json({ message: 'Il tuo account è sospeso. Contatta la segreteria.' });
+            if (sfidaCaduta(id, sfida, utente)) return res.status(401).json(SFIDA_CADUTA);
             req.user = { id: utente.id, username: utente.username };
             registraAudit(req, 'accesso.confermato_dal_telefono', { tipo: 'utente', id: utente.id, dettagli: { telefono: c.telefono } });
             return accessoVerificato(req, res, sfida, utente);
@@ -304,6 +326,7 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
             chiudiSfida(id);
             const utente = await leggiUtente(sfida.userId);
             if (!utente?.is_active) return res.status(403).json({ message: 'Il tuo account è sospeso. Contatta la segreteria.' });
+            if (sfidaCaduta(id, sfida, utente)) return res.status(401).json(SFIDA_CADUTA);
             await pool.query('UPDATE telefoni_chiave SET usato_il = NOW() WHERE id = $1', [t.id]);
             return accessoVerificato(req, res, sfida, utente, {}, { telefono: t.id });
         } catch (e) {
@@ -323,6 +346,7 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
             const utente = await leggiUtente(sfida.userId);
             if (!utente?.is_active) return res.status(403).json({ message: 'Il tuo account è sospeso. Contatta la segreteria.' });
             if (utente.mfa_attiva) return res.status(409).json({ message: "La verifica è già attiva: rifai l'accesso.", sfida_scaduta: true });
+            if (sfidaCaduta(id, sfida, utente)) return res.status(401).json(SFIDA_CADUTA);
             const esito = await inTransazione(async (client) => {
                 const collegato = await collegaTelefono(client, utente, telefono || {});
                 if (!collegato.errore) await chiudiSessioni(utente.id, client, { tieniTelefoniChiave: true });
@@ -379,6 +403,7 @@ export function registraRotteConfermeTelefono(app, { notifiche }) {
             if (req.body?.risposta !== 'si') {
                 c.stato = 'rifiutata';
                 chiudi();
+                avvisaAccessoRifiutato(notifiche, utente, c);
                 registraAudit(req, 'accesso.rifiutato_dal_telefono', { tipo: 'utente', id: utente.id, dettagli: { browser: c.browser, indirizzo: c.indirizzo } });
                 return res.json({ message: 'Accesso bloccato.' });
             }
@@ -390,10 +415,12 @@ export function registraRotteConfermeTelefono(app, { notifiche }) {
             chiudi();
             if (numero !== c.numero) {
                 c.stato = 'rifiutata';
+                avvisaAccessoRifiutato(notifiche, utente, c);
                 registraAudit(req, 'accesso.numero_sbagliato', { tipo: 'utente', id: utente.id, dettagli: { browser: c.browser, indirizzo: c.indirizzo } });
                 return res.status(409).json({ message: 'Numero sbagliato: accesso bloccato.' });
             }
             c.stato = 'approvata';
+            confermaApprovata(utente.id);
             c.telefono = t.id;
             await pool.query('UPDATE telefoni_chiave SET usato_il = NOW() WHERE id = $1', [t.id]);
             // La firma prova che chi tiene questo token ha anche la chiave.
@@ -404,12 +431,6 @@ export function registraRotteConfermeTelefono(app, { notifiche }) {
             res.status(500).json({ message: 'Errore interno del server.' });
         }
     });
-}
-
-async function passwordGiusta(userId, password) {
-    if (typeof password !== 'string' || !password) return false;
-    const r = await pool.query('SELECT password FROM users WHERE id = $1', [userId]);
-    return !!r.rows[0]?.password && bcrypt.compare(password, r.rows[0].password);
 }
 
 export function registraRotteTelefoni(app, { notifiche }) {
@@ -427,7 +448,7 @@ export function registraRotteTelefoni(app, { notifiche }) {
     app.post('/api/telefoni', passwordLimiter, async (req, res) => {
         if (req.user.temporaneo) return res.status(403).json({ message: 'Gli accessi temporanei non usano la verifica in due passaggi.' });
         try {
-            if (!await passwordGiusta(req.user.id, req.body?.password)) return res.status(403).json({ message: 'Password non corretta.' });
+            if (!await confermaPassword(req, res, req.body?.password)) return;
             const utente = await leggiUtente(req.user.id);
             const esito = await inTransazione(client => collegaTelefono(client, utente, req.body?.telefono || {}));
             if (esito.errore) return res.status(400).json({ message: esito.errore });
@@ -448,7 +469,7 @@ export function registraRotteTelefoni(app, { notifiche }) {
 
     app.delete('/api/telefoni/:id', passwordLimiter, async (req, res) => {
         try {
-            if (!await passwordGiusta(req.user.id, req.body?.password)) return res.status(403).json({ message: 'Password non corretta.' });
+            if (!await confermaPassword(req, res, req.body?.password)) return;
             const utente = await leggiUtente(req.user.id);
             const t = await telefonoDi(req.user.id, req.params.id);
             if (!t) return res.status(404).json({ message: 'Telefono non trovato.' });

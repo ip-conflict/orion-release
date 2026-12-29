@@ -2,16 +2,13 @@ import fs from 'fs';
 import logger from './logger.js';
 import { registraAudit } from './audit.js';
 import { checkAdminRole } from './autenticazione.js';
-import { LOGO2_FILE_PATH, LOGO_FILE_PATH, cleanupRejectedFiles, uploadLogo2Multer, uploadLogoMulter, verifySingleUploadedImage } from './caricamenti.js';
+import { LOGO2_FILE_PATH, LOGO_FILE_PATH, cleanupRejectedFiles, logoDelGruppoCaricato, uploadLogo2Multer, uploadLogoMulter, verifySingleUploadedImage } from './caricamenti.js';
 import { MINUTI_ATTESA_CRITICA_MAX } from './costanti.js';
 import { pool } from './db.js';
 import { inviaEmailProva } from './email.js';
 import { wss } from './tempoReale.js';
 import { dimenticaStatoModuloVoce } from './voce.js';
 import { cifraTesto, recuperoSalvato } from './cifratura.js';
-import crypto from 'crypto';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { CHIAVI_FIREBASE } from './firebase.js';
 import { CHIAVI_DRIVE } from './drive.js';
 import { CHIAVI_TELEGRAM } from './telegram.js';
@@ -31,7 +28,7 @@ const LIMITI_MAPPA = {
 // (porta "abc", un nome di 5000 caratteri, una configurazione della Segreteria rotta) portava ORION
 // in uno stato da cui alcune pagine rispondevano 500.
 const SI_NO = new Set(['primi_passi_nascosti', 'drone_enabled', 'magazzino_enabled', 'funzioni_enabled', 'attivita_enabled', 'voce_enabled', 'voce_canali_enabled', 'voce_canali_squadra', 'badge_qr_enabled',
-    'badge_qr_always_on', 'badge_cf_barcode', 'app_android_enabled', 'smtp_secure']);
+    'badge_qr_always_on', 'badge_cf_barcode', 'app_android_enabled', 'percorsi_enabled', 'guida_enabled', 'smtp_secure']);
 const TESTI = { association_name: 120, card_district_label: 150, card_regional_entity_name: 150, smtp_user: 254, smtp_pass: 512 };
 const TASTI_VOCE = new Set(['F9', 'F2', 'F4', 'F8', 'Pause', 'ScrollLock', 'Insert']);
 const CONTROLLATE_ALTROVE = new Set(['badge_modello', 'allerta_regione', 'allerta_comune', 'allerta_avvisa_da']);
@@ -202,17 +199,7 @@ export function registraRotteImpostazioni(app) {
 
     // Lo stato degli aggiornamenti porta l'indirizzo del pacchetto: lo scrive solo la pagina Sistema.
     const CHIAVI_INTERNE = new Set(['aggiornamenti_config', 'aggiornamenti_stato', 'cifratura_impronta', 'cifratura_recupero_salvata',
-        'smtp_pass_impostata', 'privacy_versione', 'privacy_pubblicata_il', 'avvisi_sistema', ...CHIAVI_FIREBASE, ...CHIAVI_DRIVE, ...CHIAVI_TELEGRAM]);
-
-    const LOGO_DI_SERIE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'logo.png');
-    const impronta = async (file) => crypto.createHash('sha256').update(await fs.promises.readFile(file)).digest('hex');
-    async function logoCaricato() {
-        try {
-            return (await impronta(LOGO_FILE_PATH)) !== (await impronta(LOGO_DI_SERIE));
-        } catch {
-            return false;
-        }
-    }
+        'smtp_pass_impostata', 'privacy_versione', 'privacy_pubblicata_il', 'avvisi_sistema', 'backup_chiusura_mancato', ...CHIAVI_FIREBASE, ...CHIAVI_DRIVE, ...CHIAVI_TELEGRAM]);
 
     app.get('/api/admin/primi-passi', checkAdminRole, async (req, res) => {
         try {
@@ -221,10 +208,10 @@ export function registraRotteImpostazioni(app) {
                   WHERE setting_key = ANY($1::text[])`, [['association_name', 'map_center_lat', 'smtp_host', 'smtp_user', 'primi_passi_nascosti']]);
             const imp = Object.fromEntries(rows.map(r => [r.setting_key, r.setting_value]));
             const altre = (await pool.query(
-                `SELECT count(*)::int AS n FROM users WHERE id <> $1 AND eliminato_il IS NULL AND COALESCE(temporaneo, false) = false`, [req.user.id])).rows[0].n;
+                `SELECT count(*)::int AS n FROM users WHERE id <> $1 AND eliminato_il IS NULL AND NOT dispositivo AND COALESCE(temporaneo, false) = false`, [req.user.id])).rows[0].n;
             const passi = [
                 { codice: 'nome', testo: "Scrivi il nome dell'associazione", fatto: !!imp.association_name?.trim(), dove: '/admin/dashboard-admin.html#sez-associazione' },
-                { codice: 'logo', testo: 'Carica il logo', fatto: await logoCaricato(), dove: '/admin/dashboard-admin.html#sez-associazione' },
+                { codice: 'logo', testo: 'Carica il logo', fatto: await logoDelGruppoCaricato(), dove: '/admin/dashboard-admin.html#sez-associazione' },
                 { codice: 'mappa', testo: 'Scegli il centro della mappa', fatto: !!imp.map_center_lat?.trim(), dove: '/admin/dashboard-admin.html#sez-mappa' },
                 { codice: 'posta', testo: 'Configura la posta', fatto: !!(imp.smtp_host?.trim() && imp.smtp_user?.trim()), dove: '/admin/dashboard-admin.html#sez-posta' },
                 { codice: 'persone', testo: 'Iscrivi almeno un\'altra persona', fatto: altre > 0, dove: '/admin/admin.html' },
@@ -257,6 +244,15 @@ export function registraRotteImpostazioni(app) {
             "SELECT setting_value FROM branding_settings WHERE setting_key = 'allerta_regione'").catch(() => ({ rows: [] }))).rows[0]?.setting_value || '';
         const erroreAllerta = controllaImpostazioniAllerta(settingsToUpdate, regioneSalvata);
         if (erroreAllerta) return res.status(400).json({ message: erroreAllerta });
+        // Come per l'email di prova: la password salvata non deve finire a un server indicato dopo.
+        const nuovoServer = String(valori.smtp_host ?? '').trim().toLowerCase();
+        if (nuovoServer && !String(valori.smtp_pass ?? '').trim()) {
+            const { rows } = await pool.query("SELECT setting_key, setting_value FROM branding_settings WHERE setting_key IN ('smtp_host', 'smtp_pass')");
+            const salvate = Object.fromEntries(rows.map(r => [r.setting_key, String(r.setting_value ?? '').trim()]));
+            if (salvate.smtp_pass && (salvate.smtp_host ?? '').toLowerCase() !== nuovoServer) {
+                return res.status(400).json({ message: 'Hai cambiato il server della posta: riscrivi anche la password della casella.' });
+            }
+        }
         const client = await pool.connect();
 
         try {

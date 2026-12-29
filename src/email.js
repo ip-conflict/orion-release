@@ -149,6 +149,10 @@ export async function inviaEmailProva(modulo, destinatario) {
         const v = typeof modulo?.[k] === 'string' ? modulo[k].trim() : '';
         settings[k] = v || salvate[k] || '';
     }
+    // La password salvata va solo al server per cui è stata scritta: altrimenti basterebbe indicarne uno proprio per leggerla.
+    if (!modulo?.smtp_pass?.trim?.() && salvate.smtp_pass && settings.smtp_host.toLowerCase() !== String(salvate.smtp_host || '').trim().toLowerCase()) {
+        return { success: false, error: 'Hai cambiato il server della posta: per la prova riscrivi anche la password della casella.' };
+    }
     if (!settings.smtp_host || !settings.smtp_user) {
         return { success: false, error: "Compila almeno host SMTP ed email mittente." };
     }

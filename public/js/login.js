@@ -16,8 +16,8 @@ async function loadLoginBranding() {
 
         const logoInfo = await fetch('/api/branding').then(res => res.json());
         const logoElement = document.getElementById('login-logo');
-        if (logoElement && logoInfo && logoInfo.logoUrl) {
-            logoElement.src = `${logoInfo.logoUrl}?v=${logoInfo.logoVersion}`;
+        if (logoElement && logoInfo && logoInfo.marchioUrl) {
+            logoElement.src = `${logoInfo.marchioUrl}?v=${logoInfo.marchioVersion}`;
             logoElement.style.display = 'block';
         } else if (logoElement) {
             logoElement.style.display = 'none';

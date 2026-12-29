@@ -8,7 +8,7 @@ async function leggiPersona(id) {
     const r = await pool.query(
         `SELECT u.id, u.username, u.nome, u.cognome, u.temporaneo, u.mfa_attiva, u.eliminato_il,
                 ARRAY(SELECT ruolo::text FROM utenti_ruoli WHERE user_id = u.id) AS ruoli
-           FROM users u WHERE u.id = $1`, [id]);
+           FROM users u WHERE u.id = $1 AND NOT u.dispositivo`, [id]);
     return r.rows[0] && !r.rows[0].eliminato_il ? r.rows[0] : null;
 }
 

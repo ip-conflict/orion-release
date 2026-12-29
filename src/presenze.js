@@ -26,7 +26,9 @@ export function oreDa(minuti) {
 
 // Sostituisce i presenti di prima; il corso dato dall'addestramento si toglie a chi
 // non risulta più presente.
-export async function registraPresenzeAttivita(attivitaId, presenze, req) {
+// In una simulazione interrotta la formazione può non esserci stata: le ore restano, ma il corso lo dà (e l'attività
+// la conclude) chi la conduce, confermando i presenti.
+export async function registraPresenzeAttivita(attivitaId, presenze, req, { interrotta = false } = {}) {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
@@ -74,7 +76,7 @@ export async function registraPresenzeAttivita(attivitaId, presenze, req) {
                                tipo = EXCLUDED.tipo, corretta_il = NOW(), corretta_da = EXCLUDED.registrata_da
                  RETURNING id, corso_utente_id`,
                 [r.userId, attivitaId, titolo, tipo, r.inizio, r.fine, minutiTra(r.inizio, r.fine), chi])).rows[0];
-            if (a.corso_id && !salvata.corso_utente_id) {
+            if (a.corso_id && !interrotta && !salvata.corso_utente_id) {
                 const giorno = new Intl.DateTimeFormat('en-CA', { timeZone: fusoOrario(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(comeData(a.inizio));
                 const corso = (await client.query(
                     `INSERT INTO user_courses (user_id, course_id, acquisition_date, expiry_date)
@@ -84,7 +86,7 @@ export async function registraPresenzeAttivita(attivitaId, presenze, req) {
                 corsi++;
             }
         }
-        await client.query(
+        if (!interrotta) await client.query(
             `UPDATE attivita SET stato = 'conclusa', conclusa_il = COALESCE(conclusa_il, NOW()), aggiornato_il = NOW() WHERE id = $1`, [attivitaId]);
         await client.query('COMMIT');
         return { presenti: righe.length, corsi };
@@ -189,11 +191,11 @@ export async function registraPresenzeEmergenza(emergencyId, req = null) {
     return scritte;
 }
 
-export async function registraPresenzeSimulazione(emergencyId, attivitaId, req) {
+export async function registraPresenzeSimulazione(emergencyId, attivitaId, req, { interrotta = false } = {}) {
     const e = (await pool.query('SELECT id, code, name, start_time, end_time FROM emergencies WHERE id = $1', [emergencyId])).rows[0];
     if (!e) return 0;
     const presenti = await presentiDelRegistro(e);
-    const esito = await registraPresenzeAttivita(attivitaId, presenti.map(i => ({ user_id: i.id, inizio: i.inizio.toISOString(), fine: i.fine.toISOString() })), req);
+    const esito = await registraPresenzeAttivita(attivitaId, presenti.map(i => ({ user_id: i.id, inizio: i.inizio.toISOString(), fine: i.fine.toISOString() })), req, { interrotta });
     if (esito.errore) {
         logger.warn(`[Presenze] Simulazione ${e.code}: presenze non scritte nell'attività ${attivitaId} (${esito.errore}).`);
         return 0;
@@ -350,7 +352,7 @@ export function registraRottePresenze(app) {
         try {
             const e = (await pool.query("SELECT code, name, status FROM emergencies WHERE id = $1", [id])).rows[0];
             if (!e) return res.status(404).json({ message: 'Emergenza non trovata.' });
-            if (e.status !== 'CLOSED') return res.status(409).json({ message: "Le presenze di un'emergenza si scrivono alla chiusura: finché è aperta conta la squadra (anche la COC)." });
+            if (e.status !== 'CLOSED') return res.status(409).json({ message: "Le presenze di un'emergenza si scrivono alla chiusura: finché è aperta conta la squadra (anche la Sala operativa)." });
             const interno = await pool.query(
                 `SELECT 1 FROM users u WHERE u.id = $1 AND u.eliminato_il IS NULL
                    AND NOT EXISTS (SELECT 1 FROM utenti_ruoli ur WHERE ur.user_id = u.id AND ur.ruolo = 'esterno')`, [userId]);

@@ -50,6 +50,28 @@ export const passwordLimiter = rateLimit({
   legacyHeaders: false
 });
 
+// Non quello delle password: una sala piena di telefoni rifiutati perché fuori squadra bloccherebbe chi deve entrare.
+// Una firma non si indovina, quindi qui basta un tetto al carico.
+export const servizioLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 1000,
+    keyGenerator: (req) => `rete:${ipKeyGenerator(req.ip || '', 64)}`,
+    message: { message: 'Troppe richieste da questa rete: aspetta qualche minuto e riprova.' },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+// Il codice di un dispositivo radio si scrive a mano, quindi è corto: chi lo copia male riprova, chi tira a indovinare no.
+export const codiceDispositivoLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    keyGenerator: (req) => `codice-dispositivo:${ipKeyGenerator(req.ip || '', 64)}`,
+    skipSuccessfulRequests: true,
+    message: { message: 'Troppi codici sbagliati da questa rete: aspetta un quarto d\'ora e riprova.' },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
 // Ogni richiesta può far partire una mail: un tetto per rete contro chi prova tanti nomi.
 export const recuperoLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,

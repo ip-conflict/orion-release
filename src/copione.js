@@ -684,8 +684,9 @@ export function registraRotteCopione(app) {
             if (errore) return res.status(400).json({ message: errore });
             const r = await pool.query(
                 `UPDATE copione_eventi SET ${COLONNE_EVENTO.map((k, i) => `${k} = $${i + 2}`).join(', ')}, aggiornato_il = NOW()
-                  WHERE id = $1 RETURNING *`,
+                  WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM copione_esiti x WHERE x.evento_id = $1 AND x.stato = 'uscito') RETURNING *`,
                 [eventoId, ...COLONNE_EVENTO.map(k => k === 'geometria' ? (evento.geometria ? JSON.stringify(evento.geometria) : null) : evento[k])]);
+            if (!r.rowCount) return res.status(409).json({ message: 'Un evento già uscito in sala non si cambia: serve alla valutazione.' });
             registraAudit(req, 'copione.evento_modificato', { tipo: prima.scenario_id ? 'scenario' : 'attivita', id: contId, dettagli: { evento: eventoId, titolo: evento.titolo } });
             if (!prima.scenario_id) regiaCambiata();
             res.json(r.rows[0]);
@@ -783,6 +784,8 @@ export function registraRotteCopione(app) {
             if (da === 'attivita_id') {
                 const origine = await regia(req, daId);
                 if (!origine?.conduce && !haPermesso(req, 'gruppo.attivita')) return res.status(403).json({ message: 'Si copia il copione di un\'attività di cui si fa la regia.' });
+            } else if (!haPermesso(req, 'emergenze.apertura', 'gruppo.attivita')) {
+                return res.status(403).json({ message: 'Gli scenari li usa chi apre le emergenze o organizza le attività.' });
             } else if (!(await pool.query('SELECT 1 FROM scenari WHERE id = $1', [daId])).rowCount) {
                 return res.status(404).json({ message: 'Scenario non trovato.' });
             }

@@ -12,16 +12,10 @@ import { magazzino } from './istanze.js';
 import { qrVolontariAttivi } from './pubbliche.js';
 import { runDailyExpiryCheck } from './scadenze.js';
 import { inviaFile, proteggiCaricati } from './cifratura.js';
-import { ESITI_VISITA, IDONEO, cifraEsito, conEsitoInChiaro, esitoInChiaro } from './esitiVisite.js';
+import { ESITI_VISITA, IDONEO, SQL_CORSI_VALIDI, SQL_ULTIMA_IDONEITA, cifraEsito, conEsitoInChiaro, esitoInChiaro } from './esitiVisite.js';
 import { cancellaFile, fileDaIndirizzi } from './eliminazionePersona.js';
 
-
-// Il certificato appena caricato non resta orfano sul disco.
-async function riferimentoInesistente(error, req) {
-    if (error?.code !== '23503') return false;
-    if (req.file?.path) await fs.promises.unlink(req.file.path).catch(() => {});
-    return true;
-}
+const riferimentoInesistente = (error) => error?.code === '23503';
 
 export function registraRotteSegreteria(app) {
     // Chi gestisce solo l'anagrafica lo legge senza visite e corsi (dati_sanitari: false).
@@ -93,6 +87,7 @@ export function registraRotteSegreteria(app) {
             const magazzinoAttivo = magazzino.rowCount > 0 && String(magazzino.rows[0].setting_value) === 'true';
 
             const nascondi = req.senzaDatiSanitari === true;
+            if (userId !== req.user.id) registraAudit(req, 'libretto.letto', { tipo: 'utente', id: userId, dettagli: { dati_sanitari: !nascondi } });
             res.json({
                 medical_records: nascondi ? [] : medicalRes.rows.map(conEsitoInChiaro),
                 courses: nascondi ? [] : coursesRes.rows,
@@ -114,7 +109,7 @@ export function registraRotteSegreteria(app) {
         const userId = parseInt(req.params.id, 10);
         if (isNaN(userId)) return res.status(400).json({ message: 'ID Utente non valido' });
         try {
-            const r = await pool.query('SELECT id, nome, cognome, photo_url, public_token FROM users WHERE id = $1', [userId]);
+            const r = await pool.query('SELECT id, nome, cognome, photo_url, public_token FROM users WHERE id = $1 AND NOT dispositivo', [userId]);
             if (r.rowCount === 0) return res.status(404).json({ message: 'Utente non trovato' });
             const qrAttivo = await qrVolontariAttivi();
             res.json({ ...r.rows[0], public_token: qrAttivo ? r.rows[0].public_token : null, qr_attivo: qrAttivo });
@@ -216,14 +211,16 @@ export function registraRotteSegreteria(app) {
 
             const client = await pool.connect();
             try {
-                await client.query(
+                const { rows: [visita] } = await client.query(
                     `INSERT INTO user_medical_records (user_id, visit_type_id, last_visit_date, expiry_date, status, document_url) 
-                 VALUES ($1, $2, $3, $4, $5, $6)`,
+                 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
                     [userId, visit_type_id || 1, last_visit_date, expiry_date, cifraEsito(status), document_url]
                 );
+                // Mai l'esito nel registro: è un dato sanitario, e il registro non è cifrato.
+                registraAudit(req, 'libretto.visita_aggiunta', { tipo: 'visita_medica', id: visita.id, dettagli: { utente: userId, certificato: !!req.file } });
                 res.status(201).json({ message: 'Visita medica salvata con successo.', document_url });
             } catch (error) {
-                if (await riferimentoInesistente(error, req)) {
+                if (riferimentoInesistente(error)) {
                     return res.status(404).json({ message: 'La persona o il tipo di visita indicati non esistono.' });
                 }
                 logger.error(`Errore POST medical-records per utente ${userId}:`, error);
@@ -250,16 +247,16 @@ export function registraRotteSegreteria(app) {
 
             const client = await pool.connect();
             try {
-                await client.query(
+                const { rows: [corso] } = await client.query(
                     `INSERT INTO user_courses (user_id, course_id, acquisition_date, expiry_date, document_url) 
-                 VALUES ($1, $2, $3, $4, $5)`,
+                 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
                     [userId, course_id, acquisition_date, finalExpiry, document_url]
                 );
 
-                logger.info(`Segreteria ha registrato il corso ID ${course_id} per l'utente ${userId}`);
+                registraAudit(req, 'libretto.corso_aggiunto', { tipo: 'corso_utente', id: corso.id, dettagli: { utente: userId, corso: Number(course_id), certificato: !!req.file } });
                 res.status(201).json({ message: 'Corso registrato con successo.', document_url });
             } catch (error) {
-                if (await riferimentoInesistente(error, req)) {
+                if (riferimentoInesistente(error)) {
                     return res.status(404).json({ message: 'La persona o il corso indicati non esistono.' });
                 }
                 logger.error(`Errore POST courses per utente ${userId}:`, error);
@@ -275,23 +272,13 @@ export function registraRotteSegreteria(app) {
         const client = await pool.connect();
         
         try {
+            // Senza limite verso il passato: chi è fuori regola da mesi resta escluso dalle squadre, e qui si deve vedere perché.
             const medicalQuery = `
-            SELECT *, (scadenza IS NULL OR scadenza <= CURRENT_DATE + INTERVAL '30 days') AS in_scadenza FROM (
-                SELECT u.id, u.nome, u.cognome, 
-                       (SELECT expiry_date::DATE FROM user_medical_records WHERE user_id = u.id ORDER BY last_visit_date DESC LIMIT 1) AS scadenza,
-                       (SELECT status FROM user_medical_records WHERE user_id = u.id ORDER BY last_visit_date DESC LIMIT 1) AS ultimo_stato
-                FROM users u
-                WHERE (u.is_active = true OR u.is_active IS NULL) AND u.role != 'esterno'
-            ) as subq
-            -- Nessun limite verso il passato: prima c'era "e non scaduta da più
-            -- di 7 giorni", che faceva sparire dal cruscotto proprio chi era
-            -- fuori regola da più tempo. Un volontario con la visita scaduta da
-            -- tre mesi non risultava da nessuna parte, mentre il blocco
-            -- operativo continuava a escluderlo dalle squadre: la segreteria
-            -- vedeva una persona non assegnabile senza una spiegazione.
-            -- Le più urgenti in cima: mai registrata, poi la più scaduta.
-            ORDER BY scadenza ASC NULLS FIRST, cognome ASC
-        `;
+            SELECT u.id, u.nome, u.cognome, idoneita.expiry_date AS scadenza, idoneita.status AS ultimo_stato,
+                   (idoneita.expiry_date IS NULL OR idoneita.expiry_date <= CURRENT_DATE + 30) AS in_scadenza
+              FROM users u ${SQL_ULTIMA_IDONEITA}
+             WHERE (u.is_active = true OR u.is_active IS NULL) AND u.role != 'esterno'
+             ORDER BY scadenza ASC NULLS FIRST, u.cognome ASC`;
             const medicalRes = await client.query(medicalQuery);
             const daGuardare = medicalRes.rows
                 .map(({ in_scadenza, ...r }) => ({ ...r, ultimo_stato: esitoInChiaro(r.ultimo_stato), in_scadenza }))
@@ -299,21 +286,11 @@ export function registraRotteSegreteria(app) {
                 .map(({ in_scadenza, ...r }) => r);
 
             const coursesQuery = `
-            SELECT * FROM (
-                SELECT DISTINCT ON (u.id, cc.id) 
-                       u.id, u.nome, u.cognome, cc.name AS corso_scaduto, uc.expiry_date::DATE AS scadenza
-                FROM users u
-                JOIN user_courses uc ON u.id = uc.user_id
-                JOIN courses_catalog cc ON cc.id = uc.course_id
-                WHERE (u.is_active = true OR u.is_active IS NULL) AND u.role != 'esterno'
-                AND uc.expiry_date IS NOT NULL
-                ORDER BY u.id, cc.id, uc.expiry_date DESC
-            ) AS latest_courses
-            -- Come per le visite: un corso scaduto resta in elenco finché non
-            -- viene rinnovato, non solo per una settimana.
-            WHERE scadenza <= CURRENT_DATE + INTERVAL '30 days'
-            ORDER BY scadenza ASC, cognome ASC
-        `;
+            SELECT u.id, u.nome, u.cognome, cc.name AS corso_scaduto, uc.expiry_date::DATE AS scadenza
+              FROM ${SQL_CORSI_VALIDI} uc JOIN users u ON u.id = uc.user_id JOIN courses_catalog cc ON cc.id = uc.course_id
+             WHERE (u.is_active = true OR u.is_active IS NULL) AND u.role != 'esterno'
+               AND uc.expiry_date::DATE <= CURRENT_DATE + 30
+             ORDER BY scadenza ASC, u.cognome ASC`;
             const coursesRes = await client.query(coursesQuery);
 
             res.json({
@@ -428,6 +405,7 @@ export function registraRotteSegreteria(app) {
                     'UPDATE courses_catalog SET validity_months = $1, course_code = $2 WHERE id = $3 RETURNING *',
                     [months, code, courseId]
                 );
+                if (!result.rowCount) return res.status(404).json({ message: 'Corso non trovato.' });
                 return res.json(result.rows[0]);
             } else {
                 if (!name || name.trim() === '') return res.status(400).json({ message: 'Nome corso obbligatorio.' });
@@ -435,6 +413,7 @@ export function registraRotteSegreteria(app) {
                     'UPDATE courses_catalog SET name = $1, validity_months = $2, course_code = $3 WHERE id = $4 RETURNING *',
                     [name.trim(), months, code, courseId]
                 );
+                if (!result.rowCount) return res.status(404).json({ message: 'Corso non trovato.' });
                 return res.json(result.rows[0]);
             }
         } catch (error) {
@@ -487,7 +466,9 @@ export function registraRotteSegreteria(app) {
         try {
             const expDate = expiry_date ? expiry_date : null;
             const delDoc = delete_document === 'true';
-            const prima = (await client.query('SELECT document_url FROM user_courses WHERE id = $1', [recordId])).rows[0]?.document_url;
+            const corso = (await client.query('SELECT user_id, document_url FROM user_courses WHERE id = $1', [recordId])).rows[0];
+            if (!corso) return res.status(404).json({ message: 'Corso non trovato nel libretto.' });
+            const prima = corso.document_url;
 
             if (req.file) {
                 const new_document_url = `/api/documents/certificates/${req.file.filename}`;
@@ -508,6 +489,7 @@ export function registraRotteSegreteria(app) {
             }
 
             if ((req.file || delDoc) && prima) await cancellaFile(fileDaIndirizzi([prima]));
+            registraAudit(req, 'libretto.corso_modificato', { tipo: 'corso_utente', id: recordId, dettagli: { utente: corso.user_id, certificato: req.file ? 'nuovo' : delDoc ? 'tolto' : 'invariato' } });
             res.json({ message: 'Corso aggiornato con successo.' });
         } catch (error) {
             logger.error(`Errore PUT courses ${recordId}:`, error);
@@ -563,6 +545,7 @@ export function registraRotteSegreteria(app) {
         if (!fs.existsSync(safePath)) {
             return res.status(404).json({ message: 'Il documento non è stato trovato.' });
         }
+        if (Number(req.params.userId) !== req.user.id) registraAudit(req, 'libretto.certificato_aperto', { tipo: 'utente', id: req.params.userId });
         inviaFile(res, safePath);
     });
 
@@ -592,7 +575,9 @@ export function registraRotteSegreteria(app) {
             const client = await pool.connect();
             try {
                 const delete_document = req.body.delete_document === 'true';
-                const prima = (await client.query('SELECT document_url FROM user_medical_records WHERE id = $1', [recordId])).rows[0]?.document_url;
+                const visita = (await client.query('SELECT user_id, document_url FROM user_medical_records WHERE id = $1', [recordId])).rows[0];
+                if (!visita) return res.status(404).json({ message: 'Visita non trovata.' });
+                const prima = visita.document_url;
 
                 if (req.file) {
                     const new_document_url = `/api/documents/certificates/${req.file.filename}`;
@@ -617,6 +602,7 @@ export function registraRotteSegreteria(app) {
                 }
 
                 if ((req.file || delete_document) && prima) await cancellaFile(fileDaIndirizzi([prima]));
+                registraAudit(req, 'libretto.visita_modificata', { tipo: 'visita_medica', id: recordId, dettagli: { utente: visita.user_id, certificato: req.file ? 'nuovo' : delete_document ? 'tolto' : 'invariato' } });
                 res.json({ message: 'Visita medica aggiornata con successo.' });
             } catch (error) {
                 logger.error(`Errore PUT medical-records ${recordId}:`, error);
@@ -640,6 +626,7 @@ export function registraRotteSegreteria(app) {
             );
 
             if (result.rowCount === 0) return res.status(404).json({ message: 'Utente non trovato.' });
+            registraAudit(req, 'utente.anagrafica_modificata', { tipo: 'utente', id: userId, dettagli: { campi: ['codice_fiscale', 'telefono'] } });
             res.json({ message: 'Anagrafica aggiornata con successo.', user: result.rows[0] });
 
         } catch (error) {

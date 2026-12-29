@@ -253,6 +253,10 @@ quandoPronto(() => {
                     if (enableCanaliBtn) enableCanaliBtn.checked = String(settings.voce_canali_enabled) === 'true';
                     const enableDroneBtn = document.getElementById('enable-drone');
                     if (enableDroneBtn) enableDroneBtn.checked = String(settings.drone_enabled) === 'true';
+                    const enablePercorsiBtn = document.getElementById('enable-percorsi');
+                    if (enablePercorsiBtn) enablePercorsiBtn.checked = String(settings.percorsi_enabled) === 'true';
+                    const enableGuidaBtn = document.getElementById('enable-guida');
+                    if (enableGuidaBtn) enableGuidaBtn.checked = String(settings.guida_enabled) === 'true';
                     fetchApi('/api/drone/stato').then(d => {
                         mostraPorteDrone(d);
                         if (!d?.configurato) preparaInstallazioneDrone();
@@ -419,6 +423,8 @@ quandoPronto(() => {
             voce_enabled: spunta('enable-voce'),
             voce_canali_enabled: spunta('enable-voce-canali'),
             drone_enabled: spunta('enable-drone'),
+            percorsi_enabled: spunta('enable-percorsi'),
+            guida_enabled: spunta('enable-guida'),
             ...(maxDroneCaricato() ? { drone_max_dirette: testo(document.getElementById('drone-max-dirette')) } : {}),
             voce_canali_squadra: document.getElementById('voce-canali-squadra')?.value || 'true',
             voce_tasto: document.getElementById('voce-tasto')?.value || 'F9',
@@ -469,7 +475,8 @@ quandoPronto(() => {
     const MODULI = {
         'enable-segreteria': ['segreteria_config', 'Segreteria'], 'enable-magazzino': ['magazzino_enabled', 'Magazzino'],
         'enable-funzioni': ['funzioni_enabled', 'Funzioni di supporto'], 'enable-attivita': ['attivita_enabled', 'Attività e calendario'],
-        'enable-voce': ['voce_enabled', 'Orion Voice'], 'enable-voce-canali': ['voce_canali_enabled', 'Canali permanenti'], 'enable-drone': ['drone_enabled', 'Drone'], 'badge-qr-enabled': ['badge_qr_enabled', 'QR dei volontari'],
+        'enable-voce': ['voce_enabled', 'Orion Voice'], 'enable-voce-canali': ['voce_canali_enabled', 'Canali permanenti'], 'enable-drone': ['drone_enabled', 'Drone'], 'enable-percorsi': ['percorsi_enabled', 'Percorsi sicuri'],
+        'enable-guida': ['guida_enabled', 'Orion Maps'], 'badge-qr-enabled': ['badge_qr_enabled', 'QR dei volontari'],
         'app-android-enabled': ['app_android_enabled', 'App Android']
     };
     function esitoModulo(interruttore) {
@@ -498,6 +505,7 @@ quandoPronto(() => {
             try {
                 await fetchApi('/api/branding/settings', { method: 'PUT', body: JSON.stringify({ [chiave]: valore }) });
                 if (copia) copia[chiave] = valore;
+                document.dispatchEvent(new CustomEvent('modulo-cambiato', { detail: { chiave, acceso } }));
                 esito.textContent = `${nome} ${acceso ? 'acceso' : 'spento'}.`;
                 esito.className = 'esito-modulo ok';
             } catch (err) {
@@ -708,6 +716,14 @@ quandoPronto(() => {
         'emergenza.eliminata': 'Emergenza eliminata',
         'documento.eliminato': 'Documento eliminato',
         'impostazioni.modificate': 'Impostazioni modificate',
+        'utente.anagrafica_modificata': 'Anagrafica modificata',
+        'utente.foto_cambiata': 'Foto cambiata',
+        'libretto.letto': 'Libretto di un altro letto',
+        'libretto.certificato_aperto': 'Certificato di un altro aperto',
+        'libretto.visita_aggiunta': 'Visita aggiunta',
+        'libretto.visita_modificata': 'Visita modificata',
+        'libretto.corso_aggiunto': 'Corso aggiunto',
+        'libretto.corso_modificato': 'Corso modificato',
         'libretto.visita_eliminata': 'Visita eliminata dal libretto',
         'libretto.corso_eliminato': 'Corso eliminato dal libretto',
         'esterno_temporaneo.codice_riletto': 'Codice di un esterno riletto',

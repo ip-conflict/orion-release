@@ -14,7 +14,7 @@ import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ZONE = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'dati', 'zone-allerta', 'veneto.json'), 'utf8')).zone;
+const zoneDi = (regione) => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'dati', 'zone-allerta', `${regione}.json`), 'utf8')).zone;
 
 const TESTI = {
     verde: 'Assenza di fenomeni significativi prevedibili / NESSUNA ALLERTA',
@@ -105,10 +105,10 @@ function scostamentoRoma(aaaammgg, ora) {
     return gmt === 'GMT' ? '+00:00' : gmt.replace('GMT', '');
 }
 
-export function creaBollettino({ data = new Date(), ora = '14:10', tipo = 'first', livelli = {} } = {}) {
+export function creaBollettino({ data = new Date(), ora = '14:10', tipo = 'first', livelli = {}, regioni = ['veneto'] } = {}) {
     const g = giorno(data).replace(/-/g, '');
     const chiave = `${g}_${ora.replace(':', '')}`;
-    const righe = (quando) => ZONE.map(z => {
+    const righe = (quando) => regioni.flatMap(zoneDi).map(z => {
         const l = livelli[quando]?.[z.codice] || {};
         const idrogeo = l.idrogeologico || 'verde', idraulico = l.idraulico || 'verde', temporali = l.temporali || 'verde';
         return { Zona_all: z.codice, Nome_zona: z.nome, Criticita: TESTI.verde, Idrogeo: TESTI[idrogeo], Temporali: TESTI[temporali], Idraulico: TESTI[idraulico] };

@@ -78,9 +78,9 @@ export function registraRotteMappaElementi(app, ctx) {
     }
 
     function permesso(req, elemento) {
-        if (elemento.oltre_emergenza) return interno(req) ? null : 'Strade chiuse e zone le gestiscono gli operatori del COC.';
+        if (elemento.oltre_emergenza) return interno(req) ? null : 'Strade chiuse e zone le gestiscono gli operatori della Sala operativa.';
         if (elemento.emergency_id == null) return haPermesso(req, 'emergenze.piano') ? null : "Gli elementi del piano li gestisce chi ha il permesso del piano di emergenza.";
-        if (!interno(req)) return 'Strade chiuse e zone le gestiscono gli operatori del COC.';
+        if (!interno(req)) return 'Strade chiuse e zone le gestiscono gli operatori della Sala operativa.';
         const attiva = emergenzaAttiva();
         if (!attiva || elemento.emergency_id !== attiva.id) return "L'elemento è di un'emergenza chiusa.";
         return null;
@@ -117,7 +117,7 @@ export function registraRotteMappaElementi(app, ctx) {
         const attiva = emergenzaAttiva();
         if (delPiano && !haPermesso(req, 'emergenze.piano')) return res.status(403).json({ message: "Gli elementi del piano li mette chi ha il permesso del piano di emergenza." });
         if (!delPiano) {
-            if (!interno(req)) return res.status(403).json({ message: 'Strade chiuse e zone le disegnano gli operatori del COC.' });
+            if (!interno(req)) return res.status(403).json({ message: 'Strade chiuse e zone le disegnano gli operatori della Sala operativa.' });
             if (!attiva) return res.status(409).json({ message: "Senza un'emergenza aperta si disegnano solo elementi del piano." });
         }
         try {

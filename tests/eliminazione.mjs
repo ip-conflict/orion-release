@@ -86,6 +86,10 @@ try {
     const tokenBruno = (await accediConFetch(BASE, bruno.username, bruno.password)).token;
     const segnalazione = await chiama('/api/reports', { method: 'POST', token: tokenBruno, body: { title: `Albero caduto ${suffisso}` } });
     verifica('Bruno crea una segnalazione', segnalazione.stato === 201 || segnalazione.stato === 200, segnalazione);
+    await pool.query("INSERT INTO utenti_permessi (user_id, permesso) VALUES ($1, 'gruppo.documenti') ON CONFLICT DO NOTHING", [bruno.id]);
+    await pool.query('INSERT INTO telegram_persone (user_id, telegram_id) VALUES ($1, $2)', [bruno.id, Number(suffisso) + 7e9]);
+    const canale = (await pool.query('INSERT INTO voce_canali (nome) VALUES ($1) RETURNING id', [`Prova ${suffisso}`])).rows[0].id;
+    await pool.query('INSERT INTO voce_canali_membri (canale_id, user_id) VALUES ($1, $2)', [canale, bruno.id]);
     const viaBruno = await chiama(`/api/users/${bruno.id}`, { method: 'DELETE', token: admin, body: { beni: [] } });
     verifica('eliminato, con il solo nome nello storico', viaBruno.stato === 200 && viaBruno.corpo?.modo === 'solo_nome', viaBruno);
     const riga = (await pool.query(
@@ -97,6 +101,11 @@ try {
     verifica('restano nome, cognome e nome utente', riga?.nome === 'Bruno' && riga?.cognome === `Elimina${suffisso}` && riga?.username === bruno.username, riga);
     verifica('il resto è cancellato', riga && [riga.password, riga.email, riga.codice_fiscale, riga.telefono, riga.indirizzo, riga.photo_url, riga.mfa_segreto].every(v => v === null)
         && riga.ruoli === 0 && riga.visite === 0 && riga.rinnovi === 0 && riga.is_active === false && !!riga.eliminato_il, riga);
+    const resti = (await pool.query(
+        `SELECT (SELECT COUNT(*) FROM utenti_permessi WHERE user_id = $1) + (SELECT COUNT(*) FROM telegram_persone WHERE user_id = $1)
+              + (SELECT COUNT(*) FROM voce_canali_membri WHERE user_id = $1) + (SELECT COUNT(*) FROM token_voce WHERE user_id = $1) AS n`, [bruno.id])).rows[0].n;
+    await pool.query('DELETE FROM voce_canali WHERE id = $1', [canale]);
+    verifica('niente Telegram, permessi in più, canali radio o token della radio', Number(resti) === 0, resti);
     verifica('foto e certificato tolti dal disco', bruno.file.every(f => !fs.existsSync(f)), bruno.file.filter(f => fs.existsSync(f)));
     const autore = (await pool.query(
         `SELECT u.nome, u.cognome FROM reports r JOIN users u ON u.id = r.creator_user_id WHERE r.title = $1`, [`Albero caduto ${suffisso}`])).rows[0];

@@ -7,6 +7,8 @@
 //
 //   ORION_URL=http://localhost:3010 [ORION_ADMIN_USER=admin ORION_ADMIN_PASSWORD=...] node tests/tentativi-accesso.mjs
 
+import { chiediConferma, confermaApprovata, confermaRifiutata } from '../src/tentativiAccesso.js';
+
 const BASE = (process.env.ORION_URL || 'http://localhost:3000').replace(/\/$/, '');
 let falliti = 0;
 const verifica = (descr, ok, dettaglio = '') => {
@@ -54,6 +56,18 @@ const statiRecupero = [];
 for (let i = 0; i < 11; i++) statiRecupero.push(await recupero());
 verifica('dieci richieste di recupero dalla stessa rete passano, l\'undicesima no (429)',
     statiRecupero.slice(0, 10).every(s => s === 200) && statiRecupero[10] === 429, statiRecupero);
+
+const MINUTO = 60 * 1000;
+const T0 = Date.now();
+const sei = Array.from({ length: 6 }, (_, i) => chiediConferma(1, T0 + i * MINUTO));
+verifica('sei conferme senza risposta partono, la settima aspetta la fine della mezz\'ora',
+    sei.every(a => a === 0) && chiediConferma(1, T0 + 6 * MINUTO) === 24 * 60, sei);
+verifica('un\'altra persona non è toccata', chiediConferma(2, T0) === 0);
+confermaApprovata(1);
+verifica('approvata una, si riparte da capo', chiediConferma(1, T0 + 6 * MINUTO) === 0);
+const rifiuti = [0, 1, 2].map(i => confermaRifiutata(3, T0 + i * MINUTO).primoRifiuto);
+verifica('si avvisa al primo rifiuto e non a ogni rifiuto', rifiuti.join() === 'true,false,false', rifiuti);
+verifica('tre rifiuti fermano le conferme per un\'ora', chiediConferma(3, T0 + 3 * MINUTO) === 59 * 60 && chiediConferma(3, T0 + 63 * MINUTO) === 0);
 
 console.log(falliti ? `\n${falliti} controlli falliti.` : '\nTutto a posto.');
 process.exit(falliti ? 1 : 0);

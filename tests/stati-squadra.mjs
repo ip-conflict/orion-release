@@ -82,6 +82,8 @@ try {
     verifica('la barra delle squadre dice lo stato', barra?.active_target_info?.stato === 'conclusa', barra?.active_target_info);
 
     await chiama('/api/emergencies/close', { method: 'POST', token: admin, body: {} });
+    const tardi = await stato(admin, sqA, 'sul_posto');
+    verifica("a emergenza chiusa lo stato non cambia più -> 403", tardi.stato === 403, tardi);
     const resoconto = await chiama(`/api/admin/emergencies/${emergenza.id}/resoconto`, { token: admin });
     verifica('il resoconto ha i tempi della squadra e le durate', resoconto.stato === 200 && new RegExp(`Tempi ${r1}`).test(resoconto.corpo) && /arrivo in \d+ min/.test(resoconto.corpo),
         String(resoconto.corpo).split('\n').filter(r => /Tempi/.test(r)).join(' / ') || `HTTP ${resoconto.stato}`);

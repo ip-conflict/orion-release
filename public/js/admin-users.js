@@ -16,9 +16,9 @@ async function loadAndApplyBranding() {
             }
             
             const logoInfo = await fetchApi('/api/branding');
-            if (logoInfo && logoInfo.logoUrl) {
+            if (logoInfo && logoInfo.marchioUrl) {
                 const logoImg = document.getElementById('main-app-logo');
-                if (logoImg) logoImg.src = `${logoInfo.logoUrl}?v=${logoInfo.logoVersion}`;
+                if (logoImg) logoImg.src = `${logoInfo.marchioUrl}?v=${logoInfo.marchioVersion}`;
             }
 
             if (haRuolo('admin')) {

@@ -41,7 +41,7 @@ if ((await chiama('/api/emergencies/status', { token: admin })).corpo?.active) {
     process.exit(2);
 }
 
-const MODULI = ['funzioni_enabled', 'magazzino_enabled', 'attivita_enabled', 'voce_enabled', 'voce_canali_enabled', 'drone_enabled'];
+const MODULI = ['funzioni_enabled', 'magazzino_enabled', 'attivita_enabled', 'voce_enabled', 'voce_canali_enabled', 'drone_enabled', 'percorsi_enabled', 'guida_enabled'];
 const impostazioniPrima = deve(await chiama('/api/branding/settings/full', { token: admin }), 'impostazioni');
 let segreteria = {};
 try { segreteria = JSON.parse(impostazioniPrima.segreteria_config || '{}'); } catch { /* guasta: si riparte da vuota */ }
@@ -87,7 +87,7 @@ try {
     emergenza = deve(await chiama('/api/emergencies/open', { method: 'POST', token: admin, body: { external_code: `MATRICE-${sigla.toUpperCase()}` } }), 'emergenza').emergency.id;
     const squadre = deve(await chiama('/api/squadre', { token: admin }), 'squadre');
     const coc = squadre.find(s => s.coc);
-    deve(await chiama(`/api/squadre/${coc.id}`, { method: 'PUT', token: admin, body: { membri: [...coc.membri.map(m => ({ username: m.username })), { username: p.coc.username }] } }), 'squadra COC');
+    deve(await chiama(`/api/squadre/${coc.id}`, { method: 'PUT', token: admin, body: { membri: [...coc.membri.map(m => ({ username: m.username })), { username: p.coc.username }] } }), 'squadra Sala operativa');
 
     async function nuovaSquadra(membri) {
         const usati = new Set((deve(await chiama('/api/squadre', { token: admin }), 'squadre')).map(s => s.nome_radio));

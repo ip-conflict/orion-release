@@ -28,6 +28,7 @@ const admin = (await accediConFetch(BASE, process.env.ORION_ADMIN_USER || 'admin
 const suffisso = Date.now().toString().slice(-5);
 const persone = [];
 let aperta = null;
+const squadre = [];
 async function persona(nome, role) {
     const n = (await chiama('/api/users', { method: 'POST', token: admin, body: { nome, cognome: `Nuove${suffisso}`, role } })).corpo;
     const q = new URL(n.magicLink).searchParams;
@@ -96,6 +97,26 @@ try {
     verifica("in emergenza il coordinatore ha la sala nell'app", inEmergenza.includes('emergenza.sala') && inEmergenza.includes('squadre'), inEmergenza);
     const delVol = (await chiama('/api/app/contesto', { token: vol.token })).corpo?.capacita || [];
     verifica('il volontario fuori squadra non ha né sala né squadre', !delVol.includes('emergenza.sala') && !delVol.includes('squadre'), delVol);
+
+    verifica('una priorità inventata -> 400', (await crea({ title: 'Priorità sbagliata', priority: 'Urgentissima' })).stato === 400);
+    const usati = new Set(((await chiama('/api/squadre', { token: admin })).corpo || []).map(s => s.nome_radio));
+    const [libera, occupata] = ['Sierra', 'Romeo', 'Quebec', 'Papa', 'Oscar', 'Lima'].filter(n => !usati.has(n));
+    for (const nome_radio of [libera, occupata]) squadre.push((await chiama('/api/squadre', { method: 'POST', token: admin, body: { nome_radio, nome: `Prova ${nome_radio}`, membri: nome_radio === libera ? [{ username: vol.username }] : [] } })).corpo.squadraId);
+    const assegna = (segnalazione, teamId) => chiama(`/api/reports/${segnalazione}/teams`, { method: 'POST', token: admin, body: { teamId } });
+    const cambia = (segnalazione, body) => chiama(`/api/reports/${segnalazione}`, { method: 'PUT', token: admin, body });
+    for (const s of squadre) await assegna(cantina.id, s);
+    const diNuovo = await assegna(cantina.id, squadre[0]);
+    verifica('la stessa squadra assegnata due volte: niente doppioni', diNuovo.stato === 200 && diNuovo.corpo?.gia_assegnata === true, diNuovo);
+    verifica('la segnalazione si chiude', (await cambia(cantina.id, { status: 'Closed', closure_note: 'Pompato via' })).stato === 200);
+    await assegna(seconda.id, squadre[1]);
+    const riaperta = await cambia(cantina.id, { status: 'InProgress' });
+    const sue = (await lettura(cantina.id))?.assigned_teams?.map(t => t.id) || [];
+    verifica('riaperta, tiene la squadra libera e non quella ormai su un altro intervento', riaperta.stato === 200 && sue.includes(squadre[0]) && !sue.includes(squadre[1]), [riaperta, sue]);
+    const posizione = (extra) => chiama('/api/location', { method: 'POST', token: vol.token, body: { squadra_id: squadre[0], latitude: 46.03, longitude: 11.92, ...extra } });
+    const approssimata = await posizione({ precisione_m: 1800 });
+    const inMappa = ((await chiama('/api/location', { token: admin })).corpo || []);
+    verifica('la posizione approssimata arriva in sala con la sua precisione', approssimata.stato === 200 && JSON.stringify(inMappa).includes('"precisione_m":1800'), [approssimata, inMappa]);
+    for (const s of squadre) await chiama(`/api/squadre/${s}`, { method: 'DELETE', token: admin, body: { beni: [] } });
 
     const csv = (id, token = admin) => chiama(`/api/admin/emergencies/${id}/segnalazioni.csv`, { token });
     verifica("un'emergenza aperta non si esporta -> 409", (await csv(aperta)).stato === 409);

@@ -56,7 +56,7 @@ for (const nome of ['Carla', 'Davide', 'Mario']) {
 }
 const squadre = (await chiama('/api/squadre', { token: admin })).corpo;
 const coc = squadre.find(s => s.coc);
-if (!coc) { console.error('Manca la squadra COC dell\'emergenza: riapri l\'emergenza, la crea l\'apertura.'); process.exit(2); }
+if (!coc) { console.error('Manca la squadra Sala operativa dell\'emergenza: riapri l\'emergenza, la crea l\'apertura.'); process.exit(2); }
 await chiama(`/api/squadre/${coc.id}`, { method: 'PUT', token: admin, body: { membri: [...coc.membri.map(m => ({ username: m.username })), { username: persone.Carla.username }, { username: persone.Davide.username }] } });
 let squadraId, nomeRadio;
 for (const n of ['India', 'Juliett', 'Kilo', 'Lima', 'Mike', 'November', 'Hotel', 'Golf', 'Foxtrot', 'Echo', 'Delta']) {
@@ -206,15 +206,15 @@ try {
 
     const sos = parlaDalTelefono({ priorita: 'emergenza', posizione: { lat: 46.1, lon: 12.2 } });
     await attesa(1500);
-    verifica('l\'emergenza apre la fascia rossa in tutte e due le postazioni', await A.locator('.voce-emergenza').count() === 1 && await B.locator('.voce-emergenza').count() === 1);
+    verifica('l\'SOS apre la fascia rossa in tutte e due le postazioni', await A.locator('.sos-carta').count() === 1 && await B.locator('.sos-carta').count() === 1);
     await sos;
-    await B.click('.voce-emergenza button:has-text("Silenzia")');
+    await B.click('.sos-carta button:has-text("Silenzia")');
     await attesa(300);
-    verifica('"Silenzia" ferma l\'allarme solo di quella postazione', await B.locator('.voce-emergenza button:has-text("Silenzia")').count() === 0
-        && await A.locator('.voce-emergenza button:has-text("Silenzia")').count() === 1 && await B.locator('.voce-emergenza').count() === 1);
-    await A.click('.voce-emergenza .voce-prendo');
+    verifica('"Silenzia" ferma l\'allarme solo di quella postazione', await B.locator('.sos-carta button:has-text("Silenzia")').count() === 0
+        && await A.locator('.sos-carta button:has-text("Silenzia")').count() === 1 && await B.locator('.sos-carta').count() === 1);
+    await A.click('.sos-carta .sos-prendo');
     await attesa(1500);
-    verifica('"Prendo in carico" la ferma per tutte le postazioni', await B.locator('.voce-emergenza').count() === 0);
+    verifica('"Prendo in carico" ferma l\'allarme per tutte le postazioni, ma la fascia resta', await B.locator('.sos-nuovo').count() === 0 && await B.locator('.sos-preso').count() === 1);
     verifica('e Mario sa che la sala l\'ha presa', !!(await aspettaTelefono(m => m.t === 'presa_in_carico')));
 
     await A.click(`.team-status-item[data-team-id="${squadraId}"]`);

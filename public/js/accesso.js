@@ -19,7 +19,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
         const marchio = await fetch('/api/branding').then(r => r.json());
-        if (marchio.logoUrl) { $('logo').src = `${marchio.logoUrl}?v=${marchio.logoVersion}`; $('logo').hidden = false; }
+        if (marchio.marchioUrl) { $('logo').src = `${marchio.marchioUrl}?v=${marchio.marchioVersion}`; $('logo').hidden = false; }
     } catch { /* senza logo si entra lo stesso */ }
 
     if (!codice) {

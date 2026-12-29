@@ -151,7 +151,7 @@ try {
     const idSim2 = sala2.corpo?.emergency?.id;
     const elenco = (await chiama('/api/squadre', { token: admin })).corpo || [];
     const coc = elenco.find(s => s.coc);
-    await chiama(`/api/squadre/${coc?.id}`, { method: 'PUT', token: admin, body: { nome_radio: 'COC', nome: 'Sala operativa', membri: [{ username: coord.username }] } });
+    await chiama(`/api/squadre/${coc?.id}`, { method: 'PUT', token: admin, body: { nome_radio: 'Sala operativa', membri: [{ username: coord.username }] } });
     const vera = await chiama('/api/emergencies/open', { method: 'POST', token: coord.token, body: { external_code: `VERA-${suffisso}`, name: 'Alluvione vera' } });
     verifica('senza conferma la vera non si apre -> 409', vera.stato === 409 && vera.corpo?.simulazione_in_corso === true, vera);
     verifica('chi conduce la simulazione non apre emergenze vere -> 403',
@@ -170,6 +170,7 @@ try {
     verifica("l'archivio dice interrotta e da quale emergenza", !!sim2?.interrotta_il && sim2?.interrotta_da_codice === `VERA-${suffisso}`, sim2);
     const pres2 = (await chiama(`/api/attivita/${add2.corpo?.id}`, { token: org.token })).corpo;
     verifica('le presenze della parte simulata vanno alla sua attività', pres2?.presenze?.some(p => p.user_id === b.id), pres2?.presenze);
+    verifica("ma l'attività interrotta non si dà per conclusa, e nessuno prende il corso", pres2?.stato === 'programmata' && !pres2.presenze.some(p => p.corso), pres2);
 
     verifica('un volontario non apre una simulazione al volo -> 403', (await chiama('/api/simulazioni/al-volo', { method: 'POST', token: a.token, body: {} })).stato === 403);
     await chiama(`/api/attivita/${idAdd}/copione/eventi`, { method: 'POST', token: org.token, body: { tipo: 'comunicazione', minuto: 0, titolo: 'Allerta gialla' } });

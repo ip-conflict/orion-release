@@ -9,8 +9,10 @@
     <link rel="stylesheet" href="/css/theme.css">
     <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="/css/componenti.css">
+    <link rel="stylesheet" href="/leaflet/leaflet.css">
     <link rel="stylesheet" href="/css/voce.css">
     <link rel="stylesheet" href="/css/sala-radio.css">
+    <link rel="stylesheet" href="/css/sos.css">
 </head>
 <body data-voce="sala-radio" class="sala-radio">
     <header class="sr-testa">
@@ -26,11 +28,11 @@
     </header>
 
     <div id="sr-avvisi" class="sr-avvisi" data-avvisi aria-live="polite"></div>
+    <div id="sos-fasce" class="sos-fasce"></div>
     <div id="sr-fasce" class="sr-fasce"></div>
     <div id="sr-vuota" class="sr-vuota" hidden></div>
 
     <div id="sr-pagina" class="sr-pagina" hidden>
-        <div id="sr-sos-presi" class="sr-sos-presi"></div>
         <section id="sr-ti-parla" class="sr-ti-parla" aria-live="polite"></section>
         <main class="sr-corpo">
             <section class="sr-colonna" aria-labelledby="sr-titolo-squadre">
@@ -97,10 +99,12 @@
             <legend>Aspetto</legend>
             <label><input type="radio" name="sr-tema" value="dark"> Scuro</label>
             <label><input type="radio" name="sr-tema" value="light"> Chiaro</label>
+            <label><input type="checkbox" id="sr-trascrizioni"> Mostra il testo trascritto dei messaggi</label>
         </fieldset>
         <form method="dialog"><button class="sr-bottone">Chiudi</button></form>
     </dialog>
 
+    <script src="/leaflet/leaflet.js"></script>
     <script src="/vendor/js-cookie/js.cookie.min.js"></script>
     <script src="/js/apiHelper.js"></script>
     <script src="/websocket.js"></script>

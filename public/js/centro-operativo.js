@@ -197,6 +197,9 @@ let currentlyDisplayedReportId = null;
 let isSelectingOnMap = false;
 let allTeamsList = [];
 const mittentiPosizione = new Map();
+// Oltre questi metri il punto da solo ingannerebbe: si disegna il cerchio in cui la squadra può essere.
+const PRECISIONE_DA_MOSTRARE_M = 100;
+const cerchiPrecisione = new Map();
 let squadreSegnalazioneAperta = [];
 let currentReportForAssignment = null;
 let currentReportListPage = 1;
@@ -227,7 +230,7 @@ let brandingSettings = {
     map_center_lat: 41.9,
     map_center_lon: 12.5,
     map_zoom_level: 6,
-    logoUrl: '/logo.png'
+    logoUrl: '/marchio.png'
 };
 
 setInterval(() => {
@@ -320,8 +323,8 @@ async function loadAndApplyBranding() {
         }
         
         const logoInfo = await fetchApi('/api/branding');
-        if (logoInfo && logoInfo.logoUrl) {
-            brandingSettings.logoUrl = `${logoInfo.logoUrl}?v=${logoInfo.logoVersion}`;
+        if (logoInfo && logoInfo.marchioUrl) {
+            brandingSettings.logoUrl = `${logoInfo.marchioUrl}?v=${logoInfo.marchioVersion}`;
             const logoImg = document.getElementById('main-app-logo');
             if (logoImg) logoImg.src = brandingSettings.logoUrl;
         }
@@ -748,6 +751,19 @@ document.addEventListener('change', async (e) => {
     }
 });
 
+function mostraPrecisione(teamId, centro, metri) {
+    const cerchio = cerchiPrecisione.get(teamId);
+    if (!centro || !(metri > PRECISIONE_DA_MOSTRARE_M)) {
+        if (cerchio) teamMarkersLayer.removeLayer(cerchio);
+        cerchiPrecisione.delete(teamId);
+        return;
+    }
+    if (cerchio) { cerchio.setLatLng(centro).setRadius(metri); return; }
+    const nuovo = L.circle(centro, { radius: metri, color: '#1d4ed8', weight: 1, dashArray: '6 6', fillOpacity: 0.08, interactive: false });
+    cerchiPrecisione.set(teamId, nuovo);
+    teamMarkersLayer.addLayer(nuovo);
+}
+
 function testoMittente(teamId, squadra) {
     const da = mittentiPosizione.get(teamId);
     if (!da) return '';
@@ -812,6 +828,8 @@ function riquadroSquadra(teamId) {
         righe.append(dt, dd);
     };
     riga('Posizione', posizione ? (quandoRelativo(ultimo) || '—') + (ferma ? ' · non si aggiorna' : '') + testoMittente(teamId, squadra) : 'mai ricevuta', ferma ? 'attenzione' : null);
+    const incertezza = cerchiPrecisione.get(teamId)?.getRadius();
+    if (incertezza) riga('Precisione', `approssimata, entro circa ${distanzaLeggibile(incertezza)}`, 'attenzione');
     if (squadra.caposquadra) {
         const dt = document.createElement('dt');
         dt.textContent = 'Caposquadra';
@@ -879,17 +897,70 @@ function evidenziaSquadra(marker) {
     setTimeout(() => el.classList.remove('team-marker-cercato'), 3200);
 }
 
+const METRI_FUORI_PERCORSO = 200;
+const NOMI_ZONE_PERCORSO = {
+    strada_chiusa: ['strada chiusa', 'strade chiuse'], zona_interdetta: ['zona interdetta', 'zone interdette'], pericolo: ['zona di pericolo', 'zone di pericolo']
+};
+
+function contaZone(zone) {
+    const quante = new Map();
+    for (const z of zone) {
+        const tipo = NOMI_ZONE_PERCORSO[z.tipo] ? z.tipo : 'pericolo';
+        quante.set(tipo, (quante.get(tipo) || 0) + 1);
+    }
+    return [...quante].map(([tipo, n]) => `${n} ${NOMI_ZONE_PERCORSO[tipo][n === 1 ? 0 : 1]}`).join(', ');
+}
+
+async function percorsoDalTelefono(squadra, meta) {
+    try {
+        const { percorso } = await fetchApi(`/api/squadre/${squadra.id}/percorso`);
+        return percorso?.segnalazione_id === meta.reportId && percorso.linea?.length > 1 ? percorso : null;
+    } catch {
+        return null;
+    }
+}
+
+function trattoCheManca(percorso, posizione) {
+    const punti = percorso.linea.map(([lng, lat]) => L.latLng(lat, lng));
+    const k = Math.cos(posizione.lat * Math.PI / 180);
+    let vicino = { metri: Infinity };
+    for (let i = 1; i < punti.length; i++) {
+        const a = punti[i - 1], b = punti[i];
+        const dx = (b.lng - a.lng) * k, dy = b.lat - a.lat, lungo = dx * dx + dy * dy;
+        const t = lungo ? Math.min(1, Math.max(0, ((posizione.lng - a.lng) * k * dx + (posizione.lat - a.lat) * dy) / lungo)) : 0;
+        const punto = L.latLng(a.lat + dy * t, a.lng + (b.lng - a.lng) * t);
+        const metri = distanzaMetri(posizione, punto);
+        if (metri < vicino.metri) vicino = { metri, punto, i };
+    }
+    const lunghezza = (l) => l.slice(1).reduce((somma, p, i) => somma + distanzaMetri(l[i], p), 0);
+    const resto = [vicino.punto, ...punti.slice(vicino.i)];
+    const quota = Math.min(1, lunghezza(resto) / (lunghezza(punti) || 1));
+    return { fuoriDi: vicino.metri, tutti: punti, resto, metri: percorso.metri * quota, secondi: percorso.secondi * quota };
+}
+
 async function mostraPercorso(squadra, meta, { inquadra }) {
     const marker = teamMarkerReferences[squadra.id];
     if (!marker || !meta?.posizione) return;
     const da = marker.getLatLng();
-    percorsoAttivo = { teamId: squadra.id, reportId: meta.reportId, calcolatoIl: Date.now() };
+    const stesso = percorsoAttivo?.teamId === squadra.id && percorsoAttivo.reportId === meta.reportId;
+    percorsoAttivo = { teamId: squadra.id, reportId: meta.reportId, calcolatoIl: Date.now(), fuoriDal: stesso ? percorsoAttivo.fuoriDal : null };
     const questo = percorsoAttivo;
-    mostraInfoPercorso(squadra, meta, null);
-    const percorso = await calcolaPercorso(da, meta.posizione);
+    if (!stesso) mostraInfoPercorso(squadra, meta, null);
+    const scelto = await percorsoDalTelefono(squadra, meta);
+    // Il servizio esterno si interroga solo se serve: riceve la posizione della squadra e quella dell'intervento.
+    const diretto = !scelto || scelto.evita.length ? await calcolaPercorso(da, meta.posizione) : null;
     if (percorsoAttivo !== questo) return; // nel frattempo se ne e' chiesto un altro
+    let percorso = diretto;
+    let opzioni = diretto && !diretto.stradale ? { dashArray: '8 10' } : {};
+    if (scelto) {
+        const manca = trattoCheManca(scelto, da);
+        const fuori = manca.fuoriDi > METRI_FUORI_PERCORSO;
+        questo.fuoriDal = fuori ? questo.fuoriDal ?? Date.now() : null;
+        percorso = { ...scelto, ...manca, dalTelefono: true, fuori, fuoriDal: questo.fuoriDal, punti: fuori ? manca.tutti : manca.resto, conDiretto: !!diretto?.stradale };
+        if (fuori) opzioni = { dashArray: '8 10' };
+    }
     livelloPercorso.clearLayers();
-    const opzioni = percorso.stradale ? {} : { dashArray: '8 10' };
+    if (percorso.conDiretto) L.polyline(diretto.punti, { color: '#4b5563', weight: 4, dashArray: '1 8', interactive: false }).addTo(livelloPercorso);
     L.polyline(percorso.punti, { color: '#ffffff', weight: 9, opacity: 0.9, interactive: false }).addTo(livelloPercorso);
     const linea = L.polyline(percorso.punti, { color: '#2477b3', weight: 5, opacity: 0.95, interactive: false, ...opzioni }).addTo(livelloPercorso);
     L.circleMarker(meta.posizione, { radius: 18, color: '#d4453c', weight: 3, fill: false, interactive: false, className: 'meta-percorso' }).addTo(livelloPercorso);
@@ -901,7 +972,7 @@ async function mostraPercorso(squadra, meta, { inquadra }) {
         const alta = map.getSize().y >= 500;
         map.fitBounds(linea.getBounds().extend(da), {
             paddingTopLeft: alta ? [60, 250] : [70, 70],
-            paddingBottomRight: alta ? [aperti + 60, 110] : [30, 70],
+            paddingBottomRight: alta ? [aperti + 60, 170] : [30, 70],
             maxZoom: 17
         });
     }
@@ -927,10 +998,33 @@ function mostraInfoPercorso(squadra, meta, percorso) {
     titolo.textContent = `${squadra.nome_radio} → #${meta.numero}`;
     const dettaglio = document.createElement('span');
     dettaglio.className = 'dettaglio-percorso';
+    const altro = [];
+    info.classList.toggle('fuori-percorso', !!percorso?.fuori);
+    info.classList.toggle('stimato', !!percorso && !percorso.dalTelefono);
     if (!percorso) dettaglio.textContent = 'calcolo del percorso…';
-    else if (percorso.stradale) dettaglio.textContent = `${distanzaLeggibile(percorso.metri)} su strada · circa ${durataLeggibile(percorso.secondi)}`;
-    else dettaglio.textContent = `${distanzaLeggibile(percorso.metri)} in linea d'aria · percorso stradale non disponibile`;
-    testo.append(titolo, dettaglio);
+    else if (percorso.dalTelefono) {
+        if (percorso.fuori) {
+            const minuti = Math.floor((Date.now() - percorso.fuoriDal) / 60000);
+            titolo.textContent += ' · fuori dal percorso';
+            dettaglio.textContent = `A circa ${distanzaLeggibile(percorso.fuoriDi)} dalla strada prevista${minuti ? ` da ${minuti} min` : ''}`;
+        } else {
+            titolo.textContent += ` · circa ${durataLeggibile(percorso.secondi)} · ${distanzaLeggibile(percorso.metri)}`;
+            dettaglio.textContent = percorso.navigatore === 'google' ? 'Percorso consigliato: Google Maps può scegliere altre strade' : 'Navigatore: Orion Maps';
+        }
+        if (percorso.attraversa.length) altro.push(`Attraversa ${contaZone(percorso.attraversa)}`);
+        if (percorso.evita.length) altro.push(`Evita ${contaZone(percorso.evita)}${percorso.conDiretto ? ' (puntini grigi: la strada più diretta)' : ''}`);
+        altro.push(`Inviato dal telefono${percorso.scelto_da ? ` di ${percorso.scelto_da}` : ''} · ${quandoRelativo(percorso.scelto_il)}`);
+    } else {
+        dettaglio.textContent = percorso.stradale ? `${distanzaLeggibile(percorso.metri)} su strada · circa ${durataLeggibile(percorso.secondi)}`
+            : `${distanzaLeggibile(percorso.metri)} in linea d'aria · percorso stradale non disponibile`;
+        if (percorso.stradale) altro.push('Calcolato qui: non tiene conto delle chiusure');
+    }
+    testo.append(titolo, dettaglio, ...altro.map(t => {
+        const riga = document.createElement('span');
+        riga.className = 'dettaglio-percorso';
+        riga.textContent = t;
+        return riga;
+    }));
     const chiudi = document.createElement('button');
     chiudi.type = 'button';
     chiudi.setAttribute('aria-label', 'Nascondi il percorso');
@@ -941,9 +1035,9 @@ function mostraInfoPercorso(squadra, meta, percorso) {
 }
 
 // Al massimo ogni 30 secondi, senza spostare la mappa.
-function aggiornaPercorsoSeServe(teamId) {
+function aggiornaPercorsoSeServe(teamId, { subito = false } = {}) {
     if (!percorsoAttivo || percorsoAttivo.teamId !== teamId) return;
-    if (Date.now() - percorsoAttivo.calcolatoIl < 30000) return;
+    if (!subito && Date.now() - percorsoAttivo.calcolatoIl < 30000) return;
     const squadra = allTeamsList.find(t => t.id === teamId);
     const meta = destinazioneSquadra(squadra);
     const marker = teamMarkerReferences[teamId];
@@ -1231,6 +1325,7 @@ function updateSingleTeamMarker(teamData) {
     if (teamData.inviata_da) mittentiPosizione.set(teamId, teamData.inviata_da);
 
     const position = [parsedLat, parsedLon];
+    mostraPrecisione(teamId, position, teamData.precisione_m);
     
     const now = Date.now();
     const isStale = lastUpdate && (now - new Date(lastUpdate).getTime() > STALE_TIMESTAMP_THRESHOLD);
@@ -1293,6 +1388,7 @@ function updateTeamMarkers(teamLocations) {
             const icon = createTeamDivIcon(loc, isStale);
             const position = [parsedLat, parsedLon];
             const existingMarker = teamMarkerReferences[teamId];
+            mostraPrecisione(teamId, position, loc.precisione_m);
 
             if (lastUpdate) {
                 teamLastUpdateTimestamps.set(teamId, lastUpdate);
@@ -1322,6 +1418,7 @@ function updateTeamMarkers(teamLocations) {
                 try { teamMarkersLayer.removeLayer(teamMarkerReferences[teamId]); }
                 catch(removeErr) { console.error(`Errore rimozione layer team ${teamId}:`, removeErr); }
             }
+            mostraPrecisione(teamId, null);
             delete teamMarkerReferences[teamId];
             teamLastUpdateTimestamps.delete(teamId);
         }
@@ -2544,7 +2641,7 @@ async function updateTeamStatusPanel() {
         console.log(`[updateTeamStatusPanel] Rimuovo span obsoleto per team ID ${span.dataset.teamId}`);
         span.remove();
     });
-    // Prima la COC, poi le impegnate, poi le libere; dentro ogni gruppo per nome radio.
+    // Prima la Sala operativa, poi le impegnate, poi le libere; dentro ogni gruppo per nome radio.
     const gruppo = (t) => (t.coc ? 0 : t.active_target_info ? 1 : 2);
     [...allTeamsList].filter(t => t?.id != null)
         .sort((a, b) => gruppo(a) - gruppo(b) || String(a.nome_radio || '').localeCompare(String(b.nome_radio || ''), 'it'))
@@ -2995,7 +3092,9 @@ async function handleOpenEmergencySubmit(event) {
              body: JSON.stringify(requestBody)
         });
         closeEmergencyModal();
-        if (result?.squadre_sciolte > 0) {
+        if (result?.squadre_con_materiale?.length) {
+            showTemporaryFeedback(`Emergenza aperta. Hanno ancora materiale in carico e restano, senza membri: ${result.squadre_con_materiale.join(', ')}. Sistema il materiale dalla pagina Squadre.`);
+        } else if (result?.squadre_sciolte > 0) {
             showTemporaryFeedback(`Emergenza aperta. Sciolte ${result.squadre_sciolte} squadre preesistenti.`);
         } else if (result?.volontari_ereditati > 0) {
             const q = result.squadre_ereditate;
@@ -3366,6 +3465,8 @@ function setupWebSocketListeners() {
             console.warn("Messaggio ws:emergency_status_change non contiene dati status validi.");
         }
     });
+
+    document.addEventListener('ws:percorso_squadra', (event) => aggiornaPercorsoSeServe(event.detail?.squadraId, { subito: true }));
 
     document.addEventListener('ws:team_location_update', (event) => {
         const teamData = event.detail?.teamData;
@@ -4473,7 +4574,7 @@ function notificaComputer({ titolo, testo, urgente, reportId }) {
             tag: reportId ? `orion-segnalazione-${reportId}` : undefined,
             renotify: !!reportId,
             requireInteraction: !!urgente,
-            icon: '/logo.png'
+            icon: '/marchio.png'
         });
         n.onclick = () => {
             window.focus();
@@ -4570,18 +4671,11 @@ function creaVoceLog(update, isMyOwnUpdate, nuova) {
     return li;
 }
 
-let segnoVoce = null;
 window.orionCentro = {
     feedback: (testo, tipo, durata) => showTemporaryFeedback(testo, tipo, durata),
     apriSegnalazione: (id) => showReportDetails(id),
     markerSquadra: (id) => teamMarkerReferences[id] || null,
-    mostraPunto(lat, lon, testo) {
-        if (!map) return;
-        segnoVoce?.remove();
-        segnoVoce = L.circleMarker([lat, lon], { radius: 14, color: '#dc2626', weight: 3, fillOpacity: 0.25 }).addTo(map);
-        segnoVoce.bindPopup(escapeHTML(testo)).openPopup();
-        map.setView([lat, lon], Math.max(map.getZoom(), 16));
-    },
+    vaiA: (lat, lon) => map?.setView([lat, lon], Math.max(map.getZoom(), 16)),
     scriviNota(testo) {
         if (!bottomPanelNewUpdateText) return;
         bottomPanelNewUpdateText.value = testo;
@@ -4818,7 +4912,7 @@ function preparaIndirizzoCreazione() {
 }
 document.addEventListener('DOMContentLoaded', preparaIndirizzoCreazione);
 
-// Il volontario di una squadra operativa trova subito il suo intervento; la squadra COC lavora sulla sala intera.
+// Il volontario di una squadra operativa trova subito il suo intervento; la Sala operativa lavora sulla sala intera.
 let miaSquadra = null;
 const dellaMiaSquadra = (report) => !!miaSquadra && (report?.assigned_teams || []).some(t => Number(t.id) === Number(miaSquadra.id));
 

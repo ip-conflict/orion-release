@@ -163,7 +163,7 @@ const imageFileFilter = (req, file, cb) => {
 
   const excelImportTmpDir = path.join(RADICE_DATI, 'protected_uploads', 'tmp_imports');
   if (!fs.existsSync(excelImportTmpDir)) fs.mkdirSync(excelImportTmpDir, { recursive: true });
-  export const uploadExcelMulter = multer({ dest: excelImportTmpDir, fileFilter: excelFileFilter });
+  export const uploadExcelMulter = multer({ dest: excelImportTmpDir, limits: { fileSize: 5 * 1024 * 1024, files: 1 }, fileFilter: excelFileFilter });
 
 // Il tipo dichiarato dal browser non conta: decide l'estensione, e il contenuto deve corrispondere
 // (null: testo, in cui file-type non deve riconoscere niente).
@@ -205,6 +205,25 @@ export const CARTELLA_LOGHI = datiSeparati ? path.join(RADICE_DATI, 'loghi') : p
 const LOGO_FILENAME = 'logo.png';
 export const LOGO_FILE_PATH = path.join(CARTELLA_LOGHI, LOGO_FILENAME);
 export const LOGO_URL_PATH = `/${LOGO_FILENAME}`;
+export const MARCHIO_ORION_PATH = path.join(__dirname, '..', 'public', 'orion.png');
+
+// Il cerchio arancione con il triangolo blu: vale per i documenti istituzionali, non per l'aspetto delle pagine.
+// Si confronta l'impronta e non il file di serie perché senza dati separati il caricamento lo sovrascrive.
+const IMPRONTA_LOGO_DI_SERIE = '7b9f25afb8db7203e720a7a08fb66effcc5e1748bd232fcadf3542887a9990e7';
+let statoLogoGruppo = { mtime: null, caricato: false };
+
+export async function logoDelGruppoCaricato() {
+    try {
+        const { mtimeMs } = await fs.promises.stat(LOGO_FILE_PATH);
+        if (statoLogoGruppo.mtime !== mtimeMs) {
+            const impronta = crypto.createHash('sha256').update(await fs.promises.readFile(LOGO_FILE_PATH)).digest('hex');
+            statoLogoGruppo = { mtime: mtimeMs, caricato: impronta !== IMPRONTA_LOGO_DI_SERIE };
+        }
+        return statoLogoGruppo.caricato;
+    } catch {
+        return false;
+    }
+}
 
 // Il logo nuovo prende il posto del vecchio solo dopo la verifica.
 const storageLogo = multer.diskStorage({
@@ -248,10 +267,23 @@ async function detectRealFileType(filePath) {
     }
 }
 
+// Un caricamento rifiutato dopo che multer ha scritto il file (dati sbagliati, permesso, errore del database)
+// non deve lasciarlo sul disco: sono certificati e foto che nessuna riga cita e nessuno cancellerebbe più.
+export function togliCaricatiSeRifiutati(req, res, next) {
+    res.on('finish', () => {
+        if (res.statusCode < 400) return;
+        for (const file of [req.file, ...Object.values(req.files || {}).flat()]) {
+            if (!file?.path) continue;
+            fs.unlink(file.path, (e) => { if (e && e.code !== 'ENOENT') logger.error(`File rifiutato non tolto: ${file.path}`, e); });
+        }
+    });
+    next();
+}
+
 export function cleanupRejectedFiles(files) {
     files.forEach(file => {
         fs.unlink(file.path, (err) => {
-            if (err) logger.error(`Errore rimozione file rifiutato ${file.path}:`, err);
+            if (err && err.code !== 'ENOENT') logger.error(`Errore rimozione file rifiutato ${file.path}:`, err);
         });
     });
 }

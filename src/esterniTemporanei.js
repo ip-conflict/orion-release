@@ -66,6 +66,7 @@ export async function chiudiEsterniTemporanei(client, emergencyId) {
     const ids = rows.map(r => r.id);
     await client.query('DELETE FROM squadra_membri WHERE username = ANY($1::text[])', [rows.map(r => r.username)]);
     await client.query('UPDATE users SET is_active = false WHERE id = ANY($1::int[])', [ids]);
+    await client.query('UPDATE dispositivi_radio SET persona_id = NULL, assegnato_il = NULL WHERE persona_id = ANY($1::int[])', [ids]);
     await client.query('DELETE FROM accessi_temporanei WHERE user_id = ANY($1::int[])', [ids]);
     return ids;
 }

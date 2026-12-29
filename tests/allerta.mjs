@@ -67,7 +67,7 @@ verifica('per un comune diviso decide il centro della mappa', zonePerugia.size =
 console.log('\nBollettino di allerta: server');
 const ora = (piuMinuti = 0) => new Date(Date.now() + piuMinuti * 60000).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
 const primaOra = ora();
-const fonte = await servi(PORTA, creaBollettino({ ora: primaOra, livelli: ESEMPIO }));
+const fonte = await servi(PORTA, creaBollettino({ ora: primaOra, livelli: ESEMPIO, regioni: ['veneto', 'lazio'] }));
 const admin = (await accediConFetch(BASE, process.env.ORION_ADMIN_USER || 'admin', process.env.ORION_ADMIN_PASSWORD)).token;
 const prima = (await chiama('/api/branding/settings/full', { token: admin })).corpo || {};
 const ripristina = {
@@ -119,6 +119,16 @@ try {
     r = await chiama('/api/allerta', { token: admin });
     verifica('senza comune la zona viene dal centro della mappa', r.corpo?.riferimento?.modo === 'centro_mappa', r.corpo?.riferimento);
     await chiama('/api/branding/settings', { method: 'PUT', token: admin, body: { allerta_comune: 'Padova' } });
+
+    await chiama('/api/branding/settings', { method: 'PUT', token: admin, body: { allerta_regione: 'lazio', allerta_comune: 'Roma' } });
+    await chiama('/api/allerta/controlla', { method: 'POST', token: admin });
+    r = await chiama('/api/allerta', { token: admin });
+    verifica('cambiata Regione, il bollettino in vigore vale subito anche per la nuova',
+        /^Lazi/.test(r.corpo?.zona?.codice || '') && !!r.corpo?.bollettino?.id && r.corpo.bollettino.id !== a.bollettino?.id, r.corpo);
+    await chiama('/api/branding/settings', { method: 'PUT', token: admin, body: { allerta_regione: 'veneto', allerta_comune: 'Padova' } });
+    await chiama('/api/allerta/controlla', { method: 'POST', token: admin });
+    r = await chiama('/api/allerta', { token: admin });
+    verifica('e tornando a quella di prima non se ne crea un altro', r.corpo?.bollettino?.id === a.bollettino?.id, r.corpo?.bollettino);
 
     const codice = `ALLERTA-${Date.now().toString().slice(-6)}`;
     r = await chiama('/api/emergencies/open', { method: 'POST', token: admin, body: { external_code: codice, name: 'Prova bollettino' } });

@@ -4,6 +4,10 @@
     if (!scheda) return;
     const $ = (id) => document.getElementById(id);
 
+    if ($('qr-app') && typeof QRCode !== 'undefined') {
+        new QRCode($('qr-app'), { text: `${window.location.origin}/app.html`, width: 160, height: 160, correctLevel: QRCode.CorrectLevel.M });
+    }
+
     function messaggio(testo, errore = false) {
         $('dispositivi-messaggio').textContent = testo || '';
         $('dispositivi-messaggio').classList.toggle('errore', !!errore);
@@ -20,7 +24,7 @@
         return `${d.toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })} alle ${ora}`;
     }
 
-    function riga(nome, dettaglio, scollega) {
+    function riga(nome, dettaglio, scollega, azione = 'Scollega') {
         const li = document.createElement('li');
         const testo = document.createElement('span');
         testo.textContent = nome;
@@ -33,7 +37,7 @@
             const b = document.createElement('button');
             b.type = 'button';
             b.className = 'button-style button-secondary';
-            b.textContent = 'Scollega';
+            b.textContent = azione;
             b.addEventListener('click', scollega);
             li.append(b);
         }
@@ -62,6 +66,32 @@
                 }
             })));
         $('dispositivi-rinnovi-vuoto').hidden = rinnovi.length > 0;
+        const radio = dati?.radio || [];
+        $('dispositivi-radio').replaceChildren(...radio.map(r => riga(r.dispositivo || 'Telefono',
+            `Ultimo uso ${quando(r.usato_il)} · accesa ${quando(r.creato_il)}`,
+            async () => {
+                try {
+                    const esito = await fetchApi(`/api/sessioni/radio/${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+                    await carica();
+                    messaggio(esito.message);
+                } catch (err) {
+                    messaggio(err.message || 'Non riuscito.', true);
+                }
+            }, 'Spegni')));
+        $('dispositivi-radio-vuoto').hidden = radio.length > 0;
+        const servizio = dati?.servizio || [];
+        $('dispositivi-servizio').replaceChildren(...servizio.map(k => riga(k.dispositivo || 'Telefono',
+            `Ultimo accesso completo ${quando(k.verificata_il)}`,
+            async () => {
+                try {
+                    const esito = await fetchApi(`/api/sessioni/servizio/${encodeURIComponent(k.id)}`, { method: 'DELETE' });
+                    await carica();
+                    messaggio(esito.message);
+                } catch (err) {
+                    messaggio(err.message || 'Non riuscito.', true);
+                }
+            }, 'Togli')));
+        $('dispositivi-servizio-vuoto').hidden = servizio.length > 0;
         $('dispositivi-telefoni').replaceChildren(...telefoni.map(t => riga(t.nome || 'Telefono', `Ultimo uso ${quando(t.usato_il || t.creato_il)}`)));
         $('dispositivi-telefoni-vuoto').hidden = telefoni.length > 0;
         $('dispositivi-telefoni-nota').hidden = telefoni.length === 0;

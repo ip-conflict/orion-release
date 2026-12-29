@@ -48,7 +48,8 @@ stanno ciascuna nel suo modulo: `pubbliche.js` (accesso, branding, tesserino),
 `segnalazioni.js`, `segreteria.js`, `diarioSala.js`, `magazzino.js` per beni,
 movimenti e verbali, `appMobile.js` per quello che esiste solo per l'app
 (contesto, coda delle notifiche, token di rinnovo), `esterniTemporanei.js`
-per gli accessi esterni durante un'emergenza, `situazione.js` per il punto
+per gli accessi esterni durante un'emergenza, `sos.js` per gli SOS dei
+volontari, `situazione.js` per il punto
 di situazione (`GET /api/situazione`, anche per un'emergenza chiusa con
 `?emergenza=ID`, solo per l'amministratore), `rubrica.js` per la rubrica
 d'emergenza, `funzioni.js` per le funzioni di supporto, `mappaElementi.js` per strade
@@ -423,7 +424,8 @@ mappa c'è almeno una strada chiusa o una zona interdetta. Il controllo
 strade chiuse percorse per almeno 40 metri nello stesso verso, a meno di 25
 metri dalla linea disegnata; un percorso che incrocia una strada chiusa non
 conta. La zona che contiene la partenza non conta, quella che contiene
-l'arrivo si dice a parte.
+l'arrivo si dice a parte. Con i Percorsi sicuri accesi il percorso lo calcola
+l'app, e questa richiesta resta solo per quando il telefono non ha le strade.
 
 La sorveglianza in viaggio (`SorveglianzaZone`) gira nel servizio della
 posizione: legge ogni posizione con precisione migliore di 50 metri, avvisa
@@ -493,9 +495,11 @@ magazzino (verbali firmati, fatture), l'archivio dei documenti del gruppo
 importazioni, la cartografia del territorio (`cartografia/territorio.mbtiles`
 con accanto `territorio.json`, quello che il server ne ha letto; la cartella
 si sposta con `ORION_CARTOGRAFIA_DIR`). Nginx non serve mai direttamente
-queste cartelle. Accanto stanno `loghi/` (i loghi caricati; quelli di serie
-vengono dall'immagine) e `app-android/`, dove a ogni avvio arriva l'APK
-dell'immagine se è più recente e firmato con la stessa chiave.
+queste cartelle. In `strade/` c'è il file delle strade per i percorsi, con
+accanto `strade.json`. Accanto a `protected_uploads` stanno `loghi/` (i loghi
+caricati; quelli di serie vengono dall'immagine) e `app-android/`, dove a ogni
+avvio arriva l'APK dell'immagine se è più recente e firmato con la stessa
+chiave.
 
 I registri del programma stanno in `dati/logs/` e si leggono anche con
 `sudo docker compose -f /srv/orion/<nome>/compose.yaml logs app`; vanno
@@ -707,7 +711,7 @@ questa versione hanno il registro di MediaMTX solo dopo aver rilanciato
 
 ### Gli avvisi quando i backup non vanno
 
-Ogni ora `controlloBackup` in `src/manutenzione.js` guarda cinque cose e, per
+Ogni ora `controlloBackup` in `src/manutenzione.js` guarda sette cose e, per
 ognuna che non va, avvisa gli amministratori attivi con una notifica
 nell'app (tipo `backup_problema`, categoria personale) e una email:
 
@@ -717,6 +721,8 @@ nell'app (tipo `backup_problema`, categoria personale) e una email:
 | Disco esterno, dove l'agente l'ha preparato (`agente/stato/disco.json`) | Non collegato all'ultimo giro, copia non riuscita, o ultima copia più vecchia di 7 giorni |
 | Spazio libero nella cartella dei dati (`fs.statfs`) | Meno del 10% o meno di 2 GB (`ORION_SPAZIO_MINIMO_MB`) |
 | Chiave di recupero (`cifratura_recupero_salvata`) | Non conservata 7 giorni dopo la creazione della chiave dei dati |
+| Backup alla chiusura di un'emergenza (`backup_chiusura_mancato`) | Non riuscito, finché non ce n'è uno più recente |
+| File caricati rimasti in chiaro, con la chiave presente | Da più di due ore: il giro che li cifra non ci riesce |
 | Copia su Google Drive, se collegato | Ultima copia non riuscita, accesso scaduto o revocato, spazio di Drive finito, nessuna copia del giorno da più di 48 ore |
 
 Per ogni problema parte un avviso al giorno finché resta. Lo stato sta
@@ -810,7 +816,24 @@ ripartire. Il dump passa a psql senza `.psqlrc` e attraverso un filtro: un
 backup di pg_dump ha solo tre comandi con la barra rovesciata (`\restrict`,
 `\unrestrict` e il `\.` che chiude i dati di un COPY), e un archivio con
 qualunque altro, come `\!` che esegue un programma, viene rifiutato prima di
-cominciare. Se psql si ferma, il messaggio riporta la sua riga d'errore.
+cominciare. Il filtro guarda l'inizio delle righe, ma psql accetta un comando
+anche a metà riga: a fermarli tutti è il `\restrict` che ORION scrive prima del
+dump, con un codice casuale che chi ha preparato il file non può conoscere; i
+`\restrict` del dump si tolgono, perché dentro il nostro darebbero errore. Serve
+un psql 17.6 o successivo, che nell'immagine c'è. Se psql si ferma, il messaggio
+riporta la sua riga d'errore. `npm run test:ripristino` prova backup buoni e
+manomessi su un database a parte.
+
+Un backup riporta indietro anche gli accessi, e senza rimedio una sessione chiusa o
+un telefono tolto dopo il backup tornerebbero validi. Per questo, sia dalla pagina
+Sistema sia con `scripts/ripristina-db.mjs`, `src/accessiRipristino.js` fotografa gli
+accessi prima e li sistema dopo: chiude le sessioni di tutti, cancella token di
+rinnovo, token della radio e chiavi di servizio, tiene la verifica in due passaggi e
+i telefoni di adesso, toglie i token degli avvisi e le chiavi dei dispositivi radio
+che nel frattempo erano stati revocati. La verifica resta quella del backup se il
+backup viene da un'altra chiave dei dati, perché i segreti di adesso non si
+leggerebbero, e su un server nuovo, dove non c'è niente da ricordare. Password e
+sospensioni tornano invece quelle del backup: il messaggio finale invita a rifarle.
 
 ### Gli aggiornamenti
 
@@ -942,7 +965,9 @@ rispondono che manca la chiave. Il rinvio non avvisa nessuno: se la chiave non
 torna, dopo 48 ore arriva l'avviso dei backup fermi. Il giro orario cifra anche
 i backup rimasti in chiaro in `backup/auto` (di prima della cifratura, o
 caricati a mano senza chiave), a flusso e tenendo la loro data; un backup
-caricato a mano si cifra subito dopo il controllo.
+caricato a mano si cifra subito dopo il controllo. I backup si fanno uno alla
+volta: uno chiesto mentre un altro è in corso aspetta il suo turno, perché quello
+di chiusura contiene cose che il precedente non ha.
 
 La chiave sta in `chiave/chiave-dati.key` nella cartella dell'istanza
 (`ORION_CHIAVE_FILE`), 600, creata al primo avvio. Non è nel database e non
@@ -977,6 +1002,10 @@ aggiunge un anello `cancellazione_emergenza` con gli id delle righe uscite.
 `orion_verifica()` ripercorre la catena e confronta ogni riga con la sua
 impronta; risponde in un paio di secondi anche con decine di migliaia di
 voci. Il registro stesso non si modifica (altro trigger).
+
+Nel registro delle operazioni finisce anche chi apre il libretto o il certificato di
+un'altra persona, e chi aggiunge o modifica visite, corsi e anagrafica: restano i nomi
+dei campi, mai i valori e mai l'esito di una visita, perché il registro non è cifrato.
 
 Il registro delle operazioni (`audit_log`) può anche scadere: con
 `ORION_REGISTRO_GIORNI` maggiore di zero, la pulizia notturna sigilla, dichiara
@@ -1113,7 +1142,15 @@ richiesta risponde come sempre, perché la risposta non deve dire quali account
 esistono, ma non manda niente: resta valido l'ultimo link mandato e nel log
 c'è un avviso con il tempo che manca al prossimo. Per rete passano dieci
 richieste ogni quarto d'ora, qualunque nome si scriva, poi la risposta è 429.
-Anche questi conti stanno in memoria.
+Anche questi conti stanno in memoria. Se una stessa email sta su più account il link
+va a ognuno, e l'email dice di quale è; un nome utente uguale a quanto scritto vale
+prima delle email.
+
+Le operazioni che richiedono la password a sessione aperta (cambio password, verifica
+in due passaggi, telefoni, uscita dagli altri dispositivi, cifratura, ripristino)
+passano da `confermaPassword()` in `src/passwordDiConferma.js`: gli errori si contano
+con quelli dell'accesso, sullo stesso account e sulla stessa rete, e oltre la soglia
+la risposta è 429.
 
 Le regole di una password nuova sono in `src/password.js` e valgono dovunque
 se ne sceglie una (primo accesso, cambio password, link di ripristino): almeno
@@ -1210,7 +1247,8 @@ fra le impostazioni pubbliche): spento, le rotte rispondono 404 con
 Chi vede un'attività lo dice `VISIBILE`: chi ha `gruppo.attivita`, il
 responsabile, i convocati e, con `tutti` e `aperta`, ogni interno; gli
 esterni mai. Il responsabile gestisce la sua attività anche senza il
-permesso (`puoGestire`), ma non cambia il responsabile. `forma()` aggiunge
+permesso (`puoGestire`), ma non cambia il responsabile né il corso, che alla
+conclusione finisce nel libretto dei presenti. `forma()` aggiunge
 `gestisce`, `sono_convocato`, `mia_risposta`, i conteggi, `posti_liberi` e
 `puo_rispondere`; chi gestisce riceve anche le persone, con la
 raggiungibilità (un token nella tabella degli avvisi per l'app, l'email
@@ -1243,7 +1281,10 @@ le emergenze del periodo e le scadenze raggruppate per giorno e categoria:
 `mie` (le proprie visite e i propri corsi, con la Segreteria accesa),
 `segreteria` (di tutti, con `volontari.sanitario`), `magazzino` (le scadenze
 dei beni non dismessi, con `magazzino.gestione` e il Magazzino acceso); per
-ogni visita e corso conta l'ultima registrazione del tipo. `filtri` dice
+ogni visita conta l'ultima registrazione del tipo, per ogni corso quella che
+vale più a lungo, come nel cruscotto, negli avvisi e nei riepiloghi
+(`SQL_ULTIMA_IDONEITA`, `SQL_ULTIME_VISITE` e `SQL_CORSI_VALIDI` in
+`src/esitiVisite.js`). `filtri` dice
 quali categorie ha chi chiede, `organizza` se può creare attività.
 
 Le presenze di un'attività le scrive `registraPresenzeAttivita()`: sostituisce
@@ -1254,7 +1295,7 @@ toglie a chi esce. Quelle di un'emergenza le scrive
 notifiche: `intervalliDalRegistro()` legge `emergency_team_log`
 (`membro_aggiunto`, `membro_rimosso`, i membri delle squadre già formate
 all'apertura), unisce gli intervalli di ogni persona e scrive una presenza
-per gli interni, COC compresa; gli esterni no. L'inserimento è `ON CONFLICT
+per gli interni, Sala operativa compresa; gli esterni no. L'inserimento è `ON CONFLICT
 DO NOTHING`, così una correzione già fatta non si perde. Le rotte di
 `presenze.js`: `GET /api/presenze/mie?anno`, `GET /api/users/:id/presenze`
 (la persona stessa, `gruppo.attivita` o `volontari.anagrafica`), `GET
@@ -1269,7 +1310,7 @@ hanno presenze e ricevono 403. Eliminando una persona,
 porta il modulo (`moduli.attivita`) e la capacità `calendario` agli interni
 con il modulo acceso. `npm run test:attivita` prova permessi, visibilità,
 risposte, posti, annullamento, chiusura con il corso, attestato, calendario,
-modulo spento e, in emergenza, la squadra COC e le presenze dal registro
+modulo spento e, in emergenza, la squadra Sala operativa e le presenze dal registro
 (apre e chiude un'emergenza sua se non ce n'è una in corso).
 
 Gli allegati di un'attività stanno in `attivita_allegati` e i file in
@@ -1342,7 +1383,9 @@ un'emergenza vera durante una simulazione risponde 409 con
 `simulazione_in_corso: true`; con `interrompi_simulazione: true` la
 simulazione si chiude tenendo squadre e sala, prende `interrotta_il` e
 `interrotta_da`, e solo dopo si scrive il suo resoconto
-(`completaChiusura()`). La chiude, oltre a chi ha `emergenze.apertura`, chi
+(`completaChiusura()`), anche se poi l'emergenza vera non si apre. Di una
+simulazione interrotta si scrivono le ore dei presenti, ma non il corso, e
+l'attività non diventa conclusa: lo decide chi la conduce, confermando i presenti. La chiude, oltre a chi ha `emergenze.apertura`, chi
 conduce la simulazione. La simulazione al volo (`POST /api/simulazioni/al-volo`,
 per chi ha `emergenze.apertura` o `gruppo.attivita`) crea in una transazione
 un'attività del primo tipo attivo della natura chiesta, da adesso per le ore
@@ -1528,7 +1571,8 @@ cancellare la riga di `users` (con visite, corsi, ruoli e il resto a cascata).
 Se la persona compare nello storico protetto da chiavi esterne (`reports`,
 `report_updates`, `emergency_documents`: errore 23503), torna a un punto di
 salvataggio e la pseudonimizza (`src/eliminazionePersona.js`): cancella
-visite, corsi, ruoli, token di rinnovo, codici di riserva, notifiche,
+visite, corsi, ruoli, permessi, token di rinnovo e della radio, chiavi di servizio,
+codici di riserva, collegamento a Telegram, canali permanenti, notifiche,
 funzioni, avvisi e accessi temporanei, chiude le appartenenze alle squadre
 ancora aperte e svuota in `users` password, email, codice fiscale, contatti,
 indirizzo, foto, segreto MFA ed ente, cambia il `public_token` e segna
@@ -1563,7 +1607,9 @@ ha la verifica, non dà la sessione ma una risposta 401 con `mfa: "codice"` e
 una sfida casuale; la sessione la dà `POST /api/accesso/mfa` con la sfida e il
 codice. Le sfide stanno in memoria, durano cinque minuti e cadono dopo cinque
 codici sbagliati (`sfida_scaduta`); un riavvio del server le perde e si
-rientra con la password. Entrambe le rotte stanno sotto il limite dei
+rientra con la password. Una sfida cade anche se dopo la sua nascita le sessioni
+della persona sono state chiuse, per esempio con un cambio di password
+(`sfidaCaduta`). Entrambe le rotte stanno sotto il limite dei
 tentativi d'accesso. Siccome con la password giusta si ha una sfida nuova
 quante volte si vuole, i codici dell'app sbagliati si contano anche per
 account, sopra le sfide: al decimo i codici dell'app di quella persona si
@@ -1618,6 +1664,41 @@ Lo script chiude anche le sessioni e scollega i telefoni; al prossimo accesso
 l'amministratore la riattiva. Anche questo finisce nel registro delle
 operazioni.
 
+### La sessione di servizio in emergenza
+
+La sessione dura un giorno. Chi è in una squadra a emergenza aperta, quando gli
+scade, passa a una sessione ridotta che il telefono si procura da solo
+(`src/sessioneServizio.js`), così SOS, posizione e intervento non si fermano. Subito
+dopo un accesso completo l'app crea una chiave P-256 nel portachiavi di Android
+e ne registra la parte pubblica in `chiavi_servizio`; a sessione scaduta firma
+una sfida del server, con lo stesso meccanismo dei dispositivi radio.
+
+| Rotta | Chi | A cosa serve |
+|---|---|---|
+| `POST /api/servizio/chiave` | sessione completa, entro cinque minuti dall'accesso | registra la chiave, al massimo cinque telefoni per persona |
+| `POST /api/servizio/sfida` | pubblica | una sfida firmata dal server, valida due minuti |
+| `POST /api/servizio/accesso` | pubblica | la sfida firmata dal telefono; dà una sessione di servizio |
+| `DELETE /api/sessioni/servizio/:id` | la persona, dal profilo | toglie la chiave di un telefono |
+
+Le firme sono P-256 con SHA-256, sui testi `orion-servizio-chiave:<chiave>` e
+`orion-servizio-accesso:<id>:<sfida>`. All'accesso, 401 con `chiave_tolta` dice
+al telefono di dimenticare la chiave; 403 con `fuori_servizio` vuol dire che
+adesso non gli spetta, ma la chiave resta buona se più tardi entra in una
+squadra; 409, 429 e gli errori del server si riprovano.
+
+Il token porta `via: "servizio"` e in `srv` la chiave. A ogni richiesta, e sui
+collegamenti in tempo reale, il server ricontrolla che l'emergenza sia aperta,
+che la persona sia in una squadra diversa dalla Sala operativa, che la chiave ci sia ancora e
+che l'ultimo accesso completo non abbia più di 14 giorni (`GIORNI_DI_SERVIZIO`);
+altrimenti risponde 401 con `motivo: "servizio_finito"`. Passano solo le rotte in
+`ROTTE_DI_SERVIZIO` (`src/autenticazione.js`), le altre danno 403 con
+`motivo: "solo_servizio"`: una rotta nuova che serve alla squadra va aggiunta lì.
+I ruoli scendono a volontario, o a esterno, senza permessi in più, e delle
+segnalazioni si leggono solo quelle della propria squadra. Gli accessi
+temporanei e i dispositivi radio non hanno sessione di servizio. Le condizioni
+d'uso cambiate si chiedono al primo accesso completo. Le prove sono in
+`tests/sessione-servizio.mjs`.
+
 ### Il telefono come secondo fattore
 
 L'app crea nel portachiavi hardware di Android una chiave P-256 per server e
@@ -1656,7 +1737,12 @@ riceve 202 finché si aspetta, la sessione quando il telefono ha confermato.
 Le richieste stanno in memoria e durano due minuti; ogni sfida ne può chiedere
 tre. Il numero da toccare serve contro chi manda richieste a raffica sperando
 in una conferma distratta: il telefono non lo conosce, lo conosce solo chi sta
-davanti al browser.
+davanti al browser. Le richieste si contano anche per account, sopra le sfide:
+dopo sei senza approvazione in mezz'ora, o tre rifiuti, il telefono non ne riceve
+altre (429 con `Retry-After`; dopo i rifiuti per un'ora) e la pagina dice di
+usare un codice. L'app stessa e i codici entrano comunque. Al primo rifiuto della
+giornata la persona riceve la notifica `accesso_rifiutato` e un'email, perché chi
+è arrivato alla conferma ha già la sua password.
 
 ### L'attivazione dal telefono
 
@@ -1669,6 +1755,21 @@ l'indirizzo di riserva, la stessa pagina con `installa=1`, che spiega come
 installarla. Lo stesso link si può inquadrare dall'app con "Accedi con un QR".
 Fuori da Android, o scegliendo "Continua qui nel browser", resta la pagina di
 sempre.
+
+### Il QR dell'app nel profilo
+
+Il profilo web, in "I miei dispositivi", mostra un QR con il solo indirizzo
+`https://<dominio>/app.html`, uguale per tutti: niente nome utente, niente
+codici. L'app lo riconosce da "Accedi con un QR" e, dopo una conferma che
+mostra l'indirizzo, lo scrive nel campo del server; nome utente, password e
+verifica in due passaggi restano quelli di sempre. Inquadrata con la
+fotocamera, `app.html` è una pagina pubblica che su Android propone "Apri in
+Orion Mobile" con `intent://server?u=<origine>#Intent;scheme=orionmobile;package=it.orion.app;...;end`
+e, come riserva, la stessa pagina con `installa=1` e lo scaricamento
+dell'APK, se il server lo distribuisce. Quando l'app sarà su Google Play la
+riserva potrà diventare la scheda del Play Store con l'indirizzo nel
+parametro `referrer`, letto dall'app al primo avvio: lì passa per Google,
+quindi va bene per l'indirizzo e mai per un codice d'accesso.
 
 L'app legge nome, nome utente e cosa serve con `GET /api/attivazione` e le
 condizioni con `/api/pubblico/informativa`; poi manda tutto in una richiesta
@@ -1799,7 +1900,7 @@ anche `ente`; per gli altri ruoli ente e qualifica tornano NULL) e negli
 accessi temporanei (`POST /api/esterni-temporanei`, `PUT …/persona`); la
 squadra nuova di un temporaneo prende la sua se `nuova_squadra.qualifica` non
 dice altro. `PUT /api/squadre/:id` cambia la qualifica solo se il campo c'è,
-così l'app e i client vecchi non la cancellano; la squadra COC resta sempre
+così l'app e i client vecchi non la cancellano; la squadra Sala operativa resta sempre
 del gruppo. Il trigger `assegnazione_nome_squadra` copia la qualifica in
 `report_team_assignments` all'assegnazione, come nome e nome radio, e le
 letture delle segnalazioni la riportano in `assigned_teams` anche dopo lo
@@ -1846,12 +1947,17 @@ vecchia com'è e non copre una più nuova. Se la più recente è proprio di chi
 manda, la risposta è `accettata: true, superata: true`. Senza `eta_ms` vale
 adesso, come prima.
 
+Dalla app 1.7.0 la posizione porta anche `precisione_m`, l'errore stimato in metri.
+Oltre i 100 metri la sala disegna il cerchio in cui la squadra può essere e scrive
+"approssimata"; oltre i 200 la posizione non fa scattare l'ingresso nelle zone. Senza
+il campo la precisione resta sconosciuta e tutto va come prima.
+
 ### La rete scarsa
 
 Le scritture con l'intestazione `Idempotency-Key` passano da
 `src/middleware/idempotenza.js`, montato su `/api/` dopo l'autenticazione
 (il magazzino è escluso: gestisce la stessa tabella dentro le sue
-transazioni). La chiave (da 8 a 100 caratteri fra lettere, cifre, `-` e
+transazioni, per consegne, rientri e movimenti). La chiave (da 8 a 100 caratteri fra lettere, cifre, `-` e
 `_`) si prenota in `richieste_idempotenti` con la rotta e l'impronta del
 corpo; la risposta si registra appena il gestore chiama `res.json`, anche se
 chi l'ha chiesta ha già perso la connessione. Una richiesta ripetuta riceve
@@ -1890,7 +1996,9 @@ così passa dal limite di 100 MB di nginx; il massimo è 4 GB
 il conto dei byte, apre il file con `node:sqlite` (serve Node 22.13 o più
 recente), vuole le tabelle `tiles` e `metadata` e tasselli raster (PNG, JPG,
 WEBP; i vettoriali pbf sono rifiutati), legge zoom, numero di tasselli,
-`bounds` e attribuzione, e solo allora sostituisce il file di prima.
+`bounds` e attribuzione, e solo allora sostituisce il file di prima. La lettura gira
+in un thread a parte (`src/mbtiles.js`), perché su un file di qualche GB
+dura minuti e fermerebbe la sala. I caricamenti rimasti a metà si tolgono all'avvio.
 `GET /api/mappa/cartografia` dice se c'è e cosa contiene,
 `GET /api/mappa/cartografia/:z/:x/:y` dà il tassello girando la riga (gli
 MBTiles numerano dal basso, le mappe dall'alto) con una cache di una
@@ -1904,6 +2012,113 @@ copione e ci passa dopo quattro tasselli da internet falliti di fila.
 con un MBTiles costruito al momento (non tocca una cartografia già
 caricata).
 
+### Le strade per i percorsi
+
+Con i Percorsi sicuri accesi (`percorsi_enabled`, spento di base, fra le
+Funzioni sperimentali delle impostazioni) il server tiene un file con le strade
+del territorio, che i telefoni scaricano
+per calcolare da soli il percorso. `src/strade.js` ha le rotte e decide
+quando scaricare, `src/stradeLavoro.js` fa il lavoro in un thread a parte,
+perché leggere un milione di punti fermerebbe il server per secondi,
+`src/territorio.js` ha la geometria e `src/formatoStrade.js` il formato.
+
+Il territorio sta in `percorsi_territorio`: un cerchio (30 km se non si è mai
+scelto, da 5 a 40), che segue il centro della mappa, o un poligono di al
+massimo 200 vertici e della stessa area del cerchio di 40 km, circa 5.000
+km². Il limite c'è perché il telefono tiene il grafo tutto in memoria. Si
+scaricano anche 3 km oltre il bordo.
+
+Ogni minuto il server guarda se il territorio è cambiato (subito) o se le
+strade hanno più di 30 giorni (fra le 2 e le 5 di notte). Con un'emergenza
+aperta non scarica, e uno scarico in corso si interrompe. La fonte è
+Overpass (`overpass-api.de`), una richiesta alla volta per riquadri di 12 km,
+con cinque secondi di pausa e cinque tentativi per riquadro; un territorio di
+30 km ne chiede circa 35. Il file nuovo si pubblica solo se si rilegge, se
+almeno il 60% dei punti è collegato e, a parità di territorio, se i
+chilometri non sono scesi sotto il 70% di prima. Altrimenti resta quello di
+prima, gli amministratori ricevono un avviso e si riprova dopo sei ore. Un
+altro avviso parte quando le strade hanno più di 60 giorni.
+`ORION_STRADE_URL` e `ORION_STRADE_PAUSA_MS` cambiano indirizzo e pausa.
+
+| Rotta | Permesso | Cosa fa |
+|---|---|---|
+| `GET /api/mappa/strade` | chi ha fatto l'accesso | Impronta, peso, data e territorio; a chi ha `emergenze.piano` anche avanzamento, errore e limiti |
+| `GET /api/mappa/strade/file` | chi ha fatto l'accesso | Il file; l'ETag è lo SHA-256, quindi uno scarico si riprende con `Range` e `If-Range` |
+| `PUT /api/mappa/strade/territorio` | `emergenze.piano` | `{tipo: "cerchio", raggio_km}` oppure `{tipo: "poligono", geometria}` in GeoJSON |
+| `POST /api/mappa/strade/aggiorna` | `emergenze.piano` | Scarica adesso; 409 a modulo spento, senza centro o in emergenza |
+| `POST /api/mappa/strade/file` | `emergenze.piano` | Pubblica un file preparato da un altro ORION, al massimo 30 MB, con gli stessi controlli |
+
+Il file comincia con `ORST` e un byte con la versione del formato (1), poi è
+compresso con gzip. Dentro i numeri sono a lunghezza variabile, sette bit per
+byte dal meno significativo; quelli con il segno sono a zigzag (0, -1, 1, -2
+diventano 0, 1, 2, 3); i testi sono la lunghezza in byte e l'UTF-8. In ordine
+ci sono i secondi dal 1970, il territorio in JSON, i nomi delle vie (il primo
+è vuoto), i punti, le strade, i punti sbarrati e i divieti di svolta, ogni
+elenco preceduto da quanti sono. Un punto è longitudine e latitudine in
+milionesimi di grado, come differenza dal precedente. Una strada è indice del
+nome, classe (la posizione in `CLASSI`), segni (1 senso unico, 2 rotatoria, 4
+riservata), velocità in km/h o zero, quanti punti e i loro indici, ognuno come
+differenza dall'ultimo scritto. I sensi unici contrari sono già girati. Un
+divieto è strada di partenza, punto, strada di arrivo e 1 se è un obbligo. Se
+il formato cambia si alza la versione, e l'app vecchia rifiuta il file.
+
+Quando la funzione è accesa `GET /api/app/contesto` aggiunge la capacità
+`percorsi`; con anche `guida_enabled` aggiunge `guida`. La guida senza i
+percorsi non si offre mai, qualunque sia il suo interruttore. Una funzione nuova
+ancora in prova va nella stessa sezione, spenta di base e con la sua capacità.
+
+Nell'app `RepositoryStrade` scarica il file solo con una rete non a consumo, o
+quando la persona lo chiede, e lo sostituisce solo dopo averne controllato
+l'impronta e averlo letto per intero. `CalcoloPercorso` fa un A* sugli archi:
+strade chiuse e zone interdette sono sbarrate, le zone di pericolo lo sono al
+primo tentativo e si ammettono al secondo. Una zona che contiene la partenza o
+l'arrivo non sbarra. Il risultato si ricontrolla con la geometria degli avvisi
+in viaggio. `TappeGoogle` aggiunge tappe, al massimo nove, finché la strada
+normale tra due tappe non tocca più nessuna chiusura; se non bastano l'app lo
+dice.
+
+Orion Maps, la guida (`guida/` nell'app), parte dallo stesso percorso. `Itinerario` ricava le
+svolte, le rotonde e i nomi delle vie dagli archi; `SeguiPercorso` aggancia ogni
+lettura del GPS alla linea e decide quando dire l'indicazione, in base al tempo
+che manca, e quando si è fuori strada. `GestoreGuida` tiene lo stato, ricalcola
+e mette in fila le frasi; non conosce Android, quindi si prova senza telefono.
+`ServizioGuida` è un servizio in primo piano di tipo `location` che legge il GPS
+ogni secondo e rilegge le chiusure a ogni novità della mappa e comunque ogni due
+minuti. Le letture non partono dal telefono: alla sala va solo il percorso, alla
+partenza e a ogni ricalcolo, con navigatore `orion`; la posizione della squadra
+la manda `ServizioPosizione` come sempre. Tornare indietro costa 90 secondi nel
+calcolo, altrimenti dopo un errore proporrebbe sempre un'inversione. `VoceGuida`
+usa la sintesi vocale del telefono e aspetta finché radio, SOS o telefonate
+occupano l'audio. Un errore ferma solo la guida.
+
+Nella variante `auto` la stessa guida compare sullo schermo di Android Auto, da
+qualunque schermo sia partita. `GuidaAuto` dice all'auto quando si comincia e quando
+si finisce, manda le svolte al quadro strumenti e ferma la guida se parte un altro
+navigatore; staccare l'auto invece non la ferma, perché prosegue sul telefono.
+`vistaGuida` arrotonda distanze e tempi, così lo schermo si ridisegna solo quando
+cambia quello che si legge. `ViaggioFinto` percorre l'itinerario alla velocità
+prevista quando lo chiede il simulatore di Google (`adb shell dumpsys activity
+service it.orion.app/.auto.ServizioAuto AUTO_DRIVE`). `AutoCollegata` tiene la radio
+sulle casse dell'auto finché l'auto è collegata, anche con Orion chiuso sul suo
+schermo.
+
+Il percorso scelto sta in `percorsi_squadre`, uno per assegnazione (`src/percorsiSquadre.js`):
+
+| Rotta | Permesso | Cosa fa |
+|---|---|---|
+| `PUT /api/squadre/:id/percorso` | chi è nella squadra | Linea (da 2 a 1.500 punti `[longitudine, latitudine]`), metri, secondi, navigatore, zone evitate e attraversate, `eta_ms` se arriva in ritardo; 409 a modulo spento o se la squadra non è in viaggio verso quella segnalazione |
+| `GET /api/squadre/:id/percorso` | come `GET /api/location` | L'ultimo percorso scelto, o `null` |
+
+Vale il più recente: `eta_ms` è l'età e non l'ora, perché l'orologio del
+telefono può essere sbagliato. Il WebSocket manda `percorso_squadra` con il
+solo numero della squadra. La riga si cancella quando la squadra arriva o
+torna, cambia assegnazione, la segnalazione si sposta o si chiude, e alla
+chiusura dell'emergenza. Il centro operativo chiede ancora la strada diretta a
+OSRM se il percorso manca o se evita qualcosa, per disegnare i puntini grigi.
+
+`npm run test:percorsi` prova geometria, formato, scarico da un Overpass
+finto, ripresa, caricamento a mano e percorso della squadra.
+
 ### Il bollettino di allerta
 
 La fonte è il bollettino di criticità nazionale che il Dipartimento della
@@ -1913,14 +2128,16 @@ aggiornamenti) nel repository
 CC-BY 4.0. È la sintesi delle valutazioni dei Centri Funzionali Decentrati,
 quindi per ogni Regione riporta quelle del suo Centro Funzionale. Il server scarica
 l'archivio dell'ultimo bollettino, `files/all/latest_all.zip`, con
-`If-None-Match`: finché non cambia, la risposta è un 304 senza contenuto.
+`If-None-Match`: finché non cambia, la risposta è un 304 senza contenuto. L'etag
+si ricorda solo dopo il salvataggio: se quello fallisce, il giro dopo rilegge.
 
 `src/bollettinoDpc.js` legge l'archivio senza dipendenze: lo zip, i due file
 DBF degli attributi (`*_today.dbf` e `*_tomorrow.dbf`, con il codice della
 zona in `Zona_all` e i tre rischi in testo, in latin1), l'ora di emissione dal
 messaggio CAP e il PDF. `src/allerta.js` tiene una riga per versione in
 `bollettini_allerta` (chiave: data e ora del file più il tipo, `first` o
-`update`), con i livelli delle sole zone della Regione scelta, e il PDF in
+`update`, e la Regione, così cambiandola il bollettino in vigore vale subito
+anche per la nuova), con i livelli delle sole zone della Regione scelta, e il PDF in
 `protected_uploads/bollettini/`, cifrato. Dei PDF restano gli ultimi tre; le
 copie allegate alle emergenze stanno a parte, fra i loro documenti.
 
@@ -1964,10 +2181,11 @@ ultimi tre giorni o dall'apertura dell'emergenza), `GET
 /api/allerta/regioni` e `POST /api/allerta/controlla`. Il WebSocket manda
 `allerta_aggiornata` a ogni versione nuova.
 
-### La squadra COC
+### La squadra Sala operativa
 
 `squadre.coc` segna la squadra della sala. L'apertura di un'emergenza la crea
-se non c'è (`nome_radio` `COC`, nome "Sala operativa"); dopo il resoconto,
+se non c'è (`nome_radio` "Sala operativa", senza descrizione; fino alla
+chiusura resta "COC" in un'emergenza aperta con una versione vecchia); dopo il resoconto,
 alla chiusura, `sciogliSquadraCoc()` scrive l'uscita dei membri nel registro
 e la toglie, e `chiudiSquadreVuote()` non la tocca. Le rotte delle squadre
 la mettono per prima in elenco, la escludono dalle disponibili, ne tengono il
@@ -2173,9 +2391,9 @@ ascolta e alla fine li mette in un file Ogg Opus, che il browser riproduce
 così com'è.
 
 I canali non sono una tabella: si ricavano a ogni controllo da squadre,
-caposquadra, squadra COC e permessi. "Sala" vuol dire i membri della squadra
-COC e chi ha il permesso `voce.sala` (l'Operatore radio e il Coordinatore),
-anche fuori dalla COC; "chi coordina" chi ha il permesso `emergenze.apertura`.
+caposquadra, squadra Sala operativa e permessi. "Sala" vuol dire i membri della squadra
+Sala operativa e chi ha il permesso `voce.sala` (l'Operatore radio e il Coordinatore),
+anche fuori dalla Sala operativa; "chi coordina" chi ha il permesso `emergenze.apertura`.
 
 | Canale | Chi ascolta | Chi parla |
 |---|---|---|
@@ -2220,10 +2438,15 @@ Il collegamento è un WebSocket suo, `/voce`, distinto da quello del tempo
 reale, che va solo dal server ai client e ha messaggi di 4 KB al massimo. Il
 web entra con la sessione (cookie), il telefono con il token voce:
 `POST /api/voce/token` con la sessione, poi `Authorization: Voce <token>`. Il
-token vale per l'emergenza in corso e per nient'altro, non scade con la
-sessione (che dura un giorno e si rinnova con l'impronta, cosa che con il
-telefono in tasca non succede) e cade con la chiusura dell'emergenza, con
-`chiudiSessioni` e con la sospensione della persona. Un telefono per persona:
+token vale per la persona, non scade con la sessione (che dura un giorno e si
+rinnova con l'impronta, cosa che con il telefono in tasca non succede) e cade
+dopo 30 giorni senza uso (`GIORNI_TOKEN_SENZA_USO`), con `chiudiSessioni`, con
+la sospensione della persona e quando si spegne quel telefono. La riga di
+`token_voce` ricorda la sessione e il token dell'impronta da cui è nata
+(`sessione`, `rinnovo_id`), così "Scollega" dal profilo e l'uscita dall'app
+spengono la radio giusta; un collegamento aperto con un token tolto si chiude
+al controllo successivo, entro tre secondi. L'app che esce a sessione scaduta usa
+`POST /api/voce/spegni`, pubblica, con il solo token voce. Un telefono per persona:
 il secondo fa uscire il primo con `chiuso`/`altro_telefono`; le postazioni
 web non hanno limite. Il server manda un ping ogni 25 secondi, perché Nginx
 chiude dopo 60 secondi un collegamento muto: così la configurazione delle
@@ -2330,7 +2553,7 @@ squadra durante l'emergenza). Senza emergenza dà solo quelli, con gli elenchi
 dell'emergenza vuoti; con l'emergenza dà anche le squadre con lo stato
 dell'ultimo impegno e i membri, coordinatori, capisquadra, recenti (i diretti
 aperti, dal più nuovo) e la rubrica; chi è collegato, e se dall'app o dal web, si legge dai collegamenti
-del server, non dal database. Per chi è in una squadra non COC ogni persona
+del server, non dal database. Per chi è in una squadra operativa ogni persona
 porta anche `non_raggiungibile`, `null` o il motivo (`motivoNonRaggiungibile`
 in `src/voce.js`): `assente` e `non_disturbare` dallo stato della radio,
 `telefono_muto` da quello che l'app manda con `telefono`, `senza_app` se non ha
@@ -2340,23 +2563,46 @@ del server ogni 25 secondi chiude in meno di un minuto il collegamento di un
 telefono sparito, l'ora della chiusura sta in memoria (dopo un riavvio vale
 quella dell'avvio) e i due minuti lasciano passare una galleria o un cambio di
 rete. Un canale diretto si apre con chi è in una
-squadra non COC o con un coordinatore anche fuori dalle squadre
+squadra operativa o con un coordinatore anche fuori dalle squadre
 (`riceveDiretti` in `src/voceCanali.js`), mai con sé stessi.
 
-Ogni messaggio con priorità `emergenza` (l'SOS dell'app) ha una riga in
-`voce_sos`, scritta quando il messaggio comincia: chi l'ha preso in carico e
-quando, quando l'avviso si è allargato, chi l'ha chiuso, con la nota. Un SOS
-troppo corto per essere salvato sparisce con il suo messaggio. Il controllo
-dei collegamenti, ogni tre secondi, cerca gli SOS non presi in carico da più
-di `ORION_SOS_ALLARGA_MS` (di serie 30 secondi; la batteria lo porta a 3) e
-manda la notifica `sos`, categoria emergenza, ai coordinatori (chi ha
-`emergenze.apertura`) e ai capisquadra delle squadre non COC, tranne chi l'ha
-mandato, una volta sola (chiave `sos-<id>`); la presa in carico fa scadere
-quelle notifiche. Le rotte sono `GET /api/voce/sos` (gli SOS non chiusi, per
-la sala, con la posizione del messaggio o quella della squadra) e
-`POST /api/voce/sos/:id/chiudi` (solo chi l'ha preso in carico, con `nota`).
-Ogni cambiamento manda `voce_sos` a tutti i collegati, che ricaricano
-l'elenco e il segno sulla mappa.
+Gli SOS stanno in `src/sos.js` e non dipendono dal modulo voce né da
+un'emergenza aperta. L'app manda `POST /api/sos` con un `uuid` suo; se la voce è
+accesa, il messaggio con priorità `emergenza` porta lo stesso `uuid` e
+`creaSos()` lo aggancia alla riga già scritta in `voce_sos`, in qualunque ordine
+arrivino. La voce di un SOS non si rifiuta come le altre: ha il doppio dello
+spazio nei limiti al minuto, chiude quella che la persona stava mandando, se il
+canale è preso da un altro SOS si registra lo stesso e si sente appena finita, e
+se intanto la persona ha cambiato squadra va sul canale che ha adesso. L'app la
+mette in coda anche se la coda è piena, e la manda per prima. Una persona ha un solo SOS aperto: un secondo invio si aggiunge a
+quello, e dopo un annullo lo riapre. Lo manda solo chi è in una squadra operativa,
+che nel contesto dell'app ha la capacità `sos`.
+
+La squadra riceve subito la notifica `sos`, categoria emergenza. Il controllo di
+`avviaSos()`, ogni tre secondi, cerca gli SOS non presi in carico da più di
+`ORION_SOS_ALLARGA_MS` (di serie 30 secondi; la batteria lo porta a 3) e avvisa
+una volta i coordinatori (chi ha `emergenze.apertura`) e i capisquadra delle
+squadre operative; senza emergenza lo si fa subito. Presa in carico, annullo e
+chiusura fanno scadere quelle notifiche. Ogni passaggio finisce in `eventi`, il
+diario che la sala legge, e se c'è un'emergenza anche nel diario di sala.
+
+| Rotta | Chi | Cosa fa |
+|---|---|---|
+| `GET /api/sos` | tutti | Gli SOS aperti e quelli chiusi da meno di dieci minuti: tutti per la sala e i coordinatori, il proprio e quelli della propria squadra per gli altri. Telefono, diario e nota solo alla sala |
+| `POST /api/sos` | chi è in una squadra | Manda l'SOS: `{ uuid, lat, lon, eta_ms, posizione_eta_ms }` |
+| `POST /api/sos/:id/posizione` | chi l'ha mandato | Aggiunge un punto al percorso, al massimo uno ogni cinque secondi; 409 quando l'SOS non è più aperto |
+| `POST /api/sos/:id/annulla` | chi l'ha mandato | Ferma l'allarme; senza emergenza lo chiude |
+| `POST /api/sos/:id/presa-in-carico` | sala | Il primo che la chiede; mai il proprio |
+| `POST /api/sos/:id/chiudi` | sala | Chi l'ha preso in carico, con `nota`; se è annullato, chiunque in sala |
+| `POST /api/sos/:id/riapri` | sala | Riapre un SOS annullato e avvisa di nuovo la squadra |
+
+Le posizioni stanno in `sos_posizioni` e si cancellano alla chiusura dell'SOS o
+dell'emergenza; se il telefono non ne manda, si mostra quella della squadra.
+L'allargamento a coordinatori e capisquadra si segna solo quando le notifiche sono
+state accodate a tutti: se il database risponde male si riprova al giro dopo, con la
+stessa chiave, così nessuno riceve due volte lo stesso avviso.
+Ogni cambiamento manda `sos` con i soli identificativi a chi può vederlo
+(`vedeSos` in `src/tempoReale.js`), e ognuno rilegge l'elenco.
 
 I canali permanenti (modulo `voce_canali_enabled`, spento di serie, che vuole
 anche `voce_enabled`) stanno in `voce_canali`, `voce_canali_membri` (con il
@@ -2380,6 +2626,40 @@ nomine e chiusure vanno nel registro delle operazioni come `voce.canale_*`;
 l'invito è una notifica `invito_canale` a cui si risponde con
 `POST /api/voce/inviti/:id/risposta` o, dalla notifica dell'app che conosce solo
 il canale, `POST /api/voce/canali-permanenti/:id/rispondi`.
+
+I dispositivi radio (`src/dispositiviRadio.js`, pagina
+`public/dispositivi-radio.html`) sono telefoni che fanno solo da radio. Ognuno è
+una riga di `users` con `dispositivo = true`, senza password e con il ruolo
+esterno, perché messaggi, canali e registro citano un utente; il resto sta in
+`dispositivi_radio`: chiave pubblica, impronte dei due codici con la loro
+scadenza, e l'assegnazione a una squadra o a una persona, mai a tutte e due. Chi
+aggiunge un elenco di persone deve escluderli con `NOT dispositivo`.
+
+| Rotta | Chi | A cosa serve |
+|---|---|---|
+| `POST /api/dispositivo/collega` | pubblica | codice, chiave pubblica e firma; dà la sessione e consuma il codice |
+| `POST /api/dispositivo/sfida` | pubblica | una sfida firmata dal server, valida due minuti |
+| `POST /api/dispositivo/accesso` | pubblica | la sfida firmata dal dispositivo; dà una sessione nuova |
+| `GET /api/dispositivi-radio` | sala, coordinamento, amministratori | elenco, squadre e persone a cui assegnarli |
+| `POST`, `PUT`, `DELETE /api/dispositivi-radio`, `/:id/codice`, `/:id/scollega` | amministratori | creare, cambiare nome e canali, nuovo codice, scollegare, eliminare |
+| `PUT /api/dispositivi-radio/:id/assegnazione` | sala, coordinamento, amministratori | `{ tipo: "squadra" \| "persona" \| null, id }` |
+
+Le firme sono P-256 con SHA-256, sui testi `orion-dispositivo-collega:<codice>:<chiave>`
+e `orion-dispositivo-accesso:<id>:<sfida>`. Il codice a mano si manda senza
+trattino. Il server non tiene le sfide in memoria: le riconosce dal loro HMAC e
+ricorda solo quelle usate. Al rinnovo, 401 con `scollegato: true` vuol dire che
+il dispositivo non è più collegato e l'app torna all'accesso; ogni altro errore
+si riprova. L'app rinnova dopo dodici ore e ogni dieci minuti rilegge il
+contesto, perché non ha avvisi né collegamento in tempo reale.
+
+Una sessione di un dispositivo passa solo dalle rotte in
+`ROTTE_DEI_DISPOSITIVI` (`src/autenticazione.js`); le altre rispondono 403 con
+`motivo: "solo_radio"`. Una rotta nuova della voce che serve all'app va aggiunta
+lì. I canali li decide `leggiProfili` in `src/voceCanali.js`: la squadra
+assegnata, o quella in cui è adesso la persona assegnata. Senza canali il
+collegamento resta aperto invece di chiudersi con 4002. `soloRadio` in
+`src/voce.js` toglie da quello che esce verso un dispositivo la posizione, la
+segnalazione e il nome dell'emergenza.
 
 Lo stato della persona (`users.voce_stato`: `in_ascolto`, `non_disturbare`,
 `assente`, con `voce_stato_fino`) si cambia con `PUT /api/voce/mio-stato` e vale
@@ -2414,7 +2694,7 @@ mentre si tiene premuto, e senza questo il messaggio andrebbe avanti fino al
 minuto. Le cuffie spente valgono per la postazione e stanno nel browser; il
 tasto per parlare è uno per tutti, l'impostazione `voce_tasto` (F9), e parla
 sull'ultimo canale usato con PARLA. Per
-chi è in sala (squadra COC o permesso `emergenze.apertura`) il pannello è
+chi è in sala (squadra Sala operativa o permesso `emergenze.apertura`) il pannello è
 fisso: la classe `voce-fissa` sul corpo della pagina toglie linguetta e
 chiusura e sposta la colonna degli eventi alla sua sinistra; per gli altri il
 pannello si apre al posto degli eventi.
@@ -2655,7 +2935,7 @@ perché i pezzi arrivano ogni secondo. `GET /api/app/drone` dà all'app i droni
 che quella persona può vedere, con lo stato in onda, la squadra e il pilota,
 mai la chiave. La regola vale per le richieste con `X-Orion-Client: app`, sia
 HLS sia WHEP: vedono tutto chi ha `emergenze.apertura`, chi è nella squadra
-COC e i caposquadra; gli altri solo il drone della loro squadra. Dal web resta
+Sala operativa e i caposquadra; gli altri solo il drone della loro squadra. Dal web resta
 la regola di prima, ogni interno, perché il centro operativo lo apre ogni
 interno. La squadra del drone sta in `chiavi_drone` (migrazione
 `drone-squadra`): `pilota_id` e, solo senza pilota, `squadra_id`; con il
@@ -2869,7 +3149,8 @@ Sul telefono i dati che restano per il lavoro senza rete (contesto,
 intervento, profilo, elenco delle consegne, coda delle azioni) sono cifrati
 con una chiave del portachiavi hardware. Le azioni fatte senza rete (note,
 foto, consegne, conferme) partono dalla coda in ordine, con una chiave
-d'idempotenza, così un reinvio non registra due volte la stessa cosa. Visite,
+d'idempotenza, così un reinvio non registra due volte la stessa cosa. Quelle di
+un'altra persona aspettano una settimana che rientri, poi si cancellano. Visite,
 corsi e segreteria non si tengono sul telefono. I documenti del gruppo
 "sempre con me" invece sì, in chiaro nei file dell'app (`documenti-gruppo`,
 una cartella per documento e impronta), perché li apre il visualizzatore del
@@ -3009,7 +3290,7 @@ toglie alla fine. Lanciata da sola vuole il server avviato con
 aggiornamenti contro un manifesto irraggiungibile sulla macchina stessa; la
 batteria avvia già il server così. `tests/matrice-permessi.mjs` prova ogni operazione di
 `tests/matrice-permessi.json` con ogni profilo (volontario con e senza
-squadra, squadra COC, membro di una funzione, coordinatore, segreteria,
+squadra, squadra Sala operativa, membro di una funzione, coordinatore, segreteria,
 magazziniere, esterno, amministratore, anonimo) e confronta l'esito con
 quello scritto nel file: se fallisce, una modifica ha cambiato un permesso.
 Un cambio di permessi voluto si registra rilanciandola con `--fotografa`,
@@ -3045,8 +3326,11 @@ DPI di prova che toglie alla fine, `npm run test:informativa` l'accettazione
 delle condizioni d'uso (ripubblica il testo com'era, quindi la versione sale),
 `npm run test:documenti` l'archivio dei documenti (apre e chiude
 un'emergenza sua se non ce n'è una in corso), `npm run test:attivita`
-attività, calendario, presenze e squadra COC (anche lei con un'emergenza
-sua). `npm run test:tesserino` il controllo del modello del tesserino (lo rimette com'era).
+attività, calendario, presenze e squadra Sala operativa (anche lei con un'emergenza
+sua). `npm run test:magazzino` le richieste di magazzino mandate nello stesso momento e
+ripetute con la stessa chiave, `npm run test:scadenze` che cruscotto e blocco
+delle squadre guardino le stesse visite e gli stessi corsi.
+`npm run test:tesserino` il controllo del modello del tesserino (lo rimette com'era).
 `npm run test:allerta` il bollettino di allerta: serve da sé un bollettino di
 prova su `127.0.0.1:3099` (`tests/bollettino-finto.mjs`), quindi il server va
 avviato con `ORION_ALLERTA_URL=http://127.0.0.1:3099/latest_all.zip`; apre e

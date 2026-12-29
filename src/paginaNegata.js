@@ -16,7 +16,7 @@ export function mandaPaginaNegata(res, messaggio) {
 <body>
     <div class="login-container">
         <div class="login-box pagina-negata">
-            <img src="/logo.png" alt="" class="pagina-negata-logo">
+            <img src="/marchio.png" alt="" class="pagina-negata-logo">
             <h2>Questa pagina non è per te</h2>
             <p class="messaggio messaggio-avviso">${scappa(messaggio)}</p>
             <p>Se pensi che dovresti poterla aprire, chiedi a un amministratore.</p>

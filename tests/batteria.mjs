@@ -80,6 +80,8 @@ const ambiente = {
     ORION_CONTROLLO_COLLEGAMENTI_MS: '3000',
     // smoke.mjs prova il controllo degli aggiornamenti contro 127.0.0.1: senza, andrebbe davvero su GitHub.
     ORION_AGGIORNAMENTI_RETE_LOCALE: 'true',
+    ORION_STRADE_URL: 'http://127.0.0.1:3096/',
+    ORION_STRADE_PAUSA_MS: '10',
     // La prova dell'integrità riscrive lo storico e lo chiede esplicitamente: qui il database è di prova per forza.
     ORION_TEST_DISTRUTTIVO: '1'
 };

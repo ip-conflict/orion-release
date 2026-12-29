@@ -41,9 +41,11 @@ export async function cancellaFile(percorsi) {
 export async function pseudonimizza(client, id) {
     for (const tabella of ['user_medical_records', 'user_courses', 'utenti_ruoli', 'token_rinnovo', 'token_avvisi', 'mfa_codici_riserva', 'telefoni_chiave',
         'notifiche', 'funzione_membri', 'avvisi_magazzino', 'richieste_idempotenti', 'accessi_temporanei', 'letture_segnalazioni',
-        'attivita_persone', 'partecipazioni', 'chiamate_persone', 'disponibilita', 'reperibilita', 'assenze']) {
+        'attivita_persone', 'partecipazioni', 'chiamate_persone', 'disponibilita', 'reperibilita', 'assenze',
+        'utenti_permessi', 'telegram_persone', 'telegram_codici', 'voce_canali_membri', 'voce_canali_inviti', 'token_voce', 'chiavi_servizio']) {
         await client.query(`DELETE FROM ${tabella} WHERE user_id = $1`, [id]);
     }
+    await client.query('UPDATE dispositivi_radio SET persona_id = NULL, assegnato_il = NULL WHERE persona_id = $1', [id]);
     await client.query(
         `UPDATE squadra_membri SET left_at = NOW()
           WHERE left_at IS NULL AND username = (SELECT username FROM users WHERE id = $1)`, [id]);
@@ -53,6 +55,7 @@ export async function pseudonimizza(client, id) {
             codice_fiscale = NULL, telefono = NULL, indirizzo = NULL, citta = NULL, cap = NULL,
             photo_url = NULL, public_token = gen_random_uuid(), ente = NULL,
             mfa_attiva = false, mfa_segreto = NULL, mfa_attivata_il = NULL, mfa_ultimo_passo = NULL,
+            voce_stato = DEFAULT, voce_stato_fino = NULL, voce_casa = NULL,
             ultimo_accesso = NULL, is_active = false, sessioni_valide_dal = NOW(), eliminato_il = NOW()
           WHERE id = $1`, [id]);
 }

@@ -28,7 +28,7 @@ const IMPOSTAZIONI_ALLERTA = ['allerta_regione', 'allerta_comune', 'allerta_avvi
 
 const NOMI_RISCHI = { idrogeologico: 'idrogeologico', idraulico: 'idraulico', temporali: 'temporali' };
 
-const stato = { etag: null, ultimoControllo: null, ultimoNuovo: null, errore: null };
+const stato = { etag: null, regioneEtag: null, ultimoControllo: null, ultimoNuovo: null, errore: null };
 let inCorso = null;
 
 async function impostazioni(chiavi) {
@@ -196,7 +196,7 @@ async function avvisaChiCoordina(riga, rif) {
     for (const { id } of rows) {
         await notifiche.notifica(id, {
             tipo: 'allerta_meteo', titolo, testo: `${testo}. ${riga.titolo}.`,
-            riferimento: { tipo: 'bollettino', id: riga.id }, chiave: `allerta:${riga.chiave}`, oreValidita: 48
+            riferimento: { tipo: 'bollettino', id: riga.id }, chiave: `allerta:${riga.regione}:${riga.chiave}`, oreValidita: 48
         });
     }
 }
@@ -214,7 +214,7 @@ async function controllaDavvero(forza) {
     if (!rif) return statoPubblico();
     stato.ultimoControllo = new Date();
     try {
-        const intestazioni = (!forza && stato.etag) ? { 'If-None-Match': stato.etag } : {};
+        const intestazioni = (!forza && stato.etag && stato.regioneEtag === rif.regione) ? { 'If-None-Match': stato.etag } : {};
         const risposta = await fetch(INDIRIZZO, { headers: intestazioni, signal: AbortSignal.timeout(90000) });
         if (risposta.status === 304) {
             stato.errore = null;
@@ -222,9 +222,6 @@ async function controllaDavvero(forza) {
         }
         if (!risposta.ok) throw new Error(`il server del bollettino risponde ${risposta.status}`);
         const bollettino = leggiBollettino(Buffer.from(await risposta.arrayBuffer()));
-        stato.etag = risposta.headers.get('etag');
-        stato.errore = null;
-
         const prefisso = REGIONI[rif.regione].prefisso;
         const zone = {};
         for (const [codice, oggi] of Object.entries(bollettino.oggi)) {
@@ -235,15 +232,25 @@ async function controllaDavvero(forza) {
         if (!Object.keys(zone).length) throw new Error(`nel bollettino non ci sono zone della Regione ${REGIONI[rif.regione].nome}`);
 
         const chiave = `${bollettino.chiave}-${bollettino.tipo}`;
-        const esiste = await pool.query('SELECT id FROM bollettini_allerta WHERE chiave = $1', [chiave]);
-        if (esiste.rowCount) return statoPubblico();
+        const salvato = () => {
+            stato.etag = risposta.headers.get('etag');
+            stato.regioneEtag = rif.regione;
+            stato.errore = null;
+        };
+        const esiste = await pool.query('SELECT id FROM bollettini_allerta WHERE chiave = $1 AND regione = $2', [chiave, rif.regione]);
+        if (esiste.rowCount) {
+            salvato();
+            return statoPubblico();
+        }
         const pdfFile = await salvaPdf(bollettino, chiave);
         const { rows: [riga] } = await pool.query(
             `INSERT INTO bollettini_allerta (chiave, regione, emesso_il, giorno, tipo, titolo, zone, pdf_file, pdf_nome)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             ON CONFLICT (chiave) DO NOTHING RETURNING *`,
+             ON CONFLICT (chiave, regione) DO NOTHING RETURNING *`,
             [chiave, rif.regione, bollettino.emesso, bollettino.giorno, bollettino.tipo, bollettino.titolo,
                 JSON.stringify(zone), pdfFile, bollettino.pdfNome]);
+        // Solo adesso: con l'etag già preso, un salvataggio fallito non si rileggerebbe più.
+        salvato();
         if (!riga) return statoPubblico();
         stato.ultimoNuovo = new Date();
         logger.info(`[Allerta] Nuovo bollettino: ${riga.titolo}.`);

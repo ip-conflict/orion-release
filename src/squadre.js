@@ -3,7 +3,7 @@ import { conIdoneitaFisica } from './esitiVisite.js';
 import { registraAudit } from './audit.js';
 import { checkAdminRole, nomeUtente, nonEsterni, ruoliDi } from './autenticazione.js';
 import { sistemaBeniInCarico } from './beniInUscita.js';
-import { ACTIVE_REPORT_STATUSES_BACKEND, NOMI_RADIO, QUALIFICHE, erroreNonTrovato, erroreRichiesta, leggiQualifica } from './costanti.js';
+import { ACTIVE_REPORT_STATUSES_BACKEND, NOMI_RADIO, QUALIFICHE, erroreNonTrovato, erroreRichiesta, leggiQualifica, messaggioPerChiUsa } from './costanti.js';
 import { pool } from './db.js';
 import { activeEmergency } from './statoEmergenza.js';
 import { notifiche, wss } from './tempoReale.js';
@@ -112,7 +112,7 @@ async function getAvailableUsersQuery(client) {
         -- Arrivato in sede dopo la chiamata e non congedato: pronto da mettere in squadra.
         EXISTS (SELECT 1 FROM disponibilita d WHERE d.user_id = u.id AND d.emergency_id = $1 AND d.stato = 'arrivato') AS in_sede
         FROM users u
-        WHERE (u.is_active = true OR u.is_active IS NULL)
+        WHERE (u.is_active = true OR u.is_active IS NULL) AND NOT u.dispositivo
         AND NOT EXISTS (SELECT 1 FROM squadra_membri sm WHERE sm.username = u.username)
         ORDER BY in_sede DESC, u.cognome, u.nome;
     `;
@@ -126,7 +126,7 @@ export async function annotaRegistroSquadre(client, righe, req = null, emergency
     const idEmergenza = emergencyId ?? activeEmergency?.id ?? null;
     if (!idEmergenza || !Array.isArray(righe) || righe.length === 0) return;
     // Il punto di ripristino tiene viva la transazione di chi chiama: senza, un'annotazione fallita
-    // (l'emergenza appena eliminata) bloccava il resto, e la squadra COC non si scioglieva più.
+    // (l'emergenza appena eliminata) bloccava il resto, e la Sala operativa non si scioglieva più.
     await client.query('SAVEPOINT registro_squadre');
     try {
         const esecutore = nomeUtente(req?.user);
@@ -191,7 +191,7 @@ async function risolviMembriSquadra(client, membri, squadraIdCorrente = null) {
         LEFT JOIN squadra_membri sm ON sm.username = u.username
         LEFT JOIN squadre s ON s.id = sm.squadra_id
         WHERE u.username = ANY($1::text[])
-          AND COALESCE(u.is_active, true) = true
+          AND COALESCE(u.is_active, true) = true AND NOT u.dispositivo
     `, [usernames, ACTIVE_REPORT_STATUSES_BACKEND]);
 
     const trovati = new Map();
@@ -491,15 +491,15 @@ export function registraRotteSquadre(app) {
                     throw erroreRichiesta(`Il nome radio ${nome_radio} apparteneva a una squadra sciolta durante questa emergenza e non può essere riassegnato fino alla chiusura.`);
                 }
             }
+            // I requisiti si guardano sui nomi risolti: per uno scritto con una maiuscola non troverebbero nessuno, e passerebbe.
+            const membriRisolti = await risolviMembriSquadra(client, membri, squadraId);
             // In sala non servono visita e corso base: i blocchi valgono per il campo.
-            if (!coc && membri && membri.length > 0) {
-                const invalidMembers = await validateTeamMembers(client, membri.map(m => m.username));
+            if (!coc && membriRisolti.length > 0) {
+                const invalidMembers = await validateTeamMembers(client, membriRisolti.map(m => m.username));
                 if (invalidMembers.length > 0) {
                      throw erroreRichiesta(`Non può entrare in squadra finché la segreteria non registra quello che manca: ${invalidMembers.join('; ')}.`);
                 }
             }
-
-            const membriRisolti = await risolviMembriSquadra(client, membri, squadraId);
             const capoDopo = caposquadraRichiesto(req.body, membriRisolti, capoPrima);
             const qualificaDopo = coc ? null : (qualifica ? qualifica.valore : esiste.rows[0].qualifica);
             await client.query('UPDATE squadre SET nome_radio = $1, nome = $2, qualifica = $3 WHERE id = $4', [nome_radio, nomeDescrittivo, qualificaDopo, squadraId]);
@@ -537,7 +537,7 @@ export function registraRotteSquadre(app) {
              }
             if (error.nonTrovato) return res.status(404).json({ message: error.message });
             if (error.richiestaNonValida) return res.status(400).json({ message: error.message });
-            res.status(error.message.startsWith('Vincolo violato') ? 409 : 500).json({ message: error.message || 'Errore aggiornamento squadra.' });
+            res.status(500).json({ message: 'Errore aggiornamento squadra.' });
         } finally {
             client.release();
         }
@@ -589,9 +589,9 @@ export function registraRotteSquadre(app) {
             await client.query('BEGIN');
 
             const datiSquadra = await client.query('SELECT nome_radio, nome, coc FROM squadre WHERE id = $1 FOR UPDATE', [squadraId]);
-            if (datiSquadra.rowCount === 0) throw new Error('Squadra non trovata');
+            if (datiSquadra.rowCount === 0) throw erroreNonTrovato('Squadra non trovata');
             if (datiSquadra.rows[0].coc && activeEmergency) {
-                throw erroreRichiesta("La squadra COC dura quanto l'emergenza: si toglie da sola alla chiusura. Si possono togliere i suoi membri.");
+                throw erroreRichiesta("La Sala operativa dura quanto l'emergenza: si toglie da sola alla chiusura. Si possono togliere i suoi membri.");
             }
             const { nome_radio: nomeRadio, nome: nomeSquadra } = datiSquadra.rows[0];
 
@@ -622,7 +622,7 @@ export function registraRotteSquadre(app) {
             // Le assegnazioni a interventi chiusi restano: il database mette squadra_id a NULL.
             await client.query('DELETE FROM squadra_membri WHERE squadra_id = $1', [squadraId]);
             const deleteResult = await client.query('DELETE FROM squadre WHERE id = $1', [squadraId]);
-            if (deleteResult.rowCount === 0) throw new Error('Squadra non trovata');
+            if (deleteResult.rowCount === 0) throw erroreNonTrovato('Squadra non trovata');
             await client.query('COMMIT');
             const avvisoNomeRadio = emergenzaInCorso
                 ? ` Il nome radio ${nomeRadio} resta bloccato fino alla chiusura dell'emergenza.`
@@ -641,8 +641,7 @@ export function registraRotteSquadre(app) {
                 return res.status(409).json({ error: error.message, beni_in_carico: error.beniInCarico });
             }
             logger.error('Errore DELETE /api/squadre/:id:', error);
-            const stato = error.message === 'Squadra non trovata' ? 404 : (error.richiestaNonValida ? 409 : 500);
-            res.status(stato).json({ error: error.message || 'Errore rimozione squadra.' });
+            res.status(error.nonTrovato ? 404 : error.richiestaNonValida ? 409 : 500).json({ error: messaggioPerChiUsa(error, 'Errore rimozione squadra.') });
         } finally { client.release(); }
     });
 

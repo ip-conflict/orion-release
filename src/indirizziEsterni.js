@@ -92,11 +92,11 @@ export function cercaSoloPubblici(nome, opzioni, richiamata) {
     });
 }
 
-function richiesta(url, { method = 'GET', headers = {}, body, signal } = {}) {
+function richiesta(url, { method = 'GET', headers = {}, body, signal, attesaMs = ATTESA_MS } = {}) {
     return new Promise((risolvi, rifiuta) => {
         const modulo = url.protocol === 'https:' ? https : http;
         const req = modulo.request(url, {
-            method, headers, signal, timeout: ATTESA_MS,
+            method, headers, signal, timeout: attesaMs,
             lookup: reteLocaleAmmessa() ? undefined : cercaSoloPubblici
         }, (res) => {
             const intestazioni = new Headers();

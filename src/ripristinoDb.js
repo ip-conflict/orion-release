@@ -1,5 +1,6 @@
 // Verifica e ripristino di un dump: li usano la pagina Sistema e scripts/ripristina-db.mjs.
 
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import readline from 'readline';
@@ -7,7 +8,6 @@ import zlib from 'zlib';
 import { spawn } from 'child_process';
 import { PassThrough, Transform } from 'stream';
 import { pipeline } from 'stream/promises';
-import { StringDecoder } from 'string_decoder';
 import logger from './logger.js';
 import { apriFile, cifraturaPronta, fileCifrato } from './cifratura.js';
 
@@ -66,9 +66,10 @@ export async function verificaArchivio(percorso) {
     return { valido: true, dimensione: info.size };
 }
 
-// psql esegue anche i comandi con la barra rovesciata ("\! comando" lancia un
-// programma). pg_dump usa solo \restrict, \unrestrict e \. : qualunque altro è un
-// archivio manomesso.
+// psql esegue anche i comandi con la barra rovesciata ("\! comando" lancia un programma), pure a metà riga.
+// Qui si riconosce il caso evidente, per dirlo subito; a fermarli tutti è \restrict, in ripristinaDatabase.
+const RESTRIZIONE_DEL_DUMP = /^\s*\\(restrict|unrestrict)(\s|$)/;
+
 function esaminaRiga(stato, riga) {
     if (stato.inCopy) {
         if (riga === '\\.') stato.inCopy = false;
@@ -79,7 +80,7 @@ function esaminaRiga(stato, riga) {
         return null;
     }
     const pulita = riga.trimStart();
-    if (pulita.startsWith('\\') && !/^\\(restrict|unrestrict)(\s|$)/.test(pulita)) return pulita.slice(0, 40);
+    if (pulita.startsWith('\\') && !RESTRIZIONE_DEL_DUMP.test(riga)) return pulita.slice(0, 40);
     return null;
 }
 
@@ -110,35 +111,35 @@ async function primoComandoPsql(percorso) {
     }
 }
 
-// Lo stesso controllo mentre il dump scorre verso psql, se il file fosse cambiato dopo la verifica.
+// Lo stesso controllo mentre il dump scorre verso psql, se il file fosse cambiato dopo la verifica. Toglie anche
+// i \restrict del dump: dentro il nostro, psql li rifiuterebbe. latin1 perché ogni byte torni com'era.
 function filtroComandiPsql(alRifiuto) {
     const stato = { inCopy: false };
-    const decodifica = new StringDecoder('utf8');
     let resto = '';
-    const controlla = (riga) => {
-        if (!esaminaRiga(stato, riga)) return;
-        // Prima di tutto si ferma psql: se vedesse chiudersi il flusso
-        // farebbe COMMIT di quello che ha già letto.
-        alRifiuto();
-        throw new Error('il backup contiene un comando di psql non ammesso: ripristino interrotto.');
+    const passa = (riga) => {
+        const inDati = stato.inCopy;
+        if (esaminaRiga(stato, riga)) {
+            // Prima di tutto si ferma psql: se vedesse chiudersi il flusso
+            // farebbe COMMIT di quello che ha già letto.
+            alRifiuto();
+            throw new Error('il backup contiene un comando di psql non ammesso: ripristino interrotto.');
+        }
+        return inDati || !RESTRIZIONE_DEL_DUMP.test(riga);
     };
     return new Transform({
         transform(pezzo, _codifica, fatto) {
             try {
-                const testo = resto + decodifica.write(pezzo);
-                const righe = testo.split('\n');
+                const righe = (resto + pezzo.toString('latin1')).split('\n');
                 resto = righe.pop();
-                righe.forEach(controlla);
-                fatto(null, pezzo);
+                const buone = righe.filter(passa);
+                fatto(null, buone.length ? Buffer.from(`${buone.join('\n')}\n`, 'latin1') : undefined);
             } catch (e) {
                 fatto(e);
             }
         },
         flush(fatto) {
             try {
-                resto += decodifica.end();
-                if (resto) controlla(resto);
-                fatto();
+                fatto(null, resto && passa(resto) ? Buffer.from(resto, 'latin1') : undefined);
             } catch (e) {
                 fatto(e);
             }
@@ -150,7 +151,9 @@ export async function ripristinaDatabase(percorso, connessioneDb) {
     const prefisso =
         '-- Preparato da ORION prima del ripristino\n' +
         'DROP SCHEMA IF EXISTS public CASCADE;\n' +
-        'CREATE SCHEMA public;\n';
+        'CREATE SCHEMA public;\n' +
+        // Da qui psql rifiuta ogni suo comando finché non rivede questo codice, che chi ha scritto il file non può conoscere.
+        `\\restrict ${crypto.randomBytes(32).toString('hex')}\n`;
 
     const processo = spawn('psql', [
         '-h', connessioneDb.host,
@@ -200,6 +203,12 @@ export async function ripristinaDatabase(percorso, connessioneDb) {
 }
 
 function spiegaErrorePsql(errori, codice) {
+    if (/backslash commands are restricted|\\unrestrict: wrong key/i.test(errori)) {
+        return 'il backup contiene un comando di psql non ammesso: ripristino interrotto. Il database NON è stato modificato.';
+    }
+    if (/invalid command \\restrict/i.test(errori)) {
+        return 'il client di PostgreSQL di questo server è troppo vecchio per ripristinare in sicurezza (serve la 17.6 o una successiva): aggiorna l\'immagine di ORION. Il database NON è stato modificato.';
+    }
     // Il DROP ... CASCADE iniziale riempie stderr di avvisi: conta la riga con l'errore.
     const testo = (errori || '').split('\n').filter(r => /ERROR|FATAL|could not|error:/i.test(r)).join('\n').trim() || (errori || '').trim();
     if (/role .* does not exist/i.test(testo)) {

@@ -55,7 +55,9 @@ altro metodo" mostra gli altri (conferma sul telefono, codice dell'app, codice
 di riserva) e si cambia quante volte si vuole. È obbligatoria per gli amministratori e per
 chi gestisce visite mediche e corsi; per gli altri si attiva dall'app o dal
 profilo. All'attivazione si ricevono dieci codici di riserva, da conservare
-lontano dal telefono: ognuno vale una volta, al posto della conferma.
+lontano dal telefono: ognuno vale una volta, al posto della conferma. Dopo tre
+richieste rifiutate, o sei senza risposta in mezz'ora, il telefono smette di
+riceverne per un po' e si entra con un codice.
 
 Il link d'attivazione aperto su un telefono Android propone **Continua
 nell'app**: password, condizioni d'uso e telefono collegato si fanno lì, senza
@@ -112,6 +114,14 @@ confermare": confermare vale come firma del verbale. La foto si cambia toccando
 menu si cambia la password e si gestisce la verifica in due passaggi: l'elenco
 dei telefoni collegati (ognuno si scollega con la password), l'app dei codici,
 i codici di riserva. Un telefono nuovo si collega dall'app.
+
+Più in basso, **I miei dispositivi** mostra dove si è ancora collegati. Oltre ai
+telefoni che entrano con l'impronta ci sono quelli con la **radio accesa**, che
+ricevono e parlano anche dopo che la sessione è scaduta, e quelli **in servizio
+durante l'emergenza**, che tengono SOS, posizione e intervento per chi è in
+squadra, al massimo per 14 giorni dall'ultimo accesso. **Spegni** chiude la
+radio di quel telefono in pochi secondi, **Togli** gli leva il servizio,
+**Scollega** chiude tutto insieme: è quello da usare per un telefono perso.
 
 Chi apre le emergenze (coordinatore e amministratore) trova nel profilo
 **Avvisami delle novità della sala**, acceso di serie. Con un'emergenza
@@ -202,7 +212,7 @@ simulazioni non lo ricevono.
 Si scrive il codice dell'emergenza. Le squadre già formate entrano così come
 sono; la casella "Sciogli queste squadre" le chiude e si parte da zero. Chi è in
 una squadra riceve l'avviso sull'app. All'apertura ORION crea anche la squadra
-**COC**, cioè chi lavora in sala: si compone come le altre, non va sugli
+**Sala operativa**, cioè chi lavora in sala: si compone come le altre, non va sugli
 interventi e vede tutte le segnalazioni.
 
 ### La sala durante l'emergenza
@@ -292,7 +302,7 @@ menu: il caposquadra con il telefono, "Trova sulla mappa e mostra il percorso",
 la segnalazione su cui lavora, "Libera la squadra", lo spostamento su un'altra
 segnalazione, i membri e la modifica. Nella finestra dei membri la stella
 nomina il caposquadra. "Nuova" crea una squadra. Sulla mappa ogni squadra con
-l'app accesa compare con la sua lettera. La barra mette prima la squadra COC,
+l'app accesa compare con la sua lettera. La barra mette prima la squadra Sala operativa,
 poi le squadre impegnate con il loro stato (partita, sul posto...), poi le
 libere; con tante squadre le frecce ai lati la fanno scorrere.
 
@@ -395,7 +405,7 @@ squadre sono poche l'amministratore può tenere il solo Generale (capitolo 14):
 allora tutti parlano lì, e il messaggio di chi è in squadra va comunque nel
 diario della segnalazione della sua squadra. La voce non
 sostituisce la radio: quando la rete del telefono non c'è, la radio resta il
-canale principale. In sala sentono e parlano i membri della squadra COC, chi
+canale principale. In sala sentono e parlano i membri della squadra Sala operativa, chi
 ha il ruolo Operatore radio e chi coordina; gli altri collegati al web non
 sentono niente.
 
@@ -479,26 +489,40 @@ virgolette sotto il messaggio nella cronologia, sotto la nota nel diario
 della segnalazione, nella stampa e nel resoconto. È automatica e può
 sbagliare nomi e numeri: per le cose importanti fa fede l'audio, che resta
 sempre lì da ascoltare. Il testo si cerca dalla casella della cronologia e,
-per le emergenze passate, dall'archivio.
+per le emergenze passate, dall'archivio. La casella **Testo** accanto alla
+ricerca, e la voce "Mostra il testo trascritto" nelle impostazioni della sala
+radio, lo nascondono su quella postazione. Il tasto ▶ di un messaggio che suona
+diventa ⏸: lo mette in pausa e poi lo fa ripartire da dove era; ■ lo ferma.
+Sotto il messaggio che suona, o che è in pausa, c'è una barra: trascinandola
+si riascolta da quel punto.
 
-**L'SOS.** Dall'app il volontario manda un SOS tenendo premuto due secondi il
-tasto in alto a destra: il messaggio va alla sua squadra e alla sala, con la
-posizione, e apre una fascia rossa in cima a tutte le postazioni, con un
-allarme che tace mentre suona la voce dell'SOS. Su una postazione "Ascolta" o
-"Silenzia" fermano l'allarme continuo: da lì resta un richiamo ogni trenta
-secondi finché qualcuno non preme **Prendo in carico**. La fascia mostra chi è,
-la squadra, il telefono (se la Segreteria è accesa), "Ascolta" e "Sulla mappa"
-(nella pagina Sala radio, che non ha la mappa, le coordinate). Premere "Prendo
-in carico" vuol dire impegnarsi a seguirlo: finisce nel diario di sala con
-nome e ora, la fascia si chiude su tutte le postazioni e chi ha chiesto aiuto
-sente sul telefono un suono suo e legge "La sala ha ricevuto", con il nome.
+**L'SOS.** Chi è in una squadra manda un SOS dall'app tenendo premuto due
+secondi il pulsante rosso, che trova in ogni schermata; funziona anche senza
+Orion Voice e senza un'emergenza aperta. L'SOS apre una fascia rossa in cima a
+tutte le postazioni, con un allarme che tace mentre suona la voce, se c'è. Su
+una postazione "Ascolta" o "Silenzia" fermano l'allarme continuo: da lì resta un
+richiamo ogni trenta secondi finché qualcuno non preme **Prendo in carico**. La
+fascia mostra chi è, la squadra, da quanto ha chiesto aiuto, il telefono (se la
+Segreteria è accesa) e "Sulla mappa". Premere "Prendo in carico" vuol dire
+impegnarsi a seguirlo: finisce nel diario di sala con nome e ora, l'allarme si
+ferma su tutte le postazioni e chi ha chiesto aiuto legge sul telefono "La sala
+ha ricevuto", con il nome.
 
-Se dopo trenta secondi nessuno l'ha preso in carico, l'SOS arriva anche ai
-coordinatori e ai capisquadra dell'emergenza come notifica d'emergenza, e il
-diario di sala lo scrive. Un SOS non scade da solo: sulla mappa del centro
-operativo resta un segno rosso finché chi l'ha preso in carico non lo chiude,
-dal segno sulla mappa o dalla pagina Sala radio, con una nota facoltativa
-che va nel diario di sala.
+La fascia resta anche dopo, più scura e con il nome di chi segue l'SOS, finché
+non è chiuso. Intanto il telefono continua a mandare la posizione: sulla mappa
+del centro operativo il segno si sposta e un tratteggio mostra il percorso. Lo
+chiude chi l'ha preso in carico, con "Chiudi l'SOS" e una nota facoltativa che va
+nel diario di sala; alla chiusura il percorso si cancella.
+
+Se il volontario dice che è stato un errore la fascia diventa grigia e l'allarme
+si ferma, ma l'SOS resta aperto: la sala lo richiama e poi preme **Conferma e
+chiudi**, oppure **Riapri l'SOS** se qualcosa non torna. Il telefono potrebbe
+essere in mano a qualcun altro, per questo non basta l'annullo.
+
+La squadra di chi chiede aiuto è avvisata subito. Se dopo trenta secondi nessuno
+in sala l'ha preso in carico, l'SOS arriva anche ai coordinatori e ai
+capisquadra, e il diario di sala lo scrive. Senza un'emergenza aperta arriva
+subito anche a loro, e l'annullo di chi l'ha mandato basta a chiuderlo.
 
 **Se Orion Voice non è collegata** il pannello lo dice in rosso e PARLA non
 funziona: ORION riprova da solo, intanto si usa la radio. Per parlare serve
@@ -569,11 +593,11 @@ persona.
 
 ![Un SOS nella sala radio](immagini/web/sr-sos.png)
 
-Un **SOS** prende la striscia in alto, che diventa rossa con chi lo manda, la
-squadra, l'ora, il telefono e la trascrizione quando c'è, e i tasti
-"Ascolta", "Silenzia" e "Prendo in carico"; la squadra è bordata di rosso
-nella sua colonna. Finché nessuno lo prende in carico la coda si ferma: gli
-altri messaggi aspettano. Preso in carico, sotto la testata resta una riga con
+Un **SOS** apre una fascia rossa in alto con chi lo manda, la squadra, il
+telefono, i tasti "Ascolta", "Silenzia" e "Prendo in carico". Sotto ci sono la
+mappa, che segue la persona, e il **diario dell'SOS**: quando è partito, chi è
+stato avvisato, chi l'ha preso in carico. Finché nessuno lo prende in carico la
+coda si ferma: gli altri messaggi aspettano. Preso in carico, la fascia resta con
 chi lo segue, e chi l'ha preso lo chiude da lì con "Chiudi l'SOS".
 
 I messaggi si sentono **uno alla volta**. Nelle impostazioni si sceglie cosa
@@ -631,10 +655,55 @@ evento, una scadenza; invita, ritira gli inviti, toglie persone, nomina i
 responsabili e chiude i canali. Vede tutti i canali e chi c'è, ma non sente né
 legge i messaggi di quelli di cui non fa parte, e nessun altro permesso, nemmeno
 l'archivio, li apre. Il responsabile di un canale invita e toglie le persone nel
-suo. Ogni invito, ingresso, uscita e nomina finisce nel registro delle
+suo. Chi gestisce i canali e il responsabile possono anche spegnere la
+trascrizione di un canale (**Spegni la trascrizione** nella sua scheda): il
+server smette di trascriverlo e cancella i testi già fatti, l'audio resta;
+riaccendendola si trascrivono di nuovo i messaggi ancora tenuti. Ogni invito,
+ingresso, uscita, nomina e cambio della trascrizione finisce nel registro delle
 operazioni. I messaggi si cancellano da soli, audio e trascrizione, alla fine
 della durata del canale. Durante un'emergenza chi è in squadra ha i canali
 permanenti in pausa: i loro messaggi restano da ascoltare dopo.
+
+### I dispositivi radio
+
+Un telefono Android può fare solo da radio, montato su un mezzo o fisso in sede,
+senza che chi lo usa abbia una password. Dal menu, **Dispositivi radio** (con
+Orion Voice acceso, per chi fa la sala, chi coordina e gli amministratori)
+elenca i dispositivi con lo stato della radio, l'ultimo segnale e a chi sono
+assegnati.
+
+Li crea un amministratore: scrive un nome, per esempio "Mezzo 3", sceglie i
+canali permanenti e, se vuole, a chi assegnarlo, poi preme **Crea e mostra il
+codice**. La finestra mostra un QR e, sotto, un indirizzo e un codice di otto
+caratteri. Sul telefono si apre Orion Mobile, si esce se c'è già un accesso e si
+tocca **Accedi con un QR**; senza fotocamera si tocca **Dispositivo radio con un
+codice** e si scrivono indirizzo e codice. Il codice vale dieci minuti e una
+volta sola. Appena il telefono si collega la finestra si chiude da sola. Da quel
+momento resta collegato: rinnova da solo l'accesso, anche dopo giorni senza
+rete. Conviene mettere al telefono un PIN di blocco, perché chi lo ha in mano
+sbloccato può ascoltare e parlare.
+
+**Assegnato a** dice con chi lavora il dispositivo, e lo cambia chi fa la sala o
+coordina. Assegnato a una squadra, durante l'emergenza usa il canale di quella
+squadra. Assegnato a un volontario o a un esterno, segue la squadra in cui
+quella persona si trova in quel momento e cambia canale con lei; se la persona
+non è in nessuna squadra, la radio resta accesa senza canali d'emergenza. Un
+esterno che può solo ascoltare lascia al dispositivo il solo ascolto.
+L'assegnazione a un accesso temporaneo cade quando si chiude l'emergenza. La Sala
+operativa non si può scegliere, perché parla dalla Sala radio.
+
+Il dispositivo sente anche il canale generale e gli avvisi, parla col proprio
+nome e riascolta le ultime 24 ore. Non vede interventi, mappe, posizioni,
+documenti o avvisi, e non manda SOS: l'SOS deve dire chi ha bisogno d'aiuto,
+quindi parte dal telefono della persona. Nella Sala radio i dispositivi stanno
+in un gruppo a parte, non contano fra le persone e accanto alla squadra si vede
+quanti sono accesi.
+
+**Nuovo codice** serve a passare a un altro telefono: quello di prima funziona
+finché il nuovo non si collega. **Scollega** spegne la radio in pochi secondi,
+ed è la cosa da fare se il telefono si perde. **Elimina** toglie il dispositivo
+e lascia i messaggi già detti. Se un dispositivo collegato non dà segnali per
+trenta giorni, gli amministratori ricevono una notifica.
 
 ### La mappa
 
@@ -680,6 +749,19 @@ di partire, inoltre, l'app avverte la squadra se la strada più diretta passa da
 una strada chiusa o da una zona interdetta: il navigatore del telefono non le
 conosce. Per questo vale la pena disegnare subito le strade chiuse sulla
 mappa, anche quelle che sembrano ovvie.
+
+Con i Percorsi sicuri accesi (Impostazioni, Funzioni sperimentali) il telefono
+calcola una strada che le evita e, quando la squadra preme Naviga e sceglie il navigatore, la manda al
+centro operativo. "Trova sulla mappa e mostra il percorso" disegna allora
+quella: il riquadro dice quanto manca, quali zone evita (a puntini grigi la
+strada più diretta), se ne attraversa qualcuna e da quale telefono è arrivata.
+Con Google Maps è il percorso consigliato: il navigatore può sceglierne altri.
+Se la squadra si allontana più di 200 metri la linea diventa tratteggiata e il
+riquadro dice "fuori dal percorso". Finché la squadra non ha premuto Naviga si
+vede la strada più diretta calcolata in sala, che non tiene conto delle
+chiusure, e il riquadro lo ricorda. Se la squadra usa Orion Maps, a ogni
+ricalcolo la linea in sala si aggiorna. Il percorso si cancella quando la squadra
+arriva, cambia segnalazione o l'emergenza si chiude.
 
 ### Chiamare i volontari
 
@@ -1059,7 +1141,7 @@ intero.
 | Coordinatore | Aprire e chiudere emergenze, archivio, piano sulla mappa, funzioni di supporto, organizzare attività, fare la sala radio, gestire i canali radio permanenti, vedere dall'app i tesserini dei volontari |
 | Segreteria | Anagrafica e tesserini, visite mediche e corsi, vedere dall'app i tesserini dei volontari |
 | Magazziniere | Gestire il magazzino, consegnare e far rientrare materiale |
-| Operatore radio | Fare la sala radio in emergenza (tutti i canali, Generale e avvisi) senza essere nella squadra COC e senza aprire emergenze, e fuori dall'emergenza sui canali permanenti di cui fa parte; entrando nella web app arriva in sala radio. Per creare e gestire i canali permanenti gli si dà in più "Gestire i canali permanenti" |
+| Operatore radio | Fare la sala radio in emergenza (tutti i canali, Generale e avvisi) senza essere nella squadra Sala operativa e senza aprire emergenze, e fuori dall'emergenza sui canali permanenti di cui fa parte; entrando nella web app arriva in sala radio. Per creare e gestire i canali permanenti gli si dà in più "Gestire i canali permanenti" |
 | Amministratore | Tutto, più account, impostazioni, backup e aggiornamenti |
 | Esterno | Solo l'emergenza in corso |
 
@@ -1145,8 +1227,9 @@ ordine:
 | Bollettino di allerta | La Regione, il comune di riferimento e da che livello avvisare chi apre le emergenze |
 | Posta | Il server della posta in uscita, con "Manda una prova" |
 | Condizioni d'uso | Il testo da accettare e chi non l'ha ancora fatto |
-| Livelli del piano | Zone di pericolo e aree importate da QGIS, cartografia per lavorare senza internet |
+| Livelli del piano | Zone di pericolo e aree importate da QGIS, cartografia per lavorare senza internet, territorio dei percorsi |
 | Registro operazioni | Chi ha fatto cosa, con filtri |
+| Funzioni sperimentali | Quello che è ancora in sviluppo, spento finché non lo si accende: Percorsi sicuri e Orion Maps |
 
 ![I moduli](immagini/web/81-impostazioni-moduli.png)
 
@@ -1191,7 +1274,8 @@ nell'ultimo giorno si rifanno con quello nuovo.
 **La posta.** Con Gmail serve una "password per le app", creata da
 myaccount.google.com/apppasswords con la verifica in due passaggi attiva.
 Host smtp.gmail.com, porta 465, SSL/TLS sì. "Manda una prova" prova prima di
-salvare e, se non va, dice perché.
+salvare e, se non va, dice perché. Se si cambia host va riscritta anche la password:
+quella salvata non si manda a un server diverso.
 
 ![Il bollettino di allerta](immagini/web/87-impostazioni-allerta.png)
 
@@ -1215,6 +1299,26 @@ mappa, e la pagina lo scrive sotto la scelta.
 sistema EPSG:4326; ORION chiede cosa rappresentano e quale campo contiene nome
 e livello. La **cartografia del territorio** è un file MBTiles a tasselli
 raster (preparato con QGIS): con quella la mappa funziona anche senza internet.
+
+**Funzioni sperimentali.** Sono in fondo alla pagina. Qui stanno le funzioni ancora in sviluppo: possono
+sbagliare e cambiare da una versione all'altra, quindi si provano in
+esercitazione prima di contarci in emergenza. Spegnerle non tocca il resto.
+Oggi ce ne sono due. Con i **Percorsi sicuri** il telefono calcola la strada che
+evita chiusure e zone di pericolo e la passa a Google Maps. **Orion
+Maps** aggiunge il navigatore dentro l'app, con le indicazioni a voce: il
+volontario sceglie ogni volta fra Orion Maps e Google Maps. Orion Maps funziona
+solo con i Percorsi sicuri accesi. Prima di accenderle si aggiornano la valutazione
+d'impatto e l'informativa.
+
+**Strade del territorio.** Con i Percorsi sicuri accesi, ORION scarica
+una volta al mese da OpenStreetMap le strade della vostra zona e le dà ai
+telefoni, che le usano per calcolare la strada che evita chiusure e zone di
+pericolo. Il territorio è un cerchio di 30 km attorno al centro della mappa:
+si può cambiare il raggio, fino a 40 km, oppure disegnare un poligono di al
+massimo 5.000 km². La pagina dice quanto pesa sui telefoni prima di salvare.
+Il primo scarico può durare mezz'ora e non parte con un'emergenza aperta; fino
+alla fine restano le strade di prima. Se qualcosa non va gli amministratori
+ricevono un avviso.
 
 ![Il registro delle operazioni](immagini/web/86-registro.png)
 
@@ -1325,7 +1429,8 @@ recupero nel riquadro della cifratura.
 **Backup.** Il server ne fa uno ogni notte e ORION uno a ogni chiusura
 d'emergenza. "Fai un backup adesso", Scarica, Verifica, Ripristina. Il
 ripristino chiede la password e la parola RIPRISTINA, e prima salva i dati
-attuali. Se il server non ha il disco esterno, ogni tanto va scaricata una
+attuali. Dopo un ripristino tutti rifanno l'accesso, anche dall'app; password e
+sospensioni tornano quelle del backup, quindi quelle cambiate dopo vanno rifatte. Se il server non ha il disco esterno, ogni tanto va scaricata una
 copia e tenuta altrove.
 
 **Registro.** In fondo alla pagina ci sono le ultime righe del registro di

@@ -23,7 +23,7 @@ verifica('il volontario: la sua squadra, avvisi e generale in ascolto, il suo di
 verifica('il caposquadra ha anche il generale',
     elenco(persona({ id: 2, squadra: { id: 5, nome_radio: 'Alfa', coc: false, caposquadra: true } })) === 'avvisi generale+ squadra:5+');
 verifica('la sala parla su tutte le squadre, sul generale, sugli avvisi e sui diretti',
-    elenco(persona({ id: 3, squadra: { id: 1, nome_radio: 'COC', coc: true } })) === 'avvisi+ diretto:1+ generale+ squadra:5+ squadra:6+');
+    elenco(persona({ id: 3, squadra: { id: 1, nome_radio: 'Sala operativa', coc: true } })) === 'avvisi+ diretto:1+ generale+ squadra:5+ squadra:6+');
 verifica('chi coordina fuori dalla sala: generale, avvisi e diretti, non i canali delle squadre',
     elenco(persona({ id: 4, permessi: ['emergenze.apertura'] })) === 'avvisi+ diretto:1+ generale+');
 verifica('l\'esterno con la casella spenta ascolta la squadra ma non parla',
@@ -34,7 +34,7 @@ const soloGenerale = (p) => canaliDi(p, { ...contesto, perSquadra: false }).map(
 verifica('solo Generale: il volontario parla lì, ed è il suo tasto grande',
     soloGenerale(persona({ squadra: { id: 5, nome_radio: 'Alfa', coc: false, caposquadra: false } })) === 'avvisi diretto:1+ generale+*');
 verifica('solo Generale: la sala non ha canali di squadra',
-    soloGenerale(persona({ id: 3, squadra: { id: 1, nome_radio: 'COC', coc: true } })) === 'avvisi+ diretto:1+ generale+');
+    soloGenerale(persona({ id: 3, squadra: { id: 1, nome_radio: 'Sala operativa', coc: true } })) === 'avvisi+ diretto:1+ generale+');
 verifica('solo Generale: l\'esterno con la casella spenta ascolta e basta',
     soloGenerale(persona({ id: 7, ruoli: ['esterno'], voce_parla: false, squadra: { id: 6, nome_radio: 'Bravo', coc: false } })) === 'avvisi generale*');
 verifica('solo Generale: fuori squadra resta senza canali', soloGenerale(persona({ id: 9 })) === '');

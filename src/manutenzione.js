@@ -3,7 +3,6 @@
 
 import fs from 'fs';
 import path from 'path';
-import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import { applicaMigrazioniMancanti, modificheDaAnnullare } from './migrazioni.js';
 import { fetchEsterno, controllaIndirizzo } from './indirizziEsterni.js';
@@ -12,7 +11,9 @@ import { ripristinaDatabase as ripristinaDatabaseCon, verificaArchivio } from '.
 import { MODELLI } from './voceTrascrizione.js';
 import { droneConfigurato } from './drone.js';
 import { problemaDrive } from './drive.js';
-import { cifraBackup, cifraturaPronta } from './cifratura.js';
+import { confermaPassword } from './passwordDiConferma.js';
+import { fotografaAccessi, sistemaAccessi } from './accessiRipristino.js';
+import { cifraBackup, cifraturaPronta, contaFileInChiaro, statoCifratura } from './cifratura.js';
 
 const SENZA_CHIAVE = 'Manca la chiave dei dati e un backup in chiaro non si scrive: inserisci prima la chiave di recupero dal riquadro Cifratura.';
 
@@ -362,11 +363,9 @@ export function registraRotteManutenzione(app, ctx) {
         }
         // La password di nuovo: una sessione lasciata aperta non basta.
         if (!password) return res.status(400).json({ message: 'Serve la tua password per confermare.' });
-        const utente = await pool.query('SELECT password FROM users WHERE id = $1', [req.user.id]);
-        const passwordGiusta = utente.rowCount > 0 && await bcrypt.compare(password, utente.rows[0].password);
-        if (!passwordGiusta) {
+        if (!await passwordGiusta(req, res, password)) {
             logger.warn(`[Manutenzione] Password errata nel tentativo di ripristino di ${req.user.username}.`);
-            return res.status(403).json({ message: 'Password errata.' });
+            return;
         }
 
         const trovato = risolviBackup(cartella, nome);
@@ -414,6 +413,11 @@ export function registraRotteManutenzione(app, ctx) {
         impostaManutenzione({ motivo: 'ripristino di un backup', iniziata: new Date().toISOString() });
         avvisaClienti('manutenzione', { attiva: true, motivo: 'ripristino di un backup' });
 
+        const accessi = await fotografaAccessi(pool).catch(e => {
+            logger.error('[Manutenzione] Accessi di adesso non letti prima del ripristino:', { error: e.message });
+            return null;
+        });
+
         try {
             passo('Ripristino del database');
             await ripristinaDatabase(percorso);
@@ -428,6 +432,17 @@ export function registraRotteManutenzione(app, ctx) {
             chiudiOperazione('errore',
                 `Ripristino non riuscito: ${e.message} I dati precedenti sono rimasti come erano (il ripristino avviene in una transazione sola).`);
             return;
+        }
+
+        let accessiChiusi = true;
+        try {
+            passo('Chiusura delle sessioni e dei telefoni tolti dopo il backup');
+            await sistemaAccessi(pool, accessi);
+            ultimoPasso('fatto');
+        } catch (e) {
+            accessiChiusi = false;
+            ultimoPasso('errore');
+            logger.error('[Manutenzione] Accessi non sistemati dopo il ripristino:', { error: e.message });
         }
 
         if (ripristinaFile) {
@@ -452,11 +467,12 @@ export function registraRotteManutenzione(app, ctx) {
             passo('In attesa del riavvio manuale dell\'applicazione', 'saltato');
         }
 
-        chiudiOperazione('fatto', riavvioDaSolo
+        chiudiOperazione('fatto', (accessiChiusi ? '' : 'Attenzione: le sessioni e i telefoni collegati al momento del backup potrebbero valere ancora. ') + (riavvioDaSolo
             ? 'Ripristino completato. L\'applicazione si sta riavviando: ricarica la pagina fra qualche secondo e rifai l\'accesso, ' +
               'perché anche gli utenti e le password sono tornati a quelli del backup.'
             : 'Ripristino completato. L\'applicazione resta ferma finché qualcuno non la riavvia: la memoria del programma contiene ancora i dati di prima. ' +
-              'Dopo il riavvio rifai l\'accesso, perché anche gli utenti e le password sono tornati a quelli del backup.');
+              'Dopo il riavvio rifai l\'accesso, perché anche gli utenti e le password sono tornati a quelli del backup.')
+            + ' Se dopo quel backup hai sospeso qualcuno o cambiato una password, rifallo.');
         logger.warn(`[Manutenzione] Ripristino completato (richiesto da ${chi}). Riavvio del processo.`);
 
         // Lo stato in memoria non corrisponde più al database: si riparte. Fuori dai
@@ -724,6 +740,8 @@ export function registraRotteManutenzione(app, ctx) {
     }
 
     const ORE_BACKUP_VECCHIO = 48;
+    // Il giro orario ha già riprovato almeno una volta.
+    const ORE_FILE_IN_CHIARO = 2;
     const GIORNI_DISCO_FERMO = 7;
     const GIORNI_PER_SALVARE_IL_RECUPERO = 7;
     const SPAZIO_MINIMO = (Number(process.env.ORION_SPAZIO_MINIMO_MB) || 2048) * 1048576;
@@ -739,6 +757,20 @@ export function registraRotteManutenzione(app, ctx) {
                 testo: ultimo
                     ? `L'ultimo backup del database è del ${giorno(ultimo)}: da più di ${ORE_BACKUP_VECCHIO} ore non se ne fanno. Controlla la sezione Backup della pagina Sistema e i registri del server.`
                     : 'Sul server non c\'è nessun backup del database. Fanne uno dalla sezione Backup della pagina Sistema e controlla i registri del server.'
+            });
+        }
+        const mancato = await leggiImpostazione('backup_chiusura_mancato', {});
+        if (mancato.quando && ultimo < Date.parse(mancato.quando)) {
+            problemi.push({
+                tipo: 'backup_chiusura', titolo: 'Emergenza chiusa senza backup',
+                testo: `Il backup alla chiusura dell'emergenza ${mancato.codice} non è riuscito. Fanne uno adesso dalla sezione Backup della pagina Sistema; se non riesce, controlla i registri del server.`
+            });
+        }
+        const scoperti = await contaFileInChiaro({ etaMinimaMs: ORE_FILE_IN_CHIARO * 3600000 });
+        if (scoperti && statoCifratura() === 'pronta') {
+            problemi.push({
+                tipo: 'file_in_chiaro', titolo: 'File caricati non cifrati',
+                testo: `${scoperti === 1 ? 'Un file caricato è rimasto' : `${scoperti} file caricati sono rimasti`} senza cifratura e ORION non riesce a cifrarli da solo: controlla lo spazio e i permessi delle cartelle sul server. Il registro del server dice quali sono.`
             });
         }
         const disco = agente ? await leggiJson(agente.disco) : null;
@@ -806,9 +838,8 @@ export function registraRotteManutenzione(app, ctx) {
         }
     });
 
-    async function passwordGiusta(req, password) {
-        const utente = await pool.query('SELECT password FROM users WHERE id = $1', [req.user.id]);
-        return utente.rowCount > 0 && await bcrypt.compare(password, utente.rows[0].password);
+    function passwordGiusta(req, res, password) {
+        return confermaPassword(req, res, password, { messaggio: 'Password errata.' });
     }
 
     async function mandaAllAgente(res, tipo, campi, messaggio) {
@@ -833,7 +864,7 @@ export function registraRotteManutenzione(app, ctx) {
             return res.status(400).json({ message: 'Per procedere scrivi AGGIORNA nella casella di conferma.' });
         }
         if (!password) return res.status(400).json({ message: 'Serve la tua password per confermare.' });
-        if (!await passwordGiusta(req, password)) return res.status(403).json({ message: 'Password errata.' });
+        if (!await passwordGiusta(req, res, password)) return;
 
         const stato = await leggiImpostazione('aggiornamenti_stato', {});
         if (!stato.versione) {
@@ -891,7 +922,7 @@ export function registraRotteManutenzione(app, ctx) {
             return res.status(400).json({ message: `Per procedere scrivi ${PAROLA_RITORNO} nella casella di conferma.` });
         }
         if (!password) return res.status(400).json({ message: 'Serve la tua password per confermare.' });
-        if (!await passwordGiusta(req, password)) return res.status(403).json({ message: 'Password errata.' });
+        if (!await passwordGiusta(req, res, password)) return;
 
         const scelta = (await versioniPrecedenti()).find(v => v.nome === nome);
         if (!scelta) return res.status(400).json({ message: 'Versione non trovata fra quelle passate di qui.' });
@@ -947,7 +978,7 @@ export function registraRotteManutenzione(app, ctx) {
         }
         if (richiesta === stato.attuale_mb) return res.status(400).json({ message: `ORION ha già ${richiesta} MB.` });
         if (!password) return res.status(400).json({ message: 'Serve la tua password per confermare.' });
-        if (!await passwordGiusta(req, password)) return res.status(403).json({ message: 'Password errata.' });
+        if (!await passwordGiusta(req, res, password)) return;
         const requisiti = await verificaRequisiti();
         if (!requisiti.pronto) return res.status(409).json({ message: `Non si può cambiare adesso: ${requisiti.problemi.join(' ')}` });
         registraAudit(req, 'sistema.memoria', { dettagli: { da: stato.attuale_mb, a: richiesta } });
@@ -979,7 +1010,7 @@ export function registraRotteManutenzione(app, ctx) {
         if (!stato.installabile) return res.status(409).json({ message: stato.motivo });
         const { password } = req.body || {};
         if (!password) return res.status(400).json({ message: 'Serve la tua password per confermare.' });
-        if (!await passwordGiusta(req, password)) return res.status(403).json({ message: 'Password errata.' });
+        if (!await passwordGiusta(req, res, password)) return;
         const requisiti = await verificaRequisiti();
         if (!requisiti.pronto) return res.status(409).json({ message: `Non si può installare adesso: ${requisiti.problemi.join(' ')}` });
         registraAudit(req, 'sistema.drone', { dettagli: { installazione: true } });

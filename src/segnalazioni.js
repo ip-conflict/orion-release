@@ -2,15 +2,16 @@ import fs from 'fs';
 import logger from './logger.js';
 import multer from 'multer';
 import path from 'path';
-import { authenticateToken, haRuolo, nomeUtente, puoVedereEmergenza, ruoliDi } from './autenticazione.js';
+import { authenticateToken, diServizio, haRuolo, nomeUtente, puoVedereEmergenza, ruoliDi } from './autenticazione.js';
 import { haPermesso } from './permessi.js';
 import { uploadImageMulter, verifyMultipleUploadedImages } from './caricamenti.js';
-import { ACTIVE_REPORT_STATUSES_BACKEND, ETICHETTA_PRIORITA, ETICHETTA_STATO, ETICHETTA_STATO_SQUADRA, MOTIVI_SENZA_SQUADRA, STATI_SQUADRA, TIPI_SEGNALAZIONE, TERMINAL_REPORT_STATUSES_BACKEND, VALID_REPORT_STATUSES, erroreConflitto, erroreNonTrovato, erroreRichiesta } from './costanti.js';
+import { ACTIVE_REPORT_STATUSES_BACKEND, ETICHETTA_PRIORITA, ETICHETTA_STATO, ETICHETTA_STATO_SQUADRA, MOTIVI_SENZA_SQUADRA, STATI_SQUADRA, TIPI_SEGNALAZIONE, TERMINAL_REPORT_STATUSES_BACKEND, VALID_REPORT_STATUSES, PRIORITA_VALIDE, erroreConflitto, erroreNonTrovato, erroreRichiesta, messaggioPerChiUsa } from './costanti.js';
 import { pool } from './db.js';
 import { reportCreationLimiter, uploadLimiter } from './middleware/rateLimiters.js';
 import { avvisaSquadra } from './squadre.js';
 import { activeEmergency, prossimoNumeroSegnalazione } from './statoEmergenza.js';
 import { avvisaClienti, notifiche, wss } from './tempoReale.js';
+import { cancellaPercorsiFiniti } from './percorsiSquadre.js';
 import { inviaFile, proteggiCaricati } from './cifratura.js';
 import { aggiornaRischi } from './rischiZone.js';
 import { controllaZoneSquadra } from './zoneSquadre.js';
@@ -20,13 +21,17 @@ import { RADICE_DATI } from './percorsi.js';
 
 // Il centro operativo segna ferma una posizione dopo cinque minuti.
 export const MINUTI_SUBENTRO = 3;
+// Un punto preso dalle celle telefoniche sbaglia anche di chilometri: darebbe squadre entrate in zone dove non sono.
+const PRECISIONE_PER_LE_ZONE_M = 200;
+
+const coordinateValide = (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
 
 export function registraRotteSegnalazioni(app) {
 
     // Un esterno legge tutta l'emergenza ma scrive solo sulle segnalazioni della sua
-    // squadra o di una sua funzione con un incarico aperto.
-    async function esternoFuoriDallaSuaSquadra(req, reportId) {
-        if (!ruoliDi(req.user).includes('esterno')) return false;
+    // squadra o di una sua funzione con un incarico aperto. Chi è di servizio non legge nemmeno le altre.
+    async function fuoriDallaSuaSquadra(req, reportId) {
+        if (!ruoliDi(req.user).includes('esterno') && !diServizio(req.user)) return false;
         const inSala = await pool.query(
             'SELECT 1 FROM squadra_membri sm JOIN squadre s ON s.id = sm.squadra_id WHERE s.coc AND sm.username = $1', [req.user.username]);
         if (inSala.rowCount) return false;
@@ -53,9 +58,10 @@ export function registraRotteSegnalazioni(app) {
         if (!fs.existsSync(safePath)) return res.status(404).json({ message: 'File non trovato' });
         try {
             const r = await pool.query(
-                `SELECT r.emergency_id FROM report_images ri JOIN reports r ON r.id = ri.report_id
+                `SELECT r.id, r.emergency_id FROM report_images ri JOIN reports r ON r.id = ri.report_id
              WHERE ri.image_url = $1 LIMIT 1`, [`/uploads/${req.params.filename}`]);
-            if (r.rowCount === 0 ? !haPermesso(req, 'emergenze.archivio') : !puoVedereEmergenza(req, r.rows[0].emergency_id)) {
+            if (r.rowCount === 0 ? !haPermesso(req, 'emergenze.archivio') : !puoVedereEmergenza(req, r.rows[0].emergency_id)
+                || (diServizio(req.user) && await fuoriDallaSuaSquadra(req, r.rows[0].id))) {
                 return res.status(403).json({ message: 'Accesso negato' });
             }
         } catch (error) {
@@ -82,6 +88,7 @@ export function registraRotteSegnalazioni(app) {
         } = req.body;
         const tipo = req.body.tipo == null || req.body.tipo === '' ? 'altro' : String(req.body.tipo);
         if (!Object.hasOwn(TIPI_SEGNALAZIONE, tipo)) return res.status(400).json({ message: `Il tipo è uno fra: ${Object.keys(TIPI_SEGNALAZIONE).join(', ')}.` });
+        if (priority != null && priority !== '' && !PRIORITA_VALIDE.includes(priority)) return res.status(400).json({ message: `La priorità è una fra: ${PRIORITA_VALIDE.join(', ')}.` });
         const creator_user_id = req.user.id;
         // Una chiamata girata dal 112 non ha sempre un nome o un numero, e non si inventano.
         if (!title || String(title).trim() === '') {
@@ -93,7 +100,7 @@ export function registraRotteSegnalazioni(app) {
         if (latitude !== undefined && longitude !== undefined && latitude !== null && longitude !== null && String(latitude).trim() !== '' && String(longitude).trim() !== '') {
              reportLatitude = parseFloat(latitude);
              reportLongitude = parseFloat(longitude);
-             if (isNaN(reportLatitude) || isNaN(reportLongitude)) {
+             if (!coordinateValide(reportLatitude, reportLongitude)) {
                   reportLatitude = null;
                   reportLongitude = null;
                   coordinatesProvided = false;
@@ -180,6 +187,10 @@ export function registraRotteSegnalazioni(app) {
         if (assignedTeamIdFilter && !isNaN(assignedTeamIdFilter)) {
             queryParams.push(assignedTeamIdFilter);
             mainWhereClause += ` AND EXISTS (SELECT 1 FROM report_team_assignments rta_filter WHERE rta_filter.report_id = r.id AND rta_filter.squadra_id = $${queryParams.length})`;
+        }
+        if (diServizio(req.user)) {
+            queryParams.push(req.user.username);
+            mainWhereClause += ` AND EXISTS (SELECT 1 FROM report_team_assignments a JOIN squadra_membri m ON m.squadra_id = a.squadra_id WHERE a.report_id = r.id AND m.username = $${queryParams.length})`;
         }
         const clausolaOrdinamento = statusType === 'closed'
             ? 'r.updated_at DESC NULLS LAST, r.created_at DESC'
@@ -326,6 +337,7 @@ export function registraRotteSegnalazioni(app) {
             if (!puoVedereEmergenza(req, reportResult.rows[0].emergency_id)) {
                 return res.status(403).json({ message: "Le segnalazioni di un'emergenza chiusa sono riservate all'amministratore." });
             }
+            if (diServizio(req.user) && await fuoriDallaSuaSquadra(req, reportId)) return res.status(404).json({ message: 'Report not found.' });
             const reportDetails = reportResult.rows[0];
 
             if (!haPermesso(req, 'emergenze.archivio')) {
@@ -525,21 +537,22 @@ export function registraRotteSegnalazioni(app) {
                 return res.status(200).json(currentReport);
             }
 
-            let assignmentsRemoved = false;
+            let squadreRichiamate = [];
             if (TERMINAL_REPORT_STATUSES_BACKEND.includes(oldStatus) && ACTIVE_REPORT_STATUSES_BACKEND.includes(newStatus)) {
-                logger.debug(`[DB] Report ${reportId} riaperto (da ${oldStatus} a ${newStatus}). Rimuovo assegnazioni squadre...`);
-                const deleteAssignmentsQuery = `DELETE FROM report_team_assignments WHERE report_id = $1 RETURNING squadra_id`;
-                const deleteResult = await client.query(deleteAssignmentsQuery, [reportId]);
-                if (deleteResult.rowCount > 0) {
-                    assignmentsRemoved = true;
-                    const removedTeamIds = deleteResult.rows.map(r => r.squadra_id);
-                    logger.info(`[DB] Rimosse ${deleteResult.rowCount} assegnazioni per report ${reportId} (Squadre: ${removedTeamIds.join(', ')}).`);
-                    const teamRemovalLogText = `Tutte le squadre sono state disassociate a seguito della riapertura del report.`;
-                    logEntries.push(teamRemovalLogText);
-                    logger.debug(`[Log Generated] Report ${reportId}: ${teamRemovalLogText}`);
-                } else {
-                     logger.debug(`[DB] Nessuna assegnazione da rimuovere per report ${reportId}.`);
-                }
+                // Nello stesso ordine dell'assegnazione (reports, poi squadre): chi sta assegnando una di queste squadre aspetta.
+                await client.query(
+                    'SELECT id FROM squadre WHERE id IN (SELECT squadra_id FROM report_team_assignments WHERE report_id = $1) ORDER BY id FOR UPDATE', [reportId]);
+                const tolte = await client.query(
+                    `DELETE FROM report_team_assignments a WHERE a.report_id = $1 AND EXISTS (
+                        SELECT 1 FROM report_team_assignments b JOIN reports r ON r.id = b.report_id
+                         WHERE b.squadra_id = a.squadra_id AND r.id <> $1 AND r.status = ANY($2::varchar[]))
+                     RETURNING a.nome_radio`, [reportId, ACTIVE_REPORT_STATUSES_BACKEND]);
+                const tenute = await client.query(
+                    `UPDATE report_team_assignments SET stato = 'assegnata', stato_il = NOW()
+                      WHERE report_id = $1 AND squadra_id IS NOT NULL RETURNING squadra_id, nome_radio`, [reportId]);
+                squadreRichiamate = tenute.rows;
+                if (tenute.rowCount) logEntries.push(`Riapertura: di nuovo assegnate ${tenute.rows.map(s => s.nome_radio).join(', ')}.`);
+                if (tolte.rowCount) logEntries.push(`Riapertura: ${tolte.rows.map(s => s.nome_radio).join(', ')} intanto su un altro intervento, non più assegnate a questo.`);
             }
 
             for (const key in reportUpdatesToApply) {
@@ -564,6 +577,7 @@ export function registraRotteSegnalazioni(app) {
             if (result.rowCount === 0) throw new Error('Report not found during final update.');
             reportAfterUpdate = result.rows[0];
             // Alla chiusura le assegnazioni restano: sono la traccia di chi è intervenuto dove.
+            await cancellaPercorsiFiniti(client);
             if (logEntries.length > 0) {
                     const insertLogQuery = `WITH inserted AS (INSERT INTO report_updates (report_id, update_text, user_id, update_timestamp, is_system) VALUES ($1, $2, $3, NOW(), true) RETURNING *) SELECT i.*, CONCAT(u.nome, ' ', u.cognome) as updater_fullname FROM inserted i JOIN users u ON i.user_id = u.id;`;
                     for (const logText of logEntries) {
@@ -573,6 +587,15 @@ export function registraRotteSegnalazioni(app) {
                 }
                 await client.query('COMMIT');
                 res.status(200).json(reportAfterUpdate); 
+                for (const s of squadreRichiamate) {
+                    avvisaSquadra(s.squadra_id, {
+                        tipo: 'intervento_assegnato',
+                        titolo: `Squadra ${s.nome_radio}: riaperto l'intervento #${reportAfterUpdate.emergency_report_number ?? reportId}`,
+                        riferimento: { tipo: 'intervento', id: reportId },
+                        chiave: `intervento:${reportId}:${s.squadra_id}:${Date.now()}`,
+                        oreValidita: 24
+                    });
+                }
                 if ('latitude' in receivedUpdates || 'longitude' in receivedUpdates) {
                     aggiornaRischi({ emergencyId: reportAfterUpdate?.emergency_id, reportIds: [reportId], userId });
                 }
@@ -603,9 +626,7 @@ export function registraRotteSegnalazioni(app) {
             await client.query('ROLLBACK');
             logger.error(`Errore PUT /api/reports/${reportId}:`, err);
 
-            const stato = err.nonTrovato ? 404
-                : (err.richiestaNonValida || err.message === 'Nessun dato valido per l\'aggiornamento fornito.' ? 400 : 500);
-            res.status(stato).json({ message: err.message || 'Errore durante l\'aggiornamento del report.' });
+            res.status(err.nonTrovato ? 404 : err.richiestaNonValida ? 400 : 500).json({ message: messaggioPerChiUsa(err, "Errore durante l'aggiornamento della segnalazione.") });
         } finally {
             client.release();
         }
@@ -627,7 +648,7 @@ export function registraRotteSegnalazioni(app) {
         }
 
 
-        if (await esternoFuoriDallaSuaSquadra(req, reportId)) {
+        if (await fuoriDallaSuaSquadra(req, reportId)) {
             logger.warn(`[API /api/reports/${reportId}/coordinates] Esterno ${req.user.username} su una segnalazione non della sua squadra.`);
             return res.status(403).json({ message: 'Puoi aggiornare solo le segnalazioni della tua squadra.' });
         }
@@ -635,7 +656,7 @@ export function registraRotteSegnalazioni(app) {
         const latNum = parseFloat(latitude);
         const lonNum = parseFloat(longitude);
 
-        if (isNaN(latNum) || isNaN(lonNum)) {
+        if (!coordinateValide(latNum, lonNum)) {
             logger.warn(`[API /api/reports/${reportId}/coordinates] Errore: Coordinate non valide (Lat: ${latitude}, Lon: ${longitude}).`);
             return res.status(400).json({ message: 'Coordinate non valide.' });
         }
@@ -678,6 +699,9 @@ export function registraRotteSegnalazioni(app) {
             const updatedReportResult = await client.query(updateQueryString, [latNum, lonNum, reportId]);
             const updatedReport = updatedReportResult.rows[0];
             logger.debug('[DB Query Log] UPDATE reports completato. Report aggiornato:', updatedReport);
+
+            // Il percorso già mandato porta al punto di prima.
+            await client.query('DELETE FROM percorsi_squadre WHERE assignment_id IN (SELECT assignment_id FROM report_team_assignments WHERE report_id = $1)', [reportId]);
 
             const logText = `Posizione corretta sulla mappa da ${nomeUtente(req.user)} (${latNum.toFixed(5)}, ${lonNum.toFixed(5)}).`;
             const insertLogQueryString = `
@@ -751,7 +775,7 @@ export function registraRotteSegnalazioni(app) {
                   logger.warn(`Tentativo modifica report ${reportId} fuori dall'emergenza attiva (Attiva: ${activeEmergency?.id}, Report: ${currentReport.emergency_id}) da utente ${req.user.username}`);
                   return res.status(403).json({ message: 'Operazione permessa solo per report appartenenti all\'emergenza attiva.' });
              }
-             if (await esternoFuoriDallaSuaSquadra(req, reportId)) {
+             if (await fuoriDallaSuaSquadra(req, reportId)) {
                   await client.query('ROLLBACK');
                   logger.warn(`Esterno ${req.user.username} ha tentato una nota sulla segnalazione ${reportId}, non della sua squadra.`);
                   return res.status(403).json({ message: 'Puoi aggiungere note solo alle segnalazioni della tua squadra.' });
@@ -790,7 +814,7 @@ export function registraRotteSegnalazioni(app) {
                   }
              }
          });
-        } catch (err) { await client.query('ROLLBACK'); logger.error(`Errore POST /api/reports/${reportId}/updates:`, err); res.status(err.nonTrovato ? 404 : 500).json({ message: err.message || 'Errore aggiunta aggiornamento.' });
+        } catch (err) { await client.query('ROLLBACK'); logger.error(`Errore POST /api/reports/${reportId}/updates:`, err); res.status(err.nonTrovato ? 404 : 500).json({ message: messaggioPerChiUsa(err, 'Errore aggiunta aggiornamento.') });
         } finally { client.release(); }
     });
 
@@ -831,7 +855,7 @@ export function registraRotteSegnalazioni(app) {
             const checkTeam = await client.query('SELECT nome, nome_radio, coc FROM squadre WHERE id = $1 FOR UPDATE', [teamId]);
 
             if (checkTeam.rowCount === 0) throw erroreNonTrovato('Squadra non trovata.');
-            if (checkTeam.rows[0].coc) throw erroreConflitto('La squadra COC è la sala operativa: non va sugli interventi.');
+            if (checkTeam.rows[0].coc) throw erroreConflitto('La Sala operativa coordina: non va sugli interventi.');
             const teamPrefix = checkTeam.rows[0].nome_radio || `ID ${teamId}`;
             const checkConstraintQuery = `SELECT rta.report_id FROM report_team_assignments rta JOIN reports r ON rta.report_id = r.id WHERE rta.squadra_id = $1 AND r.id != $2 AND r.status = ANY($3::varchar[]) LIMIT 1;`;
             const constraintCheckResult = await client.query(checkConstraintQuery, [teamId, reportId, ACTIVE_REPORT_STATUSES_BACKEND]);
@@ -839,7 +863,11 @@ export function registraRotteSegnalazioni(app) {
                  throw erroreConflitto(`Vincolo violato: Squadra ${teamId} ('${teamPrefix}') già assegnata al report attivo #${constraintCheckResult.rows[0].report_id}.`);
             }
             const insertQuery = `INSERT INTO report_team_assignments (report_id, squadra_id) VALUES ($1, $2) ON CONFLICT (report_id, squadra_id) DO NOTHING;`;
-            await client.query(insertQuery, [reportId, teamId]);
+            const assegnata = await client.query(insertQuery, [reportId, teamId]);
+            if (!assegnata.rowCount) {
+                await client.query('ROLLBACK');
+                return res.status(200).json({ message: 'La squadra è già assegnata a questa segnalazione.', gia_assegnata: true });
+            }
             const logTextAssign = `Squadra '${teamPrefix}' assegnata.`;
             const insertLogQuery = `WITH inserted AS (INSERT INTO report_updates (report_id, update_text, user_id, update_timestamp, is_system) VALUES ($1, $2, $3, NOW(), true) RETURNING *) SELECT i.*, CONCAT(u.nome, ' ', u.cognome) as updater_fullname FROM inserted i JOIN users u ON i.user_id = u.id;`;
             const logResultAssign = await client.query(insertLogQuery, [reportId, logTextAssign, userId]);
@@ -884,7 +912,7 @@ export function registraRotteSegnalazioni(app) {
         } catch (err) {
             await client.query('ROLLBACK');
             logger.error(`Errore POST /api/reports/${reportId}/teams (Team ${teamId}):`, err);
-            res.status(err.conflitto ? 409 : (err.nonTrovato ? 404 : 500)).json({ message: err.message || 'Errore durante l\'assegnazione del team.' });
+            res.status(err.conflitto ? 409 : (err.nonTrovato ? 404 : 500)).json({ message: messaggioPerChiUsa(err, "Errore durante l'assegnazione della squadra.") });
         } finally {
             client.release();
         }
@@ -916,12 +944,17 @@ export function registraRotteSegnalazioni(app) {
                    LEFT JOIN squadre s ON s.id = rta.squadra_id
                   WHERE rta.report_id = $1 AND rta.squadra_id = $2 FOR UPDATE OF rta`, [reportId, teamId, req.user.username])).rows[0];
             if (!a || !puoVedereEmergenza(req, a.emergency_id)) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Squadra non assegnata a questa segnalazione.' }); }
-            const sala = !ruoliDi(req.user).includes('esterno');
+            if (a.emergency_id !== activeEmergency?.id) {
+                await client.query('ROLLBACK');
+                return res.status(403).json({ message: "L'emergenza è chiusa: lo stato delle squadre non si cambia più." });
+            }
+            const sala = !ruoliDi(req.user).includes('esterno') && !diServizio(req.user);
             if (!a.membro && !sala) { await client.query('ROLLBACK'); return res.status(403).json({ message: 'Lo stato lo cambia chi è nella squadra, o la sala.' }); }
             const prima = STATI_SQUADRA.indexOf(a.stato), dopo = STATI_SQUADRA.indexOf(stato);
             if (dopo === prima) { await client.query('ROLLBACK'); return res.status(409).json({ message: `La squadra è già ${ETICHETTA_STATO_SQUADRA[stato]}.`, stato }); }
             if (dopo < prima && !sala) { await client.query('ROLLBACK'); return res.status(409).json({ message: 'Dal campo lo stato va solo avanti: per correggerlo chiedi alla sala.', stato: a.stato }); }
             await client.query('UPDATE report_team_assignments SET stato = $2, stato_il = $3 WHERE assignment_id = $1', [a.assignment_id, stato, quando]);
+            await cancellaPercorsiFiniti(client);
             await client.query(
                 `INSERT INTO stati_squadra (report_id, squadra_id, nome_radio, stato, quando, user_id, autore_nome) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
                 [reportId, teamId, a.nome_radio, stato, quando, req.user.id, nomeUtente(req.user)]);
@@ -966,7 +999,7 @@ export function registraRotteSegnalazioni(app) {
             const teamPrefix = teamNameResult.rows[0]?.nome_radio || `ID ${squadraId}`;
             const deleteQuery = `DELETE FROM report_team_assignments WHERE report_id = $1 AND squadra_id = $2;`;
             const result = await client.query(deleteQuery, [reportId, squadraId]);
-            if (result.rowCount === 0) throw new Error('Assegnazione non trovata.');
+            if (result.rowCount === 0) throw erroreNonTrovato('Assegnazione non trovata.');
             const logTextRemove = `Assegnazione Squadra '${teamPrefix}' rimossa.`;
             const insertLogQuery = `WITH inserted AS (INSERT INTO report_updates (report_id, update_text, user_id, update_timestamp, is_system) VALUES ($1, $2, $3, NOW(), true) RETURNING *) SELECT i.*, CONCAT(u.nome, ' ', u.cognome) as updater_fullname FROM inserted i JOIN users u ON i.user_id = u.id;`;
             const logResultRemove = await client.query(insertLogQuery, [reportId, logTextRemove, userId]);
@@ -1001,7 +1034,7 @@ export function registraRotteSegnalazioni(app) {
                     } catch (e) { logger.error("WS Send Error Unassign Team:", e); }
                 }
             });
-        } catch (err) { await client.query('ROLLBACK'); logger.error(`Errore DELETE /api/reports/${reportId}/teams/${squadraId}:`, err); res.status(err.nonTrovato || err.message === 'Assegnazione non trovata.' ? 404 : 500).json({ message: err.message || 'Errore rimozione assegnazione.' });
+        } catch (err) { await client.query('ROLLBACK'); logger.error(`Errore DELETE /api/reports/${reportId}/teams/${squadraId}:`, err); res.status(err.nonTrovato ? 404 : 500).json({ message: messaggioPerChiUsa(err, 'Errore rimozione assegnazione.') });
         } finally { client.release(); }
     });
 
@@ -1032,8 +1065,8 @@ export function registraRotteSegnalazioni(app) {
         async (req, res) => {
           const { id } = req.params;
           const reportId = parseInt(id, 10);
-            if (req.user.role === 'esterno') {
-                if (await esternoFuoriDallaSuaSquadra(req, parseInt(req.params.id, 10) || 0)) {
+            if (req.user.role === 'esterno' || diServizio(req.user)) {
+                if (await fuoriDallaSuaSquadra(req, parseInt(req.params.id, 10) || 0)) {
                     (req.files || []).forEach(f => fs.unlink(f.path, () => {}));
                     return res.status(403).json({ message: 'Permesso negato per caricare immagini.' });
                 }
@@ -1103,7 +1136,7 @@ export function registraRotteSegnalazioni(app) {
           } catch (error) {
               await client.query('ROLLBACK');
               logger.error(`Errore upload immagini per report ${reportId}:`, error);
-              res.status(error.nonTrovato ? 404 : 500).json({ message: error.message || 'Errore durante l\'upload delle immagini.' });
+              res.status(error.nonTrovato ? 404 : 500).json({ message: messaggioPerChiUsa(error, 'Errore durante il caricamento delle immagini.') });
           } finally {
               client.release();
           }
@@ -1123,11 +1156,14 @@ export function registraRotteSegnalazioni(app) {
             const lat = parseFloat(latitude);
             const lon = parseFloat(longitude);
             const teamId = parseInt(squadra_id);
-            if (isNaN(lat) || isNaN(lon) || isNaN(teamId)) {
-                 return res.status(400).json({ error: 'Formato dati invalido nel JSON (ID, Lat, Lon devono essere numerici).' });
+            if (!coordinateValide(lat, lon) || isNaN(teamId)) {
+                 return res.status(400).json({ error: 'Squadra o coordinate non valide.' });
             }
+            // Le app fino alla 1.6 non la mandano: resta sconosciuta, non precisa.
+            const precisione = Number(req.body.precisione_m);
+            const precisioneM = req.body.precisione_m != null && Number.isFinite(precisione) && precisione >= 0 ? Math.min(Math.round(precisione), 100000) : null;
             const squadraCoc = await pool.query('SELECT 1 FROM squadre WHERE id = $1 AND coc', [teamId]);
-            if (squadraCoc.rowCount) return res.status(409).json({ error: 'La squadra COC non manda la posizione.', squadra_coc: true });
+            if (squadraCoc.rowCount) return res.status(409).json({ error: 'La Sala operativa non manda la posizione.', squadra_coc: true });
             const membro = (await pool.query(
                 'SELECT caposquadra FROM squadra_membri WHERE squadra_id = $1 AND username = $2', [teamId, req.user.username])).rows[0];
             if (!membro && !haPermesso(req, 'volontari.anagrafica')) {
@@ -1142,8 +1178,8 @@ export function registraRotteSegnalazioni(app) {
             // La posizione la manda un telefono solo, se no la squadra salta fra un membro e
             // l'altro: il caposquadra, o chi la sta già mandando finché non tace.
             const upsertQuery = `
-            INSERT INTO posizioni_squadre (squadra_id, latitude, longitude, last_update, inviata_da)
-            VALUES ($1, $2, $3, NOW() - make_interval(secs => $7::float8), $4)
+            INSERT INTO posizioni_squadre (squadra_id, latitude, longitude, last_update, inviata_da, precisione_m)
+            VALUES ($1, $2, $3, NOW() - make_interval(secs => $7::float8), $4, $8)
             ON CONFLICT (squadra_id)
             -- NOW() e basta: la colonna è timestamptz e sa già a che istante si
             -- riferisce. Con "NOW() AT TIME ZONE 'Europe/Rome'" il valore veniva
@@ -1153,7 +1189,7 @@ export function registraRotteSegnalazioni(app) {
             -- operativo non vedeva più invecchiare nessuna posizione, perché il
             -- confronto "più vecchia di 5 minuti" dava sempre un numero negativo.
             -- Una squadra con l'app spenta da un'ora restava indicata come viva.
-            DO UPDATE SET latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude, last_update = EXCLUDED.last_update, inviata_da = EXCLUDED.inviata_da
+            DO UPDATE SET latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude, last_update = EXCLUDED.last_update, inviata_da = EXCLUDED.inviata_da, precisione_m = EXCLUDED.precisione_m
             -- Una posizione arrivata in ritardo non copre una più recente.
             WHERE posizioni_squadre.last_update <= EXCLUDED.last_update AND ($5::boolean
                OR posizioni_squadre.inviata_da IS NULL
@@ -1161,9 +1197,9 @@ export function registraRotteSegnalazioni(app) {
                OR posizioni_squadre.last_update < NOW() - make_interval(mins => $6::int)
                OR NOT EXISTS (SELECT 1 FROM squadra_membri m
                                WHERE m.squadra_id = posizioni_squadre.squadra_id AND m.username = posizioni_squadre.inviata_da))
-            RETURNING squadra_id, latitude, longitude, last_update, inviata_da;
+            RETURNING squadra_id, latitude, longitude, last_update, inviata_da, precisione_m;
         `;
-            const upsertResult = await pool.query(upsertQuery, [teamId, lat, lon, req.user.username, caposquadra, MINUTI_SUBENTRO, etaSecondi]);
+            const upsertResult = await pool.query(upsertQuery, [teamId, lat, lon, req.user.username, caposquadra, MINUTI_SUBENTRO, etaSecondi, precisioneM]);
             if (upsertResult.rowCount === 0) {
                 const chi = (await pool.query(
                     `SELECT u.username, u.nome, u.cognome, COALESCE(m.caposquadra, false) AS caposquadra
@@ -1192,6 +1228,7 @@ export function registraRotteSegnalazioni(app) {
                  latitude: updatedLocation.latitude,
                  longitude: updatedLocation.longitude,
                  last_update: updatedLocation.last_update,
+                 precisione_m: updatedLocation.precisione_m,
                  inviata_da: { username: req.user.username, nome: req.user.nome || null, cognome: req.user.cognome || null, caposquadra },
                  nome_radio: teamDetails?.nome_radio || null,
                  squadra_nome_descrittivo: teamDetails?.nome || null
@@ -1203,7 +1240,7 @@ export function registraRotteSegnalazioni(app) {
                  }
             });
             // Una posizione vecchia arrivata col ritorno della rete non è un ingresso di adesso.
-            if (etaSecondi <= 300) controllaZoneSquadra({ emergencyId: activeEmergency?.id, squadraId: teamId, lat, lon });
+            if (etaSecondi <= 300 && (precisioneM ?? 0) <= PRECISIONE_PER_LE_ZONE_M) controllaZoneSquadra({ emergencyId: activeEmergency?.id, squadraId: teamId, lat, lon });
         } catch (err) {
             logger.error("Errore POST /api/location:", err);
             if (!res.headersSent) {
@@ -1220,6 +1257,7 @@ export function registraRotteSegnalazioni(app) {
                 ps.latitude, 
                 ps.longitude, 
                 ps.last_update,
+                ps.precisione_m,
                 s.nome_radio,                 
                 s.nome as squadra_nome_descrittivo,
                 (SELECT json_build_object('username', u.username, 'nome', u.nome, 'cognome', u.cognome,

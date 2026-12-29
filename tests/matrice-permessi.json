@@ -938,6 +938,106 @@
     },
     {
       "metodo": "GET",
+      "percorso": "/api/mappa/strade",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "ok",
+        "volontario_squadra": "ok",
+        "coc": "ok",
+        "funzione": "ok",
+        "coordinatore": "ok",
+        "segreteria": "ok",
+        "magazziniere": "ok",
+        "esterno": "ok",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "PUT",
+      "percorso": "/api/mappa/strade/territorio",
+      "corpo": {
+        "tipo": "cerchio",
+        "raggio_km": 30
+      },
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "ok",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/api/mappa/strade/aggiorna",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "409",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "409"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/squadre/:squadra_mia/percorso",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "ok",
+        "volontario_squadra": "ok",
+        "coc": "ok",
+        "funzione": "ok",
+        "coordinatore": "ok",
+        "segreteria": "ok",
+        "magazziniere": "ok",
+        "esterno": "ok",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "PUT",
+      "percorso": "/api/squadre/:squadra_mia/percorso",
+      "corpo": {
+        "segnalazione_id": ":segnalazione_mia",
+        "linea": [
+          [
+            11.87,
+            45.4
+          ],
+          [
+            11.88,
+            45.41
+          ]
+        ],
+        "metri": 1400,
+        "secondi": 120,
+        "navigatore": "google"
+      },
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "ok",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "negato",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "negato"
+      }
+    },
+    {
+      "metodo": "GET",
       "percorso": "/api/funzioni",
       "attese": {
         "anonimo": "negato",
@@ -1014,6 +1114,73 @@
         "magazziniere": "ok",
         "esterno": "ok",
         "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/sos",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "ok",
+        "volontario_squadra": "ok",
+        "coc": "ok",
+        "funzione": "ok",
+        "coordinatore": "ok",
+        "segreteria": "ok",
+        "magazziniere": "ok",
+        "esterno": "ok",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/api/sos/999999999/presa-in-carico",
+      "corpo": {},
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "404",
+        "funzione": "negato",
+        "coordinatore": "404",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "404"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/api/sos/999999999/chiudi",
+      "corpo": {},
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "404",
+        "funzione": "negato",
+        "coordinatore": "404",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "404"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/api/sos/999999999/riapri",
+      "corpo": {},
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "404",
+        "funzione": "negato",
+        "coordinatore": "404",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "404"
       }
     },
     {

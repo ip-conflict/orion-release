@@ -84,6 +84,7 @@
         for (const p of posizioni) {
             const lat = Number(p.latitude), lon = Number(p.longitude);
             if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+            if (p.precisione_m > 100) L.circle([lat, lon], { radius: p.precisione_m, color: '#1d4ed8', weight: 1, dashArray: '6 6', fillOpacity: 0.08, interactive: false }).addTo(livelloSquadre);
             const etichetta = document.createElement('div');
             etichetta.className = 'parete-mezzo';
             etichetta.textContent = p.nome_radio || '?';
@@ -212,7 +213,7 @@
         impostazioni = await fetch('/api/branding/settings', { credentials: 'same-origin' }).then(r => r.json()).catch(() => ({}));
         try {
             const logo = await fetch('/api/branding', { credentials: 'same-origin' }).then(r => r.json());
-            if (logo?.logoUrl) $('parete-logo').src = `${logo.logoUrl}?v=${logo.logoVersion}`;
+            if (logo?.marchioUrl) $('parete-logo').src = `${logo.marchioUrl}?v=${logo.marchioVersion}`;
         } catch { /* resta il logo di serie */ }
         preparaMappa();
         await aggiorna();

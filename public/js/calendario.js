@@ -520,6 +520,7 @@ quandoPronto(() => {
         const corso = $('f-corso');
         corso.replaceChildren(new Option('(no)', ''), ...corsi.map(c => new Option(c.nome, c.id)));
         corso.value = a?.corso_id ?? '';
+        resp.disabled = corso.disabled = !dati?.organizza;
         $('f-titolo').value = a?.titolo || '';
         $('f-luogo').value = a?.luogo || '';
         $('f-descrizione').value = a?.descrizione || '';
@@ -908,7 +909,7 @@ quandoPronto(() => {
         const corpo = $('info-corpo');
         corpo.replaceChildren(el('p', '', `Dal ${data(e.inizio).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}${e.fine ? ` al ${data(e.fine).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}` : ', ancora aperta'}.`));
         if (dati.organizza && e.status === 'CLOSED') await disegnaPresenzeEmergenza(e, corpo);
-        else if (e.status !== 'CLOSED') corpo.appendChild(el('p', 'nota', "Le presenze si scrivono alla chiusura, dal registro delle squadre (sala COC compresa)."));
+        else if (e.status !== 'CLOSED') corpo.appendChild(el('p', 'nota', "Le presenze si scrivono alla chiusura, dal registro delle squadre (Sala operativa compresa)."));
         if (e.simulazione) {
             corpo.appendChild(el('p', 'nota', `Le presenze di una simulazione vanno all'attività del calendario${e.interrotta_il ? '. Interrotta da un\'emergenza vera.' : '.'}`));
             if (e.attivita_id) {

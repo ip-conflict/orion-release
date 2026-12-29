@@ -94,7 +94,7 @@ try {
     const coc = ((await chiama('/api/squadre', { token: admin })).corpo || []).find(s => s.coc);
     if (coc) {
         await chiama(`/api/squadre/${coc.id}`, { method: 'PUT', token: admin, body: { nome_radio: coc.nome_radio, membri: [], qualifica: 'vvf' } });
-        verifica('la squadra COC resta del gruppo', (await squadra(coc.id))?.qualifica === null);
+        verifica('la squadra Sala operativa resta del gruppo', (await squadra(coc.id))?.qualifica === null);
     }
 } finally {
     if (aperta) await chiama('/api/emergencies/close', { method: 'POST', token: admin, body: {} });

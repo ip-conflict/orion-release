@@ -28,7 +28,7 @@ export const PERMESSI = [
     {
         codice: 'voce.sala', categoria: 'Radio',
         nome: 'Parlare come sala radio',
-        descrizione: "Nella radio di un'emergenza ascoltare e parlare su tutti i canali come la sala, con la pagina Sala radio, senza essere nella squadra COC."
+        descrizione: "Nella radio di un'emergenza ascoltare e parlare su tutti i canali come la sala, con la pagina Sala radio, senza essere nella squadra Sala operativa."
     },
     {
         codice: 'voce.canali', categoria: 'Radio',

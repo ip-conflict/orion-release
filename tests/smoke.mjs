@@ -1985,8 +1985,8 @@ async function eseguiTest() {
             entrato.stato === 200 && !!entrato.corpo?.token && (entrato.corpo?.ruoli || []).join() === 'esterno' && entrato.corpo?.ente === 'Croce Rossa',
             `HTTP ${entrato.stato} ${JSON.stringify(entrato.corpo)}`);
         const contestoCri = await cri.chiamata('/api/app/contesto');
-        verifica("nell'app l'esterno ha l'emergenza e i suoi documenti, e sa di essere temporaneo",
-            contestoCri.stato === 200 && (contestoCri.corpo?.capacita || []).filter(c => c !== 'voce').join() === 'emergenza,documenti'
+        verifica("nell'app l'esterno ha l'SOS, l'emergenza e i suoi documenti, e sa di essere temporaneo",
+            contestoCri.stato === 200 && (contestoCri.corpo?.capacita || []).filter(c => c !== 'voce').join() === 'sos,emergenza,documenti'
                 && contestoCri.corpo?.utente?.temporaneo === true && contestoCri.corpo?.squadra?.id === idSquadra,
             `HTTP ${contestoCri.stato} ${JSON.stringify({ c: contestoCri.corpo?.capacita, u: contestoCri.corpo?.utente, s: contestoCri.corpo?.squadra })}`);
         const posizione = await cri.chiamata('/api/location', { method: 'POST', body: { squadra_id: idSquadra, latitude: 46.14, longitude: 12.21 } });

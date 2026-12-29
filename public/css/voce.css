@@ -225,6 +225,7 @@ body.voce-fissa #pannello-eventi { right: var(--occupa-voce); }
 .voce-cronologia { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .voce-filtri { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border-color); background: var(--bg-color); }
 .voce-filtri select { flex: 1; min-width: 0; font-size: 0.78rem; padding: 4px; }
+.voce-mostra-testo { display: flex; align-items: center; gap: 4px; font-size: 0.78rem; white-space: nowrap; }
 .voce-storia { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
 .voce-storia .evento-vuoto { padding: 24px 16px; text-align: center; color: var(--text-muted); }
 #contenuto-voce .intestazione-eventi > span:first-child { white-space: nowrap; }
@@ -283,22 +284,6 @@ body.voce-fissa #pannello-eventi { right: var(--occupa-voce); }
 }
 #voce-fascia-attiva[hidden] { display: none; }
 #voce-trasmissione[hidden] { display: none; }
-#voce-emergenze { flex-shrink: 0; }
-.voce-emergenza {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 18px;
-    background: #b91c1c;
-    color: #fff;
-    font-size: 1rem;
-    animation: voce-allarme 1.2s ease-in-out infinite;
-}
-.voce-emergenza > i { font-size: 1.5rem; }
-.voce-emergenza-testo { flex: 1; }
-.voce-emergenza a { color: #fff; font-weight: 700; }
-.voce-emergenza .button-style { background: #fff; color: #b91c1c; border: none; }
-.voce-emergenza .voce-prendo { background: #111827; color: #fff; font-weight: 800; }
 
 .team-status-item { position: relative; }
 .voce-barra { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; opacity: 0.55; }
@@ -324,11 +309,10 @@ body.voce-fissa #pannello-eventi { right: var(--occupa-voce); }
 @keyframes voce-onda { 0%, 100% { height: 3px; } 50% { height: 12px; } }
 @keyframes voce-attesa { 0%, 100% { background: var(--surface-color); } 50% { background: var(--warning-soft-bg); } }
 @keyframes voce-lampeggio { 50% { opacity: 0.3; } }
-@keyframes voce-allarme { 0%, 100% { background: #b91c1c; } 50% { background: #7f1d1d; } }
 @keyframes voce-pulsa { 0%, 100% { filter: drop-shadow(0 0 0 rgba(22,163,74,0)); transform-origin: center; } 50% { filter: drop-shadow(0 0 10px rgba(22,163,74,0.95)); } }
 
 @media (prefers-reduced-motion: reduce) {
-    .voce-onda i, .voce-canale.in-attesa, .voce-emergenza, .leaflet-marker-icon.voce-parla-ora, #toggle-voce-btn.voce-in-onda i { animation: none; }
+    .voce-onda i, .voce-canale.in-attesa, .leaflet-marker-icon.voce-parla-ora, #toggle-voce-btn.voce-in-onda i { animation: none; }
 }
 
 /* Pannello ripiegato: una colonna stretta che lascia la mappa alla sala. */
@@ -349,19 +333,6 @@ body.voce-fissa #pannello-eventi { right: var(--occupa-voce); }
 .voce-parla-compatto { min-width: 0; width: 44px; padding: 12px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.62rem; letter-spacing: 0.06em; }
 .voce-parla-compatto i { font-size: 1.15rem; }
 
-.voce-sos-segno span {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    background: #dc2626;
-    color: #fff;
-    font-weight: 800;
-    font-size: 0.8rem;
-    border: 3px solid #fff;
-    box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.35);
-    animation: voce-allarme 1.2s ease-in-out infinite;
-}
-.voce-sos-popup { display: flex; flex-direction: column; gap: 4px; }
+.voce-barra-ascolto { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.voce-avanzamento { flex: 1; min-width: 0; accent-color: var(--primary-color, currentColor); }
+.voce-tempo { font-size: 0.75rem; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0.8; }

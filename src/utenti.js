@@ -13,8 +13,8 @@ import { domainName } from './config.js';
 import { ACTIVE_REPORT_STATUSES_BACKEND, leggiQualifica } from './costanti.js';
 import { pool } from './db.js';
 import { inviaEmailEntro, sendEmailUtility } from './email.js';
-import { adminLimiter, chiaveIndirizzo, passwordLimiter } from './middleware/rateLimiters.js';
-import { accessoRiuscito, erroreAccesso, iniziaAccesso, messaggioAttesa } from './tentativiAccesso.js';
+import { adminLimiter, passwordLimiter } from './middleware/rateLimiters.js';
+import { confermaPassword } from './passwordDiConferma.js';
 import { qrVolontariAttivi } from './pubbliche.js';
 import { proteggiCaricati } from './cifratura.js';
 import { cancellaFile, fileDaIndirizzi, fileDellaPersona, pseudonimizza } from './eliminazionePersona.js';
@@ -29,7 +29,7 @@ export function registraRotteUtenti(app) {
            const result = await pool.query(`
            SELECT u.id, u.username, u.nome, u.cognome, u.email, u.role,
                   ARRAY(SELECT ruolo::text FROM utenti_ruoli WHERE user_id = u.id) AS ruoli
-           FROM users u WHERE u.eliminato_il IS NULL ORDER BY u.cognome, u.nome`);
+           FROM users u WHERE u.eliminato_il IS NULL AND NOT u.dispositivo ORDER BY u.cognome, u.nome`);
            res.json(result.rows);
          } catch (error) { logger.error('Errore GET /api/users:', error); res.status(500).json({ message: 'Errore recupero utenti' }); }
     });
@@ -86,6 +86,7 @@ export function registraRotteUtenti(app) {
                 `UPDATE users SET ${campi.map((c, i) => `${c} = $${i + 1}`).join(', ')} WHERE id = $${campi.length + 1}`,
                 [...campi.map(c => valori[c]), req.user.id]
             );
+            registraAudit(req, 'utente.anagrafica_modificata', { tipo: 'utente', id: req.user.id, dettagli: { campi, da_se: true } });
             res.json({ message: 'Dati aggiornati con successo.' });
         } catch (error) {
             if (error.code === '23505') return res.status(409).json({ message: 'Questo Codice Fiscale è già associato a un altro utente.' });
@@ -106,6 +107,7 @@ export function registraRotteUtenti(app) {
                 `UPDATE users u SET photo_url = $1 FROM (SELECT photo_url AS vecchia FROM users WHERE id = $2) v
                   WHERE u.id = $2 RETURNING v.vecchia`, [photoUrl, req.user.id]);
             await cancellaFile(fileDaIndirizzi([r.rows[0]?.vecchia]));
+            registraAudit(req, 'utente.foto_cambiata', { tipo: 'utente', id: req.user.id, dettagli: { da_se: true } });
             res.json({ message: 'Foto aggiornata con successo.', photo_url: photoUrl });
         } catch (error) {
             logger.error('Errore salvataggio URL foto:', error);
@@ -141,34 +143,11 @@ export function registraRotteUtenti(app) {
 
         logger.info(`Utente ${req.user.username} (ID: ${userId}) richiede cambio password.`);
 
-        // Chi ha in mano per un momento la sessione di un altro non deve poter provare password a raffica:
-        // gli errori si contano come quelli dell'accesso, sullo stesso account e sulla stessa rete.
-        const rete = chiaveIndirizzo(req.ip);
-        const tentativo = iniziaAccesso(req.user.username, rete);
-        if (tentativo.attesa) {
-            res.set('Retry-After', String(tentativo.attesa));
-            return res.status(429).json({ message: messaggioAttesa(tentativo.attesa), attesa: tentativo.attesa });
-        }
         try {
-
-            const result = await pool.query('SELECT password FROM users WHERE id = $1', [userId]);
-            if (result.rowCount === 0) {
-
-                 return res.status(404).json({ message: "Utente non trovato." });
-            }
-            const storedHash = result.rows[0].password;
-            const isMatch = !!storedHash && await bcrypt.compare(currentPassword, storedHash);
-
-            if (!isMatch) {
+            if (!await confermaPassword(req, res, currentPassword, { stato: 401, messaggio: 'La password attuale inserita non è corretta.' })) {
                 logger.warn(`Tentativo cambio password fallito per utente ${userId}: password attuale errata.`);
-                const { attesa } = erroreAccesso(req.user.username, rete);
-                if (attesa) {
-                    res.set('Retry-After', String(attesa));
-                    return res.status(429).json({ message: messaggioAttesa(attesa), attesa });
-                }
-                return res.status(401).json({ message: "La password attuale inserita non è corretta." });
+                return;
             }
-            accessoRiuscito(req.user.username, rete);
 
             const newPasswordHash = await bcrypt.hash(newPassword, COSTO_BCRYPT); 
 
@@ -184,8 +163,6 @@ export function registraRotteUtenti(app) {
         } catch (error) {
              logger.error(`Errore cambio password per utente ${userId}:`, error);
              res.status(500).json({ message: "Errore interno durante l'aggiornamento della password." });
-        } finally {
-            tentativo.fine();
         }
     });
 
@@ -198,7 +175,7 @@ export function registraRotteUtenti(app) {
                    ARRAY(SELECT ruolo::text FROM utenti_ruoli WHERE user_id = u.id) AS ruoli,
                    ARRAY(SELECT permesso FROM utenti_permessi WHERE user_id = u.id ORDER BY permesso) AS permessi_in_piu
             FROM users u LEFT JOIN emergencies e ON e.id = u.temporaneo_emergenza_id
-            WHERE u.eliminato_il IS NULL
+            WHERE u.eliminato_il IS NULL AND NOT u.dispositivo
             ORDER BY u.cognome, u.nome`);
             res.json(result.rows);
         } catch (error) { logger.error('Errore GET /api/admin/users:', error); res.status(500).json({ message: 'Errore recupero utenti admin' }); }
@@ -206,8 +183,8 @@ export function registraRotteUtenti(app) {
 
     // Gli accessi temporanei si gestiscono dal centro operativo: qui si possono solo eliminare.
     async function rifiutaSeTemporaneo(userId, res) {
-        const r = await pool.query('SELECT temporaneo, eliminato_il FROM users WHERE id = $1', [userId]);
-        if (r.rows[0]?.eliminato_il) {
+        const r = await pool.query('SELECT temporaneo, dispositivo, eliminato_il FROM users WHERE id = $1', [userId]);
+        if (r.rows[0]?.eliminato_il || r.rows[0]?.dispositivo) {
             res.status(404).json({ message: 'Utente non trovato.' });
             return true;
         }
@@ -466,7 +443,7 @@ export function registraRotteUtenti(app) {
 
             const beniSistemati = await sistemaBeniInCarico(client, req, 'persona', userIdToDelete, req.body?.beni);
 
-            const persona = (await client.query('SELECT username FROM users WHERE id = $1 AND eliminato_il IS NULL', [userIdToDelete])).rows[0];
+            const persona = (await client.query('SELECT username FROM users WHERE id = $1 AND eliminato_il IS NULL AND NOT dispositivo', [userIdToDelete])).rows[0];
             if (!persona) throw new Error('Utente non trovato.');
             const file = await fileDellaPersona(client, userIdToDelete);
 

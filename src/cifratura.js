@@ -5,11 +5,11 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import logger from './logger.js';
-import bcrypt from 'bcrypt';
 import { pool } from './db.js';
 import { pipeline } from 'stream/promises';
 import { CARTELLA_BACKUP_APP, RADICE_DATI } from './percorsi.js';
 import { leggiNomeBackup } from './nomiBackup.js';
+import { confermaPassword } from './passwordDiConferma.js';
 import {
     MAGIA, apriFileCon, cifraCon, decifraCon, eCifrato, flussoCifratoCon,
     leggiChiaveDiRecupero, leggiFileChiaveDa, scriviChiaveDiRecupero
@@ -99,7 +99,7 @@ export function quandoLaChiaveEPronta(lavoro) {
     if (stato === 'pronta') return Promise.resolve().then(lavoro);
     inAttesaDellaChiave.push(lavoro);
 }
-// Uno alla volta: sono backup, e due insieme si scarterebbero a vicenda.
+// Uno alla volta: sono backup, pesanti.
 async function eseguiLavoriInAttesa() {
     for (const lavoro of inAttesaDellaChiave.splice(0)) {
         await Promise.resolve().then(lavoro).catch(e => logger.error('[Cifratura] Lavoro in attesa della chiave non riuscito:', e));
@@ -344,26 +344,28 @@ export async function fileCifrato(percorso) {
     }
 }
 
+export async function contaFileInChiaro({ etaMinimaMs = 0 } = {}) {
+    let quanti = 0;
+    const conta = async (cartella) => {
+        let voci;
+        try { voci = await fs.promises.readdir(cartella, { withFileTypes: true }); } catch { return; }
+        for (const v of voci) {
+            const p = path.join(cartella, v.name);
+            if (v.isDirectory()) await conta(p);
+            else if (v.isFile() && !v.name.endsWith('.tmp') && !(await fileCifrato(p).catch(() => true))
+                && (!etaMinimaMs || Date.now() - (await fs.promises.stat(p)).mtimeMs >= etaMinimaMs)) quanti++;
+        }
+    };
+    for (const c of CARTELLE_PROTETTE) await conta(c);
+    return quanti;
+}
+
 export function registraRotteCifratura(app, { soloAdmin, registraAudit }) {
-    async function passwordGiusta(req) {
-        const r = await pool.query('SELECT password FROM users WHERE id = $1', [req.user.id]);
-        return !!r.rows[0] && typeof req.body?.password === 'string' && await bcrypt.compare(req.body.password, r.rows[0].password);
-    }
+    const passwordGiusta = (req, res) => confermaPassword(req, res, req.body?.password, { messaggio: 'Password sbagliata.' });
 
     app.get('/api/sistema/cifratura', soloAdmin, async (req, res) => {
         try {
-            let inChiaro = 0;
-            const conta = async (cartella) => {
-                let voci;
-                try { voci = await fs.promises.readdir(cartella, { withFileTypes: true }); } catch { return; }
-                for (const v of voci) {
-                    const p = path.join(cartella, v.name);
-                    if (v.isDirectory()) await conta(p);
-                    else if (v.isFile() && !v.name.endsWith('.tmp') && !(await fileCifrato(p).catch(() => true))) inChiaro++;
-                }
-            };
-            for (const c of CARTELLE_PROTETTE) await conta(c);
-            inChiaro += (await backupInChiaro()).length;
+            const inChiaro = await contaFileInChiaro() + (await backupInChiaro()).length;
             res.json({ stato, recupero_salvato: await recuperoSalvato(), file_in_chiaro: inChiaro, file_chiave: FILE_CHIAVE });
         } catch (e) {
             logger.error('Errore stato cifratura:', e);
@@ -373,7 +375,7 @@ export function registraRotteCifratura(app, { soloAdmin, registraAudit }) {
 
     app.post('/api/sistema/cifratura/recupero', soloAdmin, async (req, res) => {
         try {
-            if (!(await passwordGiusta(req))) return res.status(403).json({ message: 'Password sbagliata.' });
+            if (!(await passwordGiusta(req, res))) return;
             const testo = chiaveDiRecupero();
             registraAudit(req, 'cifratura.chiave_recupero_mostrata');
             res.json({ chiave: testo });
@@ -392,7 +394,7 @@ export function registraRotteCifratura(app, { soloAdmin, registraAudit }) {
 
     app.post('/api/sistema/cifratura/chiave', soloAdmin, async (req, res) => {
         try {
-            if (!(await passwordGiusta(req))) return res.status(403).json({ message: 'Password sbagliata.' });
+            if (!(await passwordGiusta(req, res))) return;
             const esito = await inserisciChiaveDiRecupero(req.body?.chiave);
             registraAudit(req, 'cifratura.chiave_inserita', { dettagli: { ok: esito.ok } });
             if (!esito.ok) return res.status(400).json({ message: esito.message });

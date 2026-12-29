@@ -483,7 +483,11 @@ export function registraRotteAttivita(app) {
             const letto = await leggiCampi(req.body || {}, client);
             if (letto.errore) return res.status(400).json({ message: letto.errore });
             const { campi, persone } = letto;
-            if (!organizza(req)) campi.responsabile_id = prima.responsabile_id;
+            // Chi conduce una sola attività non nomina altri responsabili e non decide quale corso finisce nel libretto dei presenti.
+            if (!organizza(req)) {
+                campi.responsabile_id = prima.responsabile_id;
+                campi.corso_id = prima.corso_id;
+            }
             await client.query('BEGIN');
             await client.query(
                 `UPDATE attivita SET tipo_id = $2, titolo = $3, descrizione = $4, luogo = $5, inizio = $6, fine = $7, convocazione = $8,
@@ -724,8 +728,8 @@ export function registraRotteAttivita(app) {
                 SELECT DISTINCT ON (c.user_id, c.course_id) c.user_id, c.expiry_date::text AS giorno, k.name AS titolo,
                        NULLIF(TRIM(CONCAT(u.nome, ' ', u.cognome)), '') AS chi
                   FROM user_courses c JOIN courses_catalog k ON k.id = c.course_id JOIN users u ON u.id = c.user_id
-                 WHERE c.expiry_date IS NOT NULL AND ${soloMe ? 'c.user_id = $3' : 'COALESCE(u.is_active, true) AND u.eliminato_il IS NULL'}
-                 ORDER BY c.user_id, c.course_id, c.acquisition_date DESC`;
+                 WHERE ${soloMe ? 'c.user_id = $3' : 'COALESCE(u.is_active, true) AND u.eliminato_il IS NULL'}
+                 ORDER BY c.user_id, c.course_id, c.expiry_date DESC NULLS FIRST`;
             const nelPeriodo = (sql, soloMe) => pool.query(
                 `SELECT * FROM (${sql}) x WHERE x.giorno >= $1 AND x.giorno <= $2`, soloMe ? [da, a, req.user.id] : [da, a]);
             if (segreteria) {

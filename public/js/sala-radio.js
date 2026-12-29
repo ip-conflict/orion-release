@@ -2,9 +2,10 @@
 // sono quelli di voce-co.js; qui c'è solo la vista. Il disegno è spiegato nel piano L8.2.
 
 import {
-    apriCanaleDiretto, chiudiDiretto, chiudiSos, prendiInCarico, silenziaEmergenza, confermaRicevuto, disegna, el, icona, iniziaTrasmissione, motore,
+    apriCanaleDiretto, barraAscolto, chiudiDiretto, iconaAscolto, titoloAscolto, mostraTrascrizioni, testoDi, confermaRicevuto, disegna, el, icona, iniziaTrasmissione, motore,
     nomeCanale, ora, riascolta, ricordaMessaggio, rilascia, sala, secondi, stato, usaVista
 } from '/js/voce-co.js';
+import { sosAperti, sosDaPrendere } from '/js/sos.js';
 
 const CHIAVE = 'orion.sala-radio';
 // Un clic di passaggio sul riquadro non deve aprire il microfono.
@@ -62,6 +63,12 @@ function nonRaggiungibili(s) {
         title: 'Non raggiungibili: ' + lontani.map(m => `${m.nome} (${NON_RAGGIUNGIBILE[m.non_raggiungibile] || m.non_raggiungibile})`).join(', ')
     }, icona('triangle-exclamation'), ` ${lontani.length}`);
 }
+function radioDella(s) {
+    const sue = (dati.dispositivi || []).filter(d => d.squadra_id === s.id);
+    if (!sue.length) return null;
+    return el('span', { class: 'sr-telefoni', title: `Dispositivi radio: ${sue.map(d => `${d.nome} (${d.collegato ? 'acceso' : 'spento'})`).join(', ')}` },
+        icona('walkie-talkie'), ` ${sue.filter(d => d.collegato).length}/${sue.length}`);
+}
 const onda = () => el('span', { class: 'sr-onda', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i'));
 
 function canaleDiCasa() {
@@ -91,7 +98,7 @@ function applicaSuono() {
     };
     // "Solo quando nessuno parla": aspetta finché qualcun altro ha la parola; il SOS non aspetta mai.
     // Un SOS non preso in carico ferma la coda: prima si risponde a lui.
-    motore.trattieni = (voce) => voce.meta.priorita !== 'emergenza' && !voce.riascolto && (stato.emergenze.size > 0
+    motore.trattieni = (voce) => voce.meta.priorita !== 'emergenza' && !voce.riascolto && (sosDaPrendere().length > 0
         || (impostazioni.coda === 'silenzio' && Object.values(stato.parola).some(chi => chi && chi.nome !== voce.meta.autore?.nome)));
 }
 
@@ -167,34 +174,8 @@ function pillola(canale, testo) {
     return el('span', { class: `sr-pillola sr-${tipoDi(canale)}`, testo });
 }
 
-function disegnaSos(box) {
-    const aperti = [...stato.emergenze.values()];
-    const { meta, dettagli, ascoltata } = aperti[0];
-    box.className = 'sr-ti-parla sr-sos';
-    box.replaceChildren(...[
-        pillola(meta.canale, 'SOS'),
-        el('span', { class: 'sr-lettera', testo: lettera(meta.nome_radio || meta.autore?.squadra || meta.autore?.nome) }),
-        el('span', { class: 'sr-sos-testo' },
-            el('strong', { testo: `${meta.autore?.nome || 'Sconosciuto'}${meta.autore?.squadra ? ` · ${meta.autore.squadra}` : ''}` }),
-            el('span', { testo: [`alle ${ora(meta.registrato_il)}`, dettagli?.telefono, meta.trascrizione ? `«${meta.trascrizione}»` : null].filter(Boolean).join(' · ') })),
-        aperti.length > 1 ? el('span', { class: 'sr-poi', testo: `e altri ${aperti.length - 1} SOS` }) : null,
-        el('button', { type: 'button', class: 'sr-bottone', disabled: !meta.durata_ms, onclick: () => { silenziaEmergenza(meta.id); riascolta(meta); } }, icona('play'), ' Ascolta'),
-        ascoltata ? null : el('button', { type: 'button', class: 'sr-bottone', title: 'Ferma l\'allarme di questa postazione: resta un richiamo ogni 30 secondi', onclick: () => { silenziaEmergenza(meta.id); disegna(); } }, icona('bell-slash'), ' Silenzia'),
-        el('button', { type: 'button', id: 'sr-prendo', class: 'sr-bottone sr-prendo', onclick: (e) => { e.currentTarget.disabled = true; prendiInCarico(meta.id); } }, icona('hand'), ' Prendo in carico')
-    ].filter(Boolean));
-}
-
-function disegnaSosPresi() {
-    const presi = stato.sos.filter(x => x.presa);
-    $('sr-sos-presi').replaceChildren(...presi.map(x => el('div', { class: 'sr-sos-preso' },
-        icona('triangle-exclamation'),
-        el('span', { testo: `SOS di ${x.autore?.nome || ''}${x.autore?.squadra ? ` (${x.autore.squadra})` : ''} · preso in carico da ${x.presa.nome} alle ${ora(x.presa.il)}` }),
-        x.mia ? el('button', { type: 'button', class: 'sr-bottone sr-piccolo', onclick: () => chiudiSos(x) }, icona('check'), ' Chiudi l\'SOS') : null)));
-}
-
 function disegnaTiParla() {
     const box = $('sr-ti-parla');
-    if (stato.emergenze.size && !stato.tx) return disegnaSos(box);
     const tx = stato.tx;
     const voce = motore.attuale;
     const poi = motore.coda[0]?.meta;
@@ -220,6 +201,8 @@ function disegnaTiParla() {
             el('strong', { testo: `${m.autore?.nome || 'Sconosciuto'}${m.autore?.squadra && !m.da_sala ? ` · ${m.autore.squadra}` : m.da_sala ? ' · sala' : ''}` }),
             el('span', { class: 'sr-onda', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i')),
             el('span', { class: 'sr-secondi', testo: m.durata_ms ? secondi(m.durata_ms) : 'in diretta' }),
+            el('button', { type: 'button', class: 'sr-icona', title: 'Pausa', 'aria-label': 'Pausa', onclick: () => motore.pausa() }, icona('pause')),
+            el('button', { type: 'button', class: 'sr-icona', title: 'Stop', 'aria-label': 'Stop', onclick: () => motore.stop() }, icona('stop')),
             dopo].filter(Boolean));
         return;
     }
@@ -247,7 +230,7 @@ function rigaGenerale() {
 
 // Senza canali di squadra la squadra si vede (stato, dove, chi ha la voce accesa) ma non si sceglie: si parla sul Generale.
 function rigaSquadraSenzaCanale(s) {
-    const conSos = stato.sos.some(x => x.autore?.squadra === s.nome_radio);
+    const conSos = sosAperti().some(x => x.squadra_id === s.id);
     const accesi = s.membri.filter(m => m.collegato).length;
     return el('li', {},
         el('div', { class: `sr-riga sr-squadra sr-senza-canale${conSos ? ' sr-con-sos' : ''}`, title: 'Le squadre parlano tutte sul Generale' },
@@ -256,12 +239,13 @@ function rigaSquadraSenzaCanale(s) {
                 el('strong', { testo: s.nome_radio }),
                 el('span', { class: 'sr-tenue', testo: [maiuscola(s.stato), s.dove].filter(Boolean).join(' · ') })),
             nonRaggiungibili(s),
+            radioDella(s),
             el('span', { class: 'sr-telefoni', title: 'Telefoni con la voce accesa / membri della squadra' }, icona('mobile-screen'), ` ${accesi}/${s.membri.length}`)));
 }
 
 function rigaSquadra(s) {
     if (!s.canale) return rigaSquadraSenzaCanale(s);
-    const conSos = [...stato.emergenze.values()].some(e => e.meta.canale === s.canale) || stato.sos.some(x => x.autore?.squadra === s.nome_radio);
+    const conSos = sosAperti().some(x => x.squadra_id === s.id);
     const parla = parlaOra(s.canale);
     const p = stato.presenze[s.canale];
     const n = daSentire(s.canale);
@@ -275,6 +259,7 @@ function rigaSquadra(s) {
             parla ? el('span', { class: 'sr-onda', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i')) : null,
             n ? el('span', { class: 'sr-da-sentire', title: 'Messaggi che nessuna postazione ha ascoltato', testo: String(n) }) : null,
             nonRaggiungibili(s),
+            radioDella(s),
             p?.membri != null ? el('span', { class: 'sr-telefoni', title: 'Telefoni con la voce accesa / membri della squadra' }, icona('mobile-screen'), ` ${p.in_ascolto}/${p.membri}`) : null));
 }
 
@@ -301,7 +286,7 @@ function rigaMembro(m, canale) {
             el('span', { class: 'sr-sigla', testo: sigla(m.nome) }),
             el('span', { class: 'sr-riga-testo' },
                 el('strong', { testo: m.nome }),
-                el('span', { class: 'sr-tenue', testo: [m.responsabile ? 'responsabile' : null, dove, m.in_pausa ? 'in squadra: in pausa' : null].filter(Boolean).join(' · ') })),
+                el('span', { class: 'sr-tenue', testo: [m.responsabile ? 'responsabile' : null, m.dispositivo ? 'dispositivo radio' : null, dove, m.in_pausa ? 'in squadra: in pausa' : null].filter(Boolean).join(' · ') })),
             parla ? onda() : null,
             el('span', { class: `sr-pallino${m.collegato ? ' acceso' : ''}` })));
 }
@@ -330,6 +315,18 @@ function rigaPersona(p) {
                 p.non_raggiungibile ? el('span', { class: 'sr-non-raggiungibile', testo: `Non raggiungibile: ${NON_RAGGIUNGIBILE[p.non_raggiungibile] || p.non_raggiungibile}` }) : null),
             parla ? el('span', { class: 'sr-onda', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i')) : null,
             el('span', { class: `sr-pallino${p.collegato ? ' acceso' : ''}`, title: p.collegato ? 'Ha la voce accesa' : 'Non ha la voce accesa' })));
+}
+
+function gruppoDispositivi() {
+    const elenco = dati.dispositivi || [];
+    if (!elenco.length) return null;
+    return el('div', { class: 'sr-gruppo' }, el('h3', { testo: 'Dispositivi radio' }), el('ul', { class: 'sr-elenco' }, elenco.map(d => el('li', {},
+        el('div', { class: 'sr-riga sr-persona sr-senza-canale', dataset: { dispositivo: String(d.id) } },
+            el('span', { class: 'sr-sigla' }, icona('walkie-talkie')),
+            el('span', { class: 'sr-riga-testo' },
+                el('strong', { testo: d.nome }),
+                el('span', { class: 'sr-tenue', testo: [d.squadra || 'senza squadra', d.collegato ? 'acceso' : 'spento'].join(' · ') })),
+            el('span', { class: `sr-pallino${d.collegato ? ' acceso' : ''}` }))))));
 }
 
 function gruppoPersone(titolo, elenco) {
@@ -398,7 +395,8 @@ function disegnaRiquadro() {
 }
 
 function rigaStorico(m) {
-    const azioni = [el('button', { type: 'button', class: 'sr-icona', title: 'Riascolta', 'aria-label': 'Riascolta', disabled: m.stato === 'in_arrivo', onclick: () => riascolta(m) }, icona('play'))];
+    const azioni = [el('button', { type: 'button', class: 'sr-icona', title: titoloAscolto(m), 'aria-label': titoloAscolto(m), disabled: m.stato === 'in_arrivo', onclick: () => riascolta(m) }, iconaAscolto(m))];
+    if (motore.attuale?.id === m.id || motore.inPausa?.id === m.id) azioni.push(el('button', { type: 'button', class: 'sr-icona', title: 'Stop', 'aria-label': 'Stop', onclick: () => motore.stop() }, icona('stop')));
     if (!m.da_sala && !m.ricevuto_da && m.autore?.id !== stato.utente?.id && tipoDi(m.canale) !== 'permanente') {
         azioni.push(el('button', { type: 'button', class: 'sr-bottone sr-piccolo', title: 'Conferma a chi ha parlato che la sala ha ricevuto', onclick: () => confermaRicevuto(m.id) }, icona('check'), ' Ricevuto'));
     }
@@ -413,7 +411,8 @@ function rigaStorico(m) {
             el('span', { class: 'sr-tenue', testo: m.da_sala ? 'sala' : m.autore?.squadra || '' }),
             el('span', { class: 'sr-tenue', testo: m.durata_ms ? secondi(m.durata_ms) : '' }),
             segni, el('span', { class: 'sr-azioni' }, azioni)),
-        m.trascrizione ? el('p', { class: 'sr-trascrizione', title: 'Trascrizione automatica: può contenere errori', testo: m.trascrizione }) : null);
+        testoDi(m) ? el('p', { class: 'sr-trascrizione', title: 'Trascrizione automatica: può contenere errori', testo: testoDi(m) }) : null,
+        barraAscolto(m));
 }
 
 function disegnaStorico() {
@@ -422,7 +421,7 @@ function disegnaStorico() {
     const detto = (m) => new Date(m.registrato_il).getTime() || Infinity;
     const messaggi = [...stato.messaggi.values()].filter(m => m.canale === canale && m.stato !== 'in_diretta')
         .sort((a, b) => detto(b) - detto(a) || b.id - a.id).slice(0, STORICO_MOSTRATO);
-    const firma = `${canale}|${stato.versione}|${motore.attuale?.id || ''}`;
+    const firma = `${canale}|${stato.versione}|${motore.attuale?.id || ''}|${motore.inPausa?.id || ''}`;
     const lista = $('sr-storico');
     if (lista.dataset.firma === firma) return;
     lista.dataset.firma = firma;
@@ -508,7 +507,6 @@ function disegnaVista() {
     if (motore.uscita && motore.uscita.gain.value !== Number(impostazioni.volume)) motore.impostaVolume(Number(impostazioni.volume));
 
     disegnaTiParla();
-    disegnaSosPresi();
     const permanenti = dati.permanenti || [];
     if (!inEmergenza()) {
         $('sr-titolo-squadre').textContent = 'I miei canali permanenti';
@@ -530,7 +528,8 @@ function disegnaVista() {
         $('sr-persone').replaceChildren(...[
             gruppoPersone('Coordinatori', dati.coordinatori),
             gruppoPersone('Capisquadra', dati.capisquadra),
-            gruppoPersone('Recenti', [...(fuori && !giaIn.has(fuori.id) ? [fuori] : []), ...dati.recenti])
+            gruppoPersone('Recenti', [...(fuori && !giaIn.has(fuori.id) ? [fuori] : []), ...dati.recenti]),
+            gruppoDispositivi()
         ].filter(Boolean));
         if (!$('sr-persone').children.length) $('sr-persone').append(el('p', { class: 'sr-vuoto', testo: 'Nessun coordinatore o caposquadra in squadra. Le altre persone sono nella rubrica.' }));
     }
@@ -578,7 +577,7 @@ usaVista({
         if (d?.attiva && (d.ruolo?.sala || d.ruolo?.coordinatore)) return;
         if (!d) mostraVuota('Non riesco a sapere se la voce è attiva: riprovo da solo.');
         else if (d.modulo_spento) mostraVuota('Orion Voice è spenta. La accende un amministratore dalle impostazioni.');
-        else if (!(d.ruolo?.sala || d.ruolo?.coordinatore)) mostraVuota('La sala radio è per chi fa la sala: serve il ruolo Operatore radio, Coordinatore o la squadra COC.');
+        else if (!(d.ruolo?.sala || d.ruolo?.coordinatore)) mostraVuota('La sala radio è per chi fa la sala: serve il ruolo Operatore radio, Coordinatore o la squadra Sala operativa.');
         else if (!d.emergenza) mostraVuota('Nessuna emergenza aperta e nessun canale permanente di cui fai parte. La sala radio si accende da sola quando si apre un\'emergenza; per parlare anche fuori, entra in un canale da Canali radio e ricarica la pagina.');
         else mostraVuota('Nella radio di questa emergenza non hai canali.');
     }
@@ -613,6 +612,7 @@ function preparaComandi() {
         $('sr-lato').value = String(impostazioni.lato);
         $('sr-livello').value = String(impostazioni.livello);
         $('sr-volume').value = String(impostazioni.volume);
+        $('sr-trascrizioni').checked = stato.trascrizioni;
         dialogo.showModal();
     });
     dialogo.addEventListener('change', (e) => {
@@ -623,6 +623,7 @@ function preparaComandi() {
             document.documentElement.dataset.theme = t.value;
         }
         if (t.id === 'sr-lato') impostazioni.lato = Number(t.value);
+        if (t.id === 'sr-trascrizioni') return mostraTrascrizioni(t.checked);
         salva();
         applicaSuono();
     });

@@ -1,9 +1,9 @@
 // Attività, calendario e presenze (src/attivita.js, src/presenze.js) e la
-// squadra COC. Le attività: chi le crea (gruppo.attivita, anche il
+// squadra Sala operativa. Le attività: chi le crea (gruppo.attivita, anche il
 // Coordinatore), chi le vede secondo la convocazione, le risposte, i posti
 // delle attività aperte, l'annullamento, la conclusione con i presenti e il
 // corso nel libretto, l'attestato. Il calendario e il modulo spento. In
-// emergenza: la squadra COC nasce all'apertura, non va sugli interventi né
+// emergenza: la squadra Sala operativa nasce all'apertura, non va sugli interventi né
 // manda la posizione, chi ne fa parte (anche un esterno) segue tutte le
 // segnalazioni; alla chiusura le presenze si scrivono dal registro delle
 // squadre e si correggono.
@@ -32,7 +32,7 @@ const attesa = (ms) => new Promise(r => setTimeout(r, ms));
 const fra = (ore) => new Date(Date.now() + ore * 3600000).toISOString();
 const oggi = (giorni = 0) => new Date(Date.now() + giorni * 86400000).toISOString().slice(0, 10);
 
-console.log('\nAttività, presenze e squadra COC');
+console.log('\nAttività, presenze e squadra Sala operativa');
 const admin = (await accediConFetch(BASE, process.env.ORION_ADMIN_USER || 'admin', process.env.ORION_ADMIN_PASSWORD)).token;
 const suffisso = Date.now().toString().slice(-5);
 const persone = [];
@@ -178,6 +178,14 @@ try {
         const libretto = (await chiama(`/api/users/${b.id}/libretto`, { token: admin })).corpo;
         verifica('e il corso nel suo libretto', (libretto?.courses || libretto?.corsi || []).some(c => c.course_id === corso.id || c.name === corso.name), libretto?.courses);
     }
+    if (corso) {
+        const guidata = (await crea(org.token, { titolo: `Guidata ${suffisso}`, inizio: fra(70), fine: fra(72), convocazione: 'scelti', persone: [b.id], responsabile_id: a.id, avviso_app: false })).corpo;
+        const modificata = await chiama(`/api/attivita/${guidata?.id}`, { method: 'PUT', token: a.token, body: {
+            titolo: `Guidata bene ${suffisso}`, inizio: fra(70), fine: fra(72), convocazione: 'scelti', persone: [b.id], responsabile_id: b.id, corso_id: corso.id } });
+        const dopo = (await chiama(`/api/attivita/${guidata?.id}`, { token: org.token })).corpo;
+        verifica('chi conduce la modifica, ma non sceglie il corso da scrivere nei libretti né un altro responsabile',
+            modificata.stato === 200 && dopo?.titolo === `Guidata bene ${suffisso}` && !dopo.corso_id && dopo.responsabile_id === a.id, { modificata, dopo });
+    }
     const pdf = await fetch(`${BASE}/api/presenze/${presenzaB?.id}/attestato`, { headers: { Authorization: `Bearer ${b.token}` } });
     const testa = Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString();
     verifica("l'attestato in PDF", pdf.status === 200 && testa === '%PDF-', `${pdf.status} ${testa}`);
@@ -208,18 +216,18 @@ try {
 
     const stato = (await chiama('/api/emergencies/status', { token: admin })).corpo;
     if (stato?.active) {
-        console.log("  (un'emergenza era già aperta: squadra COC e presenze non si provano)");
+        console.log("  (un'emergenza era già aperta: squadra Sala operativa e presenze non si provano)");
     } else {
         const aperta = await chiama('/api/emergencies/open', { method: 'POST', token: admin, body: { external_code: `ATT-${suffisso}`, name: 'Prova presenze' } });
         emergenza = aperta.corpo?.emergency?.id;
         const elenco = (await chiama('/api/squadre', { token: admin })).corpo || [];
         const coc = elenco.find(s => s.coc);
-        verifica("all'apertura nasce la squadra COC", coc?.nome_radio === 'COC', elenco.map(s => s.nome_radio));
+        verifica("all'apertura nasce la squadra Sala operativa", coc?.nome_radio === 'Sala operativa', elenco.map(s => s.nome_radio));
         const inSala = await chiama(`/api/squadre/${coc?.id}`, { method: 'PUT', token: admin, body: { nome_radio: 'Alfa', nome: 'Altro nome', membri: [{ username: a.username }, { username: est.username }] } });
-        verifica('si compone come le altre, ma tiene il suo nome', inSala.stato === 200 && ((await chiama('/api/squadre', { token: admin })).corpo || []).find(s => s.id === coc?.id)?.nome_radio === 'COC', inSala);
+        verifica('si compone come le altre, ma tiene il suo nome', inSala.stato === 200 && ((await chiama('/api/squadre', { token: admin })).corpo || []).find(s => s.id === coc?.id)?.nome_radio === 'Sala operativa', inSala);
         const ctxSala = (await chiama('/api/app/contesto', { token: a.token })).corpo;
         verifica("nell'app chi è in sala segue tutte le segnalazioni", ctxSala?.capacita?.includes('emergenza.sala') && ctxSala?.squadra?.coc === true, ctxSala?.capacita);
-        verifica('la squadra COC non manda la posizione -> 409',
+        verifica('la squadra Sala operativa non manda la posizione -> 409',
             (await chiama('/api/location', { method: 'POST', token: a.token, body: { squadra_id: coc?.id, latitude: 46.1, longitude: 12.2 } })).stato === 409);
         verifica('non è fra le disponibili per gli interventi', !((await chiama('/api/squadre/disponibili', { token: admin })).corpo || []).some(s => s.id === coc?.id));
         const segnalazione = await chiama('/api/reports', { method: 'POST', token: admin, body: { title: `Albero caduto ${suffisso}` } });
@@ -240,9 +248,9 @@ try {
         await attesa(1500);
         const presenze = (await chiama(`/api/emergencies/${chiusaId}/presenze`, { token: org.token })).corpo || [];
         const pa = presenze.find(p => p.user_id === a.id), pb = presenze.find(p => p.user_id === b.id);
-        verifica('alla chiusura le presenze di chi era in sala e in squadra', !!pa && !!pb && /COC/.test(pa.dettaglio) && pa.tipo === 'Emergenza', presenze);
+        verifica('alla chiusura le presenze di chi era in sala e in squadra', !!pa && !!pb && /Sala operativa/.test(pa.dettaglio) && pa.tipo === 'Emergenza', presenze);
         verifica("l'esterno no", !presenze.some(p => p.user_id === est.id));
-        verifica('la squadra COC si scioglie', !((await chiama('/api/squadre', { token: admin })).corpo || []).some(s => s.coc));
+        verifica('la squadra Sala operativa si scioglie', !((await chiama('/api/squadre', { token: admin })).corpo || []).some(s => s.coc));
         const corretta = await chiama(`/api/presenze/${pa?.id}`, { method: 'PUT', token: org.token, body: { inizio: fra(-3), fine: fra(-1), minuti: 90, nota: 'uscita per un\'ora' } });
         verifica('chi organizza la corregge', corretta.stato === 200 && corretta.corpo?.minuti === 90 && !!corretta.corpo?.corretta_da, corretta);
         verifica('un volontario no -> 403', (await chiama(`/api/presenze/${pa?.id}`, { method: 'PUT', token: a.token, body: { inizio: fra(-3), fine: fra(-1) } })).stato === 403);

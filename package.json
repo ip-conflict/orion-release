@@ -51,15 +51,21 @@
     "test:copione": "node tests/copione.mjs",
     "test:rete": "node tests/rete.mjs",
     "test:cartografia": "node tests/cartografia.mjs",
+    "test:percorsi": "node tests/percorsi.mjs",
     "test:scenari": "node tests/scenari.mjs",
     "test:stati-squadra": "node tests/stati-squadra.mjs",
     "test:segnalazioni-nuove": "node tests/segnalazioni-nuove.mjs",
     "test:clic-sala": "node tests/clic-sala.mjs",
     "test:clic-aree": "node tests/clic-aree.mjs",
     "test:qualifiche": "node tests/qualifiche.mjs",
+    "test:ripristino": "node tests/ripristino.mjs",
+    "test:magazzino": "node tests/magazzino-insieme.mjs",
+    "test:scadenze": "node tests/scadenze.mjs",
     "test:drone": "node tests/drone.mjs",
     "test:drive": "node tests/drive.mjs",
-    "test:avvisi-backup": "node tests/avvisi-backup.mjs"
+    "test:avvisi-backup": "node tests/avvisi-backup.mjs",
+    "test:dispositivi": "node tests/dispositivi-radio.mjs",
+    "test:servizio": "node tests/sessione-servizio.mjs"
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.3.1",

@@ -132,6 +132,9 @@ try {
     const copiato = await chiama(`/api/attivita/${altra.id}/copione/copia`, { method: 'POST', token: admin, body: { da: add.id } });
     verifica("il copione si copia in un'altra attività", copiato.stato === 201 && copiato.corpo?.copiati === copione.eventi.length, copiato.corpo);
 
+    const senzaScenari = await chiama(`/api/attivita/${add.id}/copione/copia`, { method: 'POST', token: reg.token, body: { da_scenario: 1 } });
+    verifica('chi fa solo la regia non legge gli scenari copiandoli -> 403', senzaScenari.stato === 403, senzaScenari);
+
     const sq = await chiama('/api/squadre', { method: 'POST', token: admin, body: { nome_radio: radio, nome: 'Pompe', membri: [{ username: b.username }] } });
     if (sq.corpo?.squadraId) squadre.push(sq.corpo.squadraId);
     verifica('senza sala la regia non c\'è -> 409', (await chiama('/api/regia', { token: reg.token })).stato === 409);
@@ -149,6 +152,7 @@ try {
     verifica('un evento uscito non si toglie dal copione -> 409', (await chiama(`/api/copione/eventi/${cantina.id}`, { method: 'DELETE', token: reg.token })).stato === 409);
 
     const esci = (ev) => chiama(`/api/regia/eventi/${ev.id}/esci`, { method: 'POST', token: reg.token, body: {} });
+    verifica('né si cambia -> 409', (await chiama(`/api/copione/eventi/${cantina.id}`, { method: 'PUT', token: reg.token, body: { ...cantina, titolo: 'Altro' } })).stato === 409);
     verifica('un evento uscito non esce due volte -> 409', (await esci(cantina)).stato === 409);
     const telefonata = await esci(anziana);
     verifica('la segnalazione per telefono non crea niente', telefonata.stato === 200 && !telefonata.corpo?.creata, telefonata.corpo);

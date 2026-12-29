@@ -181,8 +181,15 @@ async function suggerimento() {
 class Annullata extends Error {}
 
 async function trascrivi(id, modello) {
-    const m = (await pool.query('SELECT id, file, canale, durata_ms FROM voce_messaggi WHERE id = $1', [id])).rows[0];
+    const m = (await pool.query(
+        `SELECT m.id, m.file, m.canale, m.durata_ms, c.trascrizione IS FALSE AS spenta
+           FROM voce_messaggi m LEFT JOIN voce_canali c ON c.id = m.canale_permanente_id WHERE m.id = $1`, [id])).rows[0];
     if (!m?.file) return;
+    // Il responsabile del canale permanente ha spento la trascrizione: il testo non si fa proprio.
+    if (m.spenta) {
+        await pool.query("UPDATE voce_messaggi SET trascrizione_stato = 'spenta' WHERE id = $1", [id]);
+        return;
+    }
     const cartellaVoce = path.join(RADICE_DATI, 'protected_uploads', 'voce');
     const percorso = path.join(cartellaVoce, m.file);
     if (!percorso.startsWith(cartellaVoce + path.sep)) return;
@@ -197,10 +204,12 @@ async function trascrivi(id, modello) {
         tempi.push({ ms, durata: m.durata_ms || 1 });
         if (tempi.length > 50) tempi.shift();
         ultimoErrore = null;
-        await pool.query(
-            `UPDATE voce_messaggi SET trascrizione = $2, trascrizione_stato = $3, trascritto_il = NOW(), trascrizione_ms = $4 WHERE id = $1`,
+        // Spenta mentre whisper lavorava: il testo appena fatto non si salva.
+        const salvato = await pool.query(
+            `UPDATE voce_messaggi SET trascrizione = $2, trascrizione_stato = $3, trascritto_il = NOW(), trascrizione_ms = $4
+              WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM voce_canali c WHERE c.id = voce_messaggi.canale_permanente_id AND c.trascrizione IS FALSE)`,
             [id, testo || null, testo ? 'fatta' : 'vuota', ms]);
-        if (testo) suTrascritto({ id, canale: m.canale, testo });
+        if (testo && salvato.rowCount) suTrascritto({ id, canale: m.canale, testo });
     } catch (e) {
         if (e instanceof Annullata) return;
         logger.warn(`[Voce] Trascrizione del messaggio ${id} non riuscita: ${e.message}`);
@@ -254,6 +263,14 @@ export async function riprendiArretrati({ ancheFalliti = false } = {}) {
           WHERE (trascrizione_stato IS NULL OR ($1 AND trascrizione_stato = 'errore'))
             AND file IS NOT NULL AND stato <> 'in_diretta' AND arrivato_il > NOW() - interval '1 day'
           ORDER BY id DESC`, [ancheFalliti]);
+    for (const { id } of r.rows) await accodaTrascrizione(id, { arretrato: true });
+    return r.rowCount;
+}
+
+// Riaccesa la trascrizione di un canale permanente: si rifanno i testi dei messaggi ancora tenuti.
+export async function riprendiCanale(canaleId) {
+    const r = await pool.query(
+        `SELECT id FROM voce_messaggi WHERE canale_permanente_id = $1 AND trascrizione_stato = 'spenta' AND file IS NOT NULL ORDER BY id DESC`, [canaleId]);
     for (const { id } of r.rows) await accodaTrascrizione(id, { arretrato: true });
     return r.rowCount;
 }

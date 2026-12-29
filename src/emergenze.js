@@ -19,7 +19,7 @@ import { activeEmergency, impostaEmergenzaAttiva } from './statoEmergenza.js';
 import { avvisaClienti, notifiche, wss } from './tempoReale.js';
 import { eliminaAudioEmergenza } from './voce.js';
 import { chiudiDiretteEmergenza, eliminaRegistrazioniDrone } from './drone.js';
-import { inviaFile, leggiFile, proteggiCaricati } from './cifratura.js';
+import { cifraturaPronta, inviaFile, leggiFile, proteggiCaricati } from './cifratura.js';
 import { sigillaChiusura } from './integrita.js';
 import { copiaCopione, copioniDisponibili } from './copione.js';
 import { allegaBollettinoInVigore } from './allerta.js';
@@ -49,7 +49,7 @@ async function sciogliSquadraCoc(emergencyId, req) {
         if (coc.length) avvisaClienti('reload_squadre');
     } catch (e) {
         await client.query('ROLLBACK').catch(() => {});
-        logger.error('[Squadre] Scioglimento della squadra COC non riuscito:', e);
+        logger.error('[Squadre] Scioglimento della Sala operativa non riuscito:', e);
     } finally {
         client.release();
     }
@@ -126,27 +126,29 @@ function annunciaStatoEmergenza() {
 export async function apriEmergenza(req, { codice, nome = null, azzeraSquadre = false, simulazione = false, attivitaId = null }) {
     if (activeEmergency) throw new ErroreEmergenza(409, `Un'emergenza (${activeEmergency.code}) è già aperta.`);
     const client = await pool.connect();
-    let nuova, squadreSciolte = 0, membriEreditati = [];
+    let nuova, squadreSciolte = 0, membriEreditati = [], conMateriale = [];
     try {
         await client.query('BEGIN');
         if (azzeraSquadre) {
-            const daSciogliere = await client.query('SELECT id FROM squadre');
-            squadreSciolte = daSciogliere.rowCount;
+            const squadre = (await client.query('SELECT id, nome_radio FROM squadre ORDER BY nome_radio')).rows;
+            // Sciolta la squadra, il suo materiale resterebbe consegnato a nessuno: si svuota e resta, finché qualcuno non lo sistema.
+            for (const s of squadre) if ((await beniInCarico(client, 'squadra', s.id)).length) conMateriale.push(s);
+            squadreSciolte = squadre.length - conMateriale.length;
             // Le assegnazioni passate restano, con il nome radio di allora: il database mette
             // squadra_id a NULL.
             await client.query('DELETE FROM squadra_membri');
-            await client.query('DELETE FROM squadre');
+            await client.query('DELETE FROM squadre WHERE NOT (id = ANY($1::int[]))', [conMateriale.map(s => s.id)]);
         }
         nuova = (await client.query(
             `INSERT INTO emergencies (code, name, status, start_time, simulazione, attivita_id)
              VALUES ($1, $2, 'ACTIVE', NOW(), $3, $4) RETURNING *`,
             [codice, nome, simulazione, attivitaId])).rows[0];
 
-        // Una squadra COC rimasta da prima (una simulazione interrotta) si riusa.
+        // Una Sala operativa rimasta da prima (una simulazione interrotta) si riusa.
         const gia = await client.query('SELECT id FROM squadre WHERE coc LIMIT 1');
         if (!gia.rowCount) {
             await client.query(
-                "INSERT INTO squadre (nome_radio, nome, coc, created_at) VALUES ('COC', 'Sala operativa', true, NOW()) ON CONFLICT (nome_radio) DO NOTHING");
+                "INSERT INTO squadre (nome_radio, nome, coc, created_at) VALUES ('Sala operativa', NULL, true, NOW()) ON CONFLICT (nome_radio) DO NOTHING");
         }
 
         membriEreditati = (await client.query(`
@@ -165,6 +167,7 @@ export async function apriEmergenza(req, { codice, nome = null, azzeraSquadre = 
         await client.query('COMMIT');
     } catch (e) {
         await client.query('ROLLBACK').catch(() => {});
+        if (e.code === '23505' && e.constraint === 'una_sola_emergenza_attiva') throw new ErroreEmergenza(409, "Un'altra emergenza è stata aperta in questo momento.");
         throw e;
     } finally {
         client.release();
@@ -196,6 +199,7 @@ export async function apriEmergenza(req, { codice, nome = null, azzeraSquadre = 
     return {
         emergency: activeEmergency,
         squadre_sciolte: squadreSciolte,
+        squadre_con_materiale: conMateriale.map(s => s.nome_radio),
         squadre_ereditate: new Set(membriEreditati.map(m => m.squadra_id)).size,
         volontari_ereditati: membriEreditati.length
     };
@@ -229,6 +233,8 @@ export async function chiudiEmergenza(req, { tieni = null, interrotta = false } 
         temporaneiChiusi = await chiudiEsterniTemporanei(client, chiusa.id);
         // Dove sono i volontari serve solo durante l'emergenza: chiusa questa, non si tiene.
         await client.query('DELETE FROM posizioni_squadre');
+        await client.query('DELETE FROM percorsi_squadre');
+        await client.query('DELETE FROM sos_posizioni WHERE sos_id IN (SELECT id FROM voce_sos WHERE emergency_id = $1)', [chiusa.id]);
 
         const daTenere = simulazione ? [] : tieni;
         if (daTenere) {
@@ -256,7 +262,7 @@ export async function chiudiEmergenza(req, { tieni = null, interrotta = false } 
     for (const id of temporaneiChiusi) await chiudiSessioni(id).catch(e => logger.error('Chiusura sessioni temporanee:', e));
     await notifiche.scadi({ categoria: 'emergenza' });
     if (simulazione && chiusa.attivita_id) {
-        await registraPresenzeSimulazione(chiusa.id, chiusa.attivita_id, req).catch(e => logger.error('[Presenze] Presenze della simulazione non registrate:', e));
+        await registraPresenzeSimulazione(chiusa.id, chiusa.attivita_id, req, { interrotta }).catch(e => logger.error('[Presenze] Presenze della simulazione non registrate:', e));
     } else {
         await registraPresenzeEmergenza(chiusa.id, req).catch(e => logger.error('[Presenze] Presenze dell\'emergenza non registrate:', e));
     }
@@ -288,7 +294,9 @@ function completaChiusura(chiusa, req, interrotta) {
         // Su Drive si tengono per sempre solo quelli delle emergenze vere; una simulazione vale come copia del giorno.
         copiaSuDrive(percorso, simulazione ? 'giornaliero' : 'emergenza');
     };
+    // Senza resoconto il backup si fa lo stesso: i dati contano più del testo, che si rigenera.
     salvaResocontoEmergenza(chiusa.id, req.user.username)
+        .catch(e => logger.error('[Chiusura] Resoconto non riuscito:', e))
         .then(async nomeFile => {
             if (nomeFile) registraAudit(req, 'emergenza.resoconto_generato', { tipo: 'emergenza', id: chiusa.id, dettagli: { file: nomeFile } });
             if (!interrotta) {
@@ -298,8 +306,23 @@ function completaChiusura(chiusa, req, interrotta) {
             // Senza chiave il backup parte quando torna, e allora segue la stessa strada.
             return eseguiBackupDatabase(`${simulazione ? 'simulazione' : 'emergenza'}-${chiusa.code}`.replace(/[^A-Za-z0-9_-]/g, '_'), { poi: dopoIlBackup });
         })
-        .then(dopoIlBackup)
-        .catch(e => logger.error('[Chiusura] Resoconto o backup non riusciti:', e));
+        .then(percorso => {
+            if (!percorso && cifraturaPronta()) return segnaBackupMancato(chiusa);
+            dopoIlBackup(percorso);
+        })
+        .catch(e => {
+            logger.error('[Chiusura] Backup non riuscito:', e);
+            return segnaBackupMancato(chiusa).catch(() => {});
+        });
+}
+
+// Lo legge la pagina Sistema, che avvisa gli amministratori finché non c'è un backup più recente.
+async function segnaBackupMancato(chiusa) {
+    logger.error(`[Chiusura] Emergenza ${chiusa.code} chiusa senza backup.`);
+    await pool.query(
+        `INSERT INTO branding_settings (setting_key, setting_value, updated_at) VALUES ('backup_chiusura_mancato', $1, NOW())
+         ON CONFLICT (setting_key) DO UPDATE SET setting_value = EXCLUDED.setting_value, updated_at = NOW()`,
+        [JSON.stringify({ codice: chiusa.code, quando: new Date().toISOString() })]);
 }
 
 export function registraRotteEmergenze(app) {
@@ -343,8 +366,8 @@ export function registraRotteEmergenze(app) {
                 ? res.status(409).json({ message: `È in corso la simulazione ${activeEmergency.code}: per aprire un'emergenza vera va interrotta.`, simulazione_in_corso: true, emergency: activeEmergency })
                 : res.status(409).json({ message: `Un'emergenza (ID: ${activeEmergency.id}, Codice: ${activeEmergency.code}) è già attiva.` });
         }
+        let interrotta = null;
         try {
-            let interrotta = null;
             if (activeEmergency?.simulazione) {
                 logger.warn(`[Simulazione] ${req.user.username} interrompe la simulazione ${activeEmergency.code} per un'emergenza vera.`);
                 interrotta = await chiudiEmergenza(req, { interrotta: true });
@@ -365,9 +388,13 @@ export function registraRotteEmergenze(app) {
                 simulazione_interrotta: interrotta ? { id: interrotta.chiusa.id, codice: interrotta.chiusa.code } : null
             });
         } catch (e) {
+            // La simulazione è già chiusa: il suo resoconto non deve aspettare un'emergenza che non si è aperta.
+            if (interrotta) completaChiusura(interrotta.chiusa, req, !!activeEmergency);
             if (e instanceof ErroreEmergenza) return res.status(e.stato).json({ message: e.message, ...e.extra });
             logger.error('Errore apertura emergenza:', e);
-            res.status(500).json({ message: "Errore interno durante l'apertura dell'emergenza." });
+            res.status(500).json({ message: interrotta && !activeEmergency
+                ? "La simulazione è stata chiusa, ma l'emergenza non si è aperta: riprova."
+                : "Errore interno durante l'apertura dell'emergenza." });
         }
     });
 

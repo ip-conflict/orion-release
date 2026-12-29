@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/css/theme.css">
     <link rel="stylesheet" href="/css/componenti.css">
     <link rel="stylesheet" href="/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="/vendor/geoman/leaflet-geoman.css">
     <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="/css/admin-styles.css">
     <link rel="stylesheet" href="/css/dashboard-admin.css">
@@ -19,7 +20,7 @@
         
         <nav class="admin-sidebar">
             <div class="sidebar-header" style="margin-bottom: 30px; display: flex; align-items: center; gap: 10px;">
-                <img id="main-app-logo" src="/logo.png" alt="Logo" style="height: 32px; width: auto; object-fit: contain;">
+                <img id="main-app-logo" src="/marchio.png" alt="Logo" style="height: 32px; width: auto; object-fit: contain;">
                 <h2 style="margin: 0;">ORION</h2>
             </div>
             <ul class="sidebar-menu">
@@ -51,6 +52,7 @@
                     <li><a href="#sez-condizioni">Condizioni d'uso</a></li>
                     <li><a href="#sez-piano">Livelli del piano</a></li>
                     <li><a href="#sez-registro">Registro operazioni</a></li>
+                    <li><a href="#sez-sperimentali">Funzioni sperimentali</a></li>
                 </ul>
             </nav>
             <label class="impostazioni-indice-telefono">Vai a
@@ -63,6 +65,7 @@
                 <option value="sez-condizioni">Condizioni d'uso</option>
                 <option value="sez-piano">Livelli del piano</option>
                 <option value="sez-registro">Registro operazioni</option>
+                <option value="sez-sperimentali">Funzioni sperimentali</option>
             </select>
             </label>
             <div class="impostazioni-contenuto">
@@ -281,7 +284,7 @@
                                 </div>
                                 <p id="voce-trascrizione-stato" style="margin: 6px 0 0; font-size: 0.85rem; color: var(--text-muted);"></p>
                             </div>
-                            <p style="margin: 15px 0 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">La voce c'è solo a emergenza aperta, esercitazioni comprese. In sala sentono e parlano i membri della squadra COC; ogni postazione può cambiare il suo tasto dal pannello Orion Voice. L'audio resta con l'emergenza archiviata, entra nei backup e si cancella quando si elimina l'emergenza. Serve l'app Android aggiornata; prima di accenderlo aggiornate la valutazione d'impatto (DPIA) e l'informativa. La trascrizione gira su questo server, senza servizi esterni: il modello si scarica una volta (da 142 a 547 MB) e il più accurato chiede più memoria e più tempo; la pagina dice quanti secondi di calcolo servono per ogni secondo di voce.</p>
+                            <p style="margin: 15px 0 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">La voce c'è solo a emergenza aperta, esercitazioni comprese. In sala sentono e parlano i membri della squadra Sala operativa; ogni postazione può cambiare il suo tasto dal pannello Orion Voice. L'audio resta con l'emergenza archiviata, entra nei backup e si cancella quando si elimina l'emergenza. Serve l'app Android aggiornata; prima di accenderlo aggiornate la valutazione d'impatto (DPIA) e l'informativa. La trascrizione gira su questo server, senza servizi esterni: il modello si scarica una volta (da 142 a 547 MB) e il più accurato chiede più memoria e più tempo; la pagina dice quanti secondi di calcolo servono per ogni secondo di voce.</p>
                         </div>
 
                         <div class="form-group" style="padding: 25px; background: rgba(59, 130, 246, 0.03); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px; margin-bottom: 30px;">
@@ -619,6 +622,36 @@
                         <p id="carto-testo" style="margin: 4px 0 0; font-size: 0.85rem; color: var(--text-muted);"></p>
                     </div>
                     <p id="carto-errore" style="color: var(--danger-text); font-size: 0.9rem; margin: 10px 0 0;" hidden></p>
+
+                    <div id="strade-territorio">
+                    <h3 style="font-size: 1rem; margin: 28px 0 8px;">Strade del territorio, per i percorsi</h3>
+                    <p style="margin: 0 0 12px; font-size: 0.9rem; color: var(--text-muted); line-height: 1.5;">Il territorio in cui l'app calcola i percorsi: un cerchio attorno al centro della mappa oppure un poligono disegnato qui. Più è grande, più pesa sui telefoni. Si scaricano anche le strade fino a 3 km oltre il bordo.</p>
+                    <div id="strade-stato" role="status" style="font-size: 0.9rem; margin-bottom: 12px;"></div>
+                    <div style="display: flex; gap: 14px; flex-wrap: wrap; align-items: end;">
+                        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600;">Forma
+                            <select id="strade-forma" style="padding: 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color);">
+                                <option value="cerchio">Cerchio</option>
+                                <option value="poligono">Poligono</option>
+                            </select>
+                        </label>
+                        <label id="strade-raggio-riga" style="display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600;">Raggio in km
+                            <input type="number" id="strade-raggio" min="5" max="40" step="1" style="padding: 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color);">
+                        </label>
+                        <button type="button" id="strade-disegna" class="button-style button-secondary" hidden>Disegna il poligono</button>
+                    </div>
+                    <div id="strade-mappa" style="height: 360px; margin-top: 12px; border-radius: 8px; border: 1px solid var(--border-color);"></div>
+                    <p id="strade-misura" style="font-size: 0.9rem; margin: 10px 0 0;"></p>
+                    <p id="strade-errore" role="alert" style="color: var(--danger-text); font-size: 0.9rem; margin: 10px 0 0;" hidden></p>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px;">
+                        <button type="button" id="strade-salva" class="button-style">Salva il territorio</button>
+                        <button type="button" id="strade-aggiorna" class="button-style button-secondary">Aggiorna ora le strade</button>
+                    </div>
+                    <details style="margin-top: 14px; font-size: 0.9rem;">
+                        <summary style="cursor: pointer;">Se questo server non raggiunge OpenStreetMap</summary>
+                        <p style="margin: 8px 0; color: var(--text-muted); line-height: 1.5;">Si può caricare il file delle strade preparato da un altro ORION: là si scarica da <a href="/api/mappa/strade/file" download="strade.orst">questo indirizzo</a>.</p>
+                        <input type="file" id="strade-file" aria-label="File delle strade del territorio" accept=".orst">
+                    </details>
+                    </div>
                 </div>
             </div>
 
@@ -650,6 +683,14 @@
                             <option value="emergenza.eliminata">Emergenza eliminata</option>
                             <option value="documento.eliminato">Documento eliminato</option>
                             <option value="impostazioni.modificate">Impostazioni modificate</option>
+                            <option value="utente.anagrafica_modificata">Anagrafica modificata</option>
+                            <option value="utente.foto_cambiata">Foto cambiata</option>
+                            <option value="libretto.letto">Libretto di un altro letto</option>
+                            <option value="libretto.certificato_aperto">Certificato di un altro aperto</option>
+                            <option value="libretto.visita_aggiunta">Visita aggiunta</option>
+                            <option value="libretto.visita_modificata">Visita modificata</option>
+                            <option value="libretto.corso_aggiunto">Corso aggiunto</option>
+                            <option value="libretto.corso_modificato">Corso modificato</option>
                             <option value="libretto.visita_eliminata">Visita eliminata</option>
                             <option value="libretto.corso_eliminato">Corso eliminato</option>
                             <option value="esterno_temporaneo.codice_riletto">Codice di un esterno riletto</option>
@@ -685,6 +726,38 @@
                     </div>
                 </div>
             </div>
+
+            <div id="sez-sperimentali" class="sezione-esterna">
+                <div class="settings-panel" style="width: 100%; background: var(--surface-color); padding: 30px; border-radius: 12px; border: 1px solid var(--border-color); box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+                    <h2 style="margin-top: 0; font-size: 1.3rem; margin-bottom: 8px;">Funzioni sperimentali</h2>
+                    <div style="margin-bottom: 20px; padding: 12px 15px; background: rgba(245, 158, 11, 0.06); border-left: 4px solid #f59e0b; border-radius: 6px;">
+                        <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;"><strong>Sono ancora in sviluppo</strong>: possono sbagliare e cambiare da una versione all'altra. Provatele in esercitazione prima di usarle in emergenza. Sono spente finché non le accendete, e spegnerle non tocca il resto di ORION.</p>
+                    </div>
+
+                    <div class="form-group" style="padding: 25px; background: rgba(59, 130, 246, 0.03); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px; margin-bottom: 30px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <div>
+                                <h3 style="margin: 0 0 5px 0; font-size: 1.2rem; color: var(--text-color); display: flex; align-items: center; gap: 10px;">
+                                    Percorsi sicuri
+                                </h3>
+                                <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Il telefono calcola la strada che evita strade chiuse, zone interdette e zone di pericolo inserite in ORION, e la passa a Google Maps.</p>
+                            </div>
+                            <label class="modern-toggle">
+                                <input type="checkbox" id="enable-percorsi" name="percorsi_enabled">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div style="margin-top: 15px; display: flex; align-items: center; gap: 10px;">
+                            <label class="modern-toggle">
+                                <input type="checkbox" id="enable-guida" name="guida_enabled">
+                                <span class="toggle-slider"></span>
+                            </label>
+                            <span><strong>Orion Maps</strong>: il navigatore dentro l'app, con le indicazioni a voce e il ricalcolo se la sala chiude una strada. Il volontario sceglie ogni volta fra Orion Maps e Google Maps. Funziona solo con i Percorsi sicuri accesi.</span>
+                        </div>
+                        <p style="margin: 15px 0 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">Il server scarica da OpenStreetMap le strade del territorio una volta al mese e le distribuisce ai telefoni. Quale territorio si sceglie più sopra, in <a href="#sez-piano">Livelli del piano</a>. Spenti, l'app apre il navigatore con il controllo di sempre. Serve una versione dell'app che conosce i percorsi; prima di accenderli aggiornate la valutazione d'impatto (DPIA) e l'informativa.</p>
+                    </div>
+                </div>
+            </div>
             </div>
             </div>
         </main>
@@ -717,6 +790,8 @@
     <script src="/js/admin-privacy.js" defer></script>
     <script src="/vendor/togeojson/togeojson.umd.js"></script>
     <script src="/js/admin-mappa-piano.js" defer></script>
+    <script src="/vendor/geoman/leaflet-geoman.min.js" defer></script>
+    <script src="/js/admin-strade.js" defer></script>
 
 </body>
 </html>

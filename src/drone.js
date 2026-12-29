@@ -98,7 +98,7 @@ const conSquadraEPilota = ({ pilota_id, pilota_username, pilota_nome, squadra_id
     squadra: squadra_id ? { id: squadra_id, nome_radio: squadra_nome_radio, nome: squadra_nome } : null
 });
 
-// Dall'app la sala (chi apre le emergenze, la squadra COC) e i caposquadra vedono ogni drone; gli altri solo quello della
+// Dall'app la sala (chi apre le emergenze, la squadra Sala operativa) e i caposquadra vedono ogni drone; gli altri solo quello della
 // loro squadra. Dal web resta com'è: il centro operativo lo apre ogni interno.
 async function chiVedeDallApp(req) {
     const { rows } = await pool.query(
@@ -120,7 +120,7 @@ async function leggiPilotaESquadra(corpo) {
         pilota = (await pool.query('SELECT id FROM users WHERE username = $1', [String(corpo.pilota).trim().toLowerCase()])).rows[0]?.id ?? NaN;
         if (Number.isNaN(pilota)) return { errore: 'Il pilota indicato non c\'è.' };
     }
-    if (pilota !== null && !(await pool.query('SELECT 1 FROM users WHERE id = $1 AND is_active', [pilota])).rowCount) return { errore: 'Il pilota indicato non c\'è o è sospeso.' };
+    if (pilota !== null && !(await pool.query('SELECT 1 FROM users WHERE id = $1 AND is_active AND NOT dispositivo', [pilota])).rowCount) return { errore: 'Il pilota indicato non c\'è o è sospeso.' };
     if (pilota === null && squadra !== null && !(await pool.query('SELECT 1 FROM squadre WHERE id = $1', [squadra])).rowCount) return { errore: 'La squadra indicata non c\'è.' };
     return { pilota, squadra: pilota === null ? squadra : null };
 }
@@ -297,6 +297,13 @@ async function emergenzaDel(inizio) {
     return rows[0]?.id ?? null;
 }
 
+async function scarta(origine, info, motivo, drone) {
+    await fs.promises.rm(origine, { force: true });
+    // Il nome della cartella è la chiave di trasmissione: nel registro va solo un pezzo della sua impronta.
+    logger.warn(`[Drone] Registrazione ${path.basename(origine)} scartata (${motivo}, drone ${drone}, ${info.size} byte).`);
+    registraAudit(null, 'drone.registrazione_scartata', { dettagli: { file: path.basename(origine), motivo, drone, byte: info.size } });
+}
+
 async function raccogliDa(radice) {
     const { riposoMs } = impostazione();
     let cartelle;
@@ -313,12 +320,12 @@ async function raccogliDa(radice) {
                 const info = await fs.promises.stat(origine);
                 if (Date.now() - info.mtimeMs < riposoMs) continue;
                 // Una chiave che ORION non conosce più (emergenza eliminata): la registrazione non ha dove andare.
-                if (!chiave) { await fs.promises.rm(origine, { force: true }); continue; }
+                if (!chiave) { await scarta(origine, info, 'chiave sconosciuta', impronta(c.name).slice(0, 12)); continue; }
                 const m = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})/.exec(nome);
                 const inizio = m ? new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`) : new Date(info.birthtimeMs || info.mtimeMs);
                 const emergenza = chiave.emergency_id ?? await emergenzaDel(inizio);
                 // Una chiave fissa che ha registrato in un'emergenza poi eliminata: come sopra.
-                if (!emergenza) { await fs.promises.rm(origine, { force: true }); continue; }
+                if (!emergenza) { await scarta(origine, info, 'nessuna emergenza a quell\'ora', chiave.nome); continue; }
                 const destDir = path.join(CARTELLA, String(emergenza));
                 await fs.promises.mkdir(destDir, { recursive: true });
                 const destinazione = path.join(destDir, `${crypto.randomUUID()}.mp4`);

@@ -8,8 +8,11 @@ import { beniInCarico } from './magazzino.js';
 const DECISIONI_BENI = ['rientrata', 'persa', 'da_recuperare'];
 
 export async function sistemaBeniInCarico(client, req, tipo, id, decisioni) {
+    const prima = await beniInCarico(client, tipo, id);
+    if (prima.length === 0) return { sistemati: [] };
+    await magazzino.bloccaBeni(client, prima.map(b => b.bene_id));
+    // Riletto col lucchetto: nel frattempo qualcosa può essere rientrato.
     const inCarico = await beniInCarico(client, tipo, id);
-    if (inCarico.length === 0) return { sistemati: [] };
 
     const scelte = new Map(
         (Array.isArray(decisioni) ? decisioni : [])

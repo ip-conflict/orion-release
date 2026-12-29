@@ -31,10 +31,11 @@ export class MotoreVoce {
         this.configCodifica = null;
         this.coda = [];
         this.attuale = null;
+        // Il riascolto messo in pausa: resta fuori dalla coda finché non si riprende.
+        this.inPausa = null;
         this.sorgenti = [];
         this.fineProgrammata = 0;
         this.sospeso = false;
-        this.allarmeAttivo = null;
         this.alCambio = () => {};
         this.allaFine = () => {};
         this.allInizio = () => {};
@@ -160,24 +161,6 @@ export class MotoreVoce {
         o.stop(inizio + durata + 0.02);
     }
 
-    // L'allarme dell'emergenza non segue il volume della voce: va sentito comunque.
-    allarme(acceso, ogniMs = 1200) {
-        if (!acceso || this.allarmeOgni !== ogniMs) {
-            clearInterval(this.allarmeAttivo);
-            this.allarmeAttivo = null;
-            this.allarmeOgni = null;
-        }
-        if (!acceso || this.allarmeAttivo || !this.attivo) return;
-        this.allarmeOgni = ogniMs;
-        const suona = () => {
-            const t = this.ctx.currentTime + 0.01;
-            this.nota(950, t, 0.25, 0.35, this.ctx.destination);
-            this.nota(650, t + 0.3, 0.25, 0.35, this.ctx.destination);
-        };
-        suona();
-        this.allarmeAttivo = setInterval(suona, ogniMs);
-    }
-
     // Un messaggio da ascoltare: arriva a pezzi in diretta, oppure intero da un file.
     nuovo(meta, { inDiretta = false } = {}) {
         const voce = { meta, id: meta.id, pcm: [], finito: !inDiretta, inDiretta, arrivatoIl: Date.now(), prossimo: 0, programmati: [], tempo: 0 };
@@ -216,7 +199,11 @@ export class MotoreVoce {
         if (!risposta.ok) throw new Error(`Audio non disponibile (errore ${risposta.status}).`);
         await this.attiva();
         const buffer = await this.ctx.decodeAudioData(await risposta.arrayBuffer());
-        voce.pcm = [{ pcm: buffer.getChannelData(0), frequenza: buffer.sampleRate }];
+        // A pezzi di un quarto di secondo: pausa e barra di avanzamento ripartono da lì, non dall'inizio.
+        const tutto = buffer.getChannelData(0);
+        const pezzo = Math.round(buffer.sampleRate / 4);
+        voce.pcm = [];
+        for (let i = 0; i < tutto.length; i += pezzo) voce.pcm.push({ pcm: tutto.subarray(i, i + pezzo), frequenza: buffer.sampleRate });
         voce.prossimo = 0;
         voce.finito = true;
     }
@@ -245,6 +232,65 @@ export class MotoreVoce {
         this.coda = this.coda.filter(v => v !== voce);
         if (this.attuale) this.ferma({ rimetti: true });
         this.coda.unshift(voce);
+        this.alCambio();
+    }
+
+    // Pausa del messaggio che suona: riparte da dove era con riprendi(). Un altro in pausa si lascia.
+    pausa() {
+        const voce = this.attuale;
+        if (!voce) return;
+        this.ferma({ rimetti: false });
+        this.inPausa = voce;
+        this.alCambio();
+    }
+
+    riprendi() {
+        const voce = this.inPausa;
+        if (!voce) return;
+        this.inPausa = null;
+        voce.senzaApertura = true;
+        this.coda = this.coda.filter(v => v !== voce);
+        if (this.attuale) this.ferma({ rimetti: true });
+        this.coda.unshift(voce);
+        this.alCambio();
+    }
+
+    // Secondi ascoltati e durata del messaggio che suona o è in pausa.
+    avanzamento() {
+        const voce = this.attuale || this.inPausa;
+        if (!voce) return null;
+        const durata = (fino) => voce.pcm.slice(0, fino).reduce((t, p) => t + p.pcm.length / p.frequenza, 0);
+        const totale = durata(voce.pcm.length);
+        const adesso = this.ctx?.currentTime ?? 0;
+        const inCorso = voce === this.attuale ? voce.programmati.find(p => p.fine > adesso) : null;
+        if (!inCorso) return { fatto: Math.min(durata(voce.prossimo), totale), totale };
+        const lungo = voce.pcm[inCorso.indice].pcm.length / voce.pcm[inCorso.indice].frequenza;
+        return { fatto: durata(inCorso.indice) + Math.min(Math.max(adesso - (inCorso.fine - lungo), 0), lungo), totale };
+    }
+
+    // Solo per un messaggio già tutto qui: in diretta il resto non è ancora arrivato.
+    salta(frazione) {
+        const voce = this.attuale || this.inPausa;
+        if (!voce?.finito || !voce.pcm.length) return;
+        const totale = voce.pcm.reduce((t, p) => t + p.pcm.length / p.frequenza, 0);
+        let resta = Math.min(Math.max(frazione, 0), 1) * totale;
+        let indice = 0;
+        while (indice < voce.pcm.length - 1 && resta >= voce.pcm[indice].pcm.length / voce.pcm[indice].frequenza) {
+            resta -= voce.pcm[indice].pcm.length / voce.pcm[indice].frequenza;
+            indice++;
+        }
+        if (voce === this.attuale) {
+            this.ferma({ rimetti: true });
+            voce.senzaApertura = true;
+        }
+        voce.prossimo = indice;
+        this.alCambio();
+    }
+
+    // Stop: il messaggio che suona (o quello in pausa) si chiude; resta nello storico da riascoltare.
+    stop() {
+        this.inPausa = null;
+        if (this.attuale) this.ferma({ rimetti: false });
         this.alCambio();
     }
 
@@ -296,7 +342,8 @@ export class MotoreVoce {
             this.attuale = voce;
             voce.uscita = this.uscitaPer(voce);
             voce.inDirettaAllInizio = voce.inDiretta && !voce.finito;
-            this.tono('apertura');
+            if (!voce.senzaApertura) this.tono('apertura');
+            voce.senzaApertura = false;
             this.fineProgrammata = adesso + BUFFER_INIZIALE_S;
             this.allInizio(voce);
             this.alCambio();

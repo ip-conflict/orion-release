@@ -49,3 +49,4 @@
 .mfa-telefoni li .dispositivo-quando { display: block; font-size: 0.85em; color: var(--text-muted, #6c757d); }
 .riga-avvisi-sala { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; cursor: pointer; }
 .riga-avvisi-sala input { margin-top: 4px; }
+.qr-app { display: inline-block; background: #fff; padding: 12px; border-radius: 8px; border: 1px solid #ddd; margin: 0 0 1rem; }

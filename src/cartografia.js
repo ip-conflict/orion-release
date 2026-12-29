@@ -6,6 +6,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { richiedePermesso } from './permessi.js';
 import { RADICE_DATI } from './percorsi.js';
+import { FORMATI, leggiMbtilesInDisparte, moduloSqlite } from './mbtiles.js';
 
 export const CARTELLA_CARTOGRAFIA = process.env.ORION_CARTOGRAFIA_DIR || path.join(RADICE_DATI, 'protected_uploads', 'cartografia');
 const FILE = () => path.join(CARTELLA_CARTOGRAFIA, 'territorio.mbtiles');
@@ -13,79 +14,7 @@ const INFO = () => path.join(CARTELLA_CARTOGRAFIA, 'territorio.json');
 
 const PEZZO_MASSIMO = 32 * 1024 * 1024;
 const DIMENSIONE_MASSIMA = Number(process.env.ORION_CARTOGRAFIA_MAX_MB || 4096) * 1024 * 1024;
-const FORMATI = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
 const CARICAMENTO_SCADE_MS = 6 * 3600 * 1000;
-
-let sqlite = null;
-async function moduloSqlite() {
-    if (sqlite) return sqlite;
-    try {
-        sqlite = await import('node:sqlite');
-    } catch {
-        sqlite = false;
-    }
-    return sqlite;
-}
-
-// Solo raster: i tasselli vettoriali servirebbero un motore di stile.
-export async function leggiMbtiles(file) {
-    const modulo = await moduloSqlite();
-    if (!modulo) throw new Error('Questo server non sa leggere i file MBTiles: serve Node.js 22.13 o più recente.');
-    const testa = Buffer.alloc(16);
-    const fd = fs.openSync(file, 'r');
-    try { fs.readSync(fd, testa, 0, 16, 0); } finally { fs.closeSync(fd); }
-    if (testa.toString('latin1') !== 'SQLite format 3\u0000') {
-        throw new Error('Il file non è un MBTiles leggibile (non è un database SQLite).');
-    }
-    let db;
-    try {
-        db = new modulo.DatabaseSync(file, { readOnly: true });
-    } catch {
-        throw new Error('Il file non è un MBTiles leggibile (non è un database SQLite).');
-    }
-    try {
-        const tabelle = db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','view')").all().map(r => r.name);
-        if (!tabelle.includes('tiles') || !tabelle.includes('metadata')) {
-            throw new Error('Il file non è un MBTiles: mancano le tabelle "tiles" e "metadata".');
-        }
-        const meta = Object.fromEntries(db.prepare('SELECT name, value FROM metadata').all().map(r => [String(r.name).toLowerCase(), r.value]));
-        let formato = String(meta.format || '').toLowerCase();
-        const primo = db.prepare('SELECT tile_data FROM tiles LIMIT 1').get();
-        if (!primo) throw new Error('Il file non contiene tasselli.');
-        if (!formato) formato = formatoDai(primo.tile_data);
-        if (formato === 'pbf' || formato === 'mvt') {
-            throw new Error('Il file contiene tasselli vettoriali (pbf): servono tasselli raster, PNG, JPG o WEBP. In QGIS: "Genera tasselli raster XYZ (MBTiles)".');
-        }
-        if (!FORMATI[formato]) throw new Error(`Formato dei tasselli non gestito: "${formato || 'sconosciuto'}". Servono PNG, JPG o WEBP.`);
-        const zoom = db.prepare('SELECT MIN(zoom_level) AS minimo, MAX(zoom_level) AS massimo, COUNT(*) AS quanti FROM tiles').get();
-        let limiti = null;
-        if (meta.bounds) {
-            const b = String(meta.bounds).split(',').map(Number);
-            if (b.length === 4 && b.every(Number.isFinite)) limiti = b; // ovest, sud, est, nord
-        }
-        return {
-            nome: meta.name || null,
-            descrizione: meta.description || null,
-            attribuzione: meta.attribution || null,
-            formato,
-            zoom_minimo: Number(zoom.minimo),
-            zoom_massimo: Number(zoom.massimo),
-            tasselli: Number(zoom.quanti),
-            limiti
-        };
-    } finally {
-        db.close();
-    }
-}
-
-function formatoDai(byte) {
-    if (!byte || byte.length < 4) return '';
-    if (byte[0] === 0x89 && byte[1] === 0x50) return 'png';
-    if (byte[0] === 0xff && byte[1] === 0xd8) return 'jpg';
-    if (byte[0] === 0x52 && byte[1] === 0x49 && byte[8] === 0x57) return 'webp';
-    if (byte[0] === 0x1f && byte[1] === 0x8b) return 'pbf';
-    return '';
-}
 
 export function registraRotteCartografia(app, { logger, registraAudit }) {
     let db = null;        // il file aperto, per servire i tasselli
@@ -117,6 +46,16 @@ export function registraRotteCartografia(app, { logger, registraAudit }) {
         info = null;
     }
     apri();
+    togliCaricamentiInterrotti();
+
+    // I caricamenti in corso stanno in memoria: dopo un riavvio i loro pezzi non li riprende più nessuno.
+    function togliCaricamentiInterrotti() {
+        let nomi;
+        try { nomi = fs.readdirSync(CARTELLA_CARTOGRAFIA); } catch { return; }
+        for (const nome of nomi) {
+            if (/^caricamento-[0-9a-f-]{36}\.part$/.test(nome)) fs.rmSync(path.join(CARTELLA_CARTOGRAFIA, nome), { force: true });
+        }
+    }
 
     setInterval(() => {
         const ora = Date.now();
@@ -202,7 +141,7 @@ export function registraRotteCartografia(app, { logger, registraAudit }) {
         caricamenti.delete(id);
         let letto;
         try {
-            letto = await leggiMbtiles(c.file);
+            letto = await leggiMbtilesInDisparte(c.file);
         } catch (e) {
             fs.rm(c.file, { force: true }, () => {});
             return res.status(400).json({ message: e.message });

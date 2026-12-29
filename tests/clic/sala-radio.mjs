@@ -184,18 +184,18 @@ try {
         mario.ws.send(JSON.stringify({ t: 'fine', uuid, pacchetti: veri.length }));
         return uuid;
     })();
-    await p.waitForSelector('#sr-ti-parla.sr-sos #sr-prendo', { timeout: 10000 }).catch(() => {});
-    controlla('un SOS prende la striscia in alto, rossa, con "Prendo in carico"', /SOS/.test(await p.textContent('#sr-ti-parla'))
-        && (await p.textContent('#sr-ti-parla')).includes(persone.Mario.nome) && await p.locator(`#sr-squadre [data-canale="squadra:${prima.id}"].sr-con-sos`).count() === 1);
+    await p.waitForSelector('.sos-nuovo .sos-prendo', { timeout: 10000 }).catch(() => {});
+    controlla('un SOS apre la fascia rossa in alto, con mappa, diario e "Prendo in carico"', await p.isVisible('.sos-mappa') && /SOS mandato/.test(await p.textContent('.sos-diario'))
+        && (await p.textContent('#sos-fasce')).includes(persone.Mario.nome) && await p.locator(`#sr-squadre [data-canale="squadra:${prima.id}"].sr-con-sos`).count() === 1);
     await p.screenshot({ path: `${CARTELLA_FOTO}/sr-sos.png` });
     const uuidSos = await sos;
-    await p.click('#sr-prendo');
+    await p.click('.sos-prendo');
     controlla('presa in carico, chi l\'ha mandato lo sa sul telefono', !!(await mario.aspetta(m => m.t === 'presa_in_carico' && m.uuid === uuidSos)));
-    await p.waitForSelector('.sr-sos-preso button', { timeout: 8000 }).catch(() => {});
-    controlla('resta in alto finché chi l\'ha preso non lo chiude', /preso in carico da/.test(await p.textContent('#sr-sos-presi')) && !/Prendo in carico/.test(await p.textContent('#sr-ti-parla')));
-    await p.click('.sr-sos-preso button');
-    await p.waitForFunction(() => !document.querySelector('.sr-sos-preso'), null, { timeout: 8000 }).catch(() => {});
-    controlla('chiuso con una nota, sparisce', await p.locator('.sr-sos-preso').count() === 0);
+    await p.waitForSelector('.sos-preso .sos-chiudi', { timeout: 8000 }).catch(() => {});
+    controlla('resta in alto finché chi l\'ha preso non lo chiude', /lo segue/.test(await p.textContent('#sos-fasce')) && !/Prendo in carico/.test(await p.textContent('#sos-fasce')));
+    await p.click('.sos-chiudi');
+    await p.waitForFunction(() => !document.querySelector('.sos-carta'), null, { timeout: 8000 }).catch(() => {});
+    controlla('chiuso con una nota, sparisce', await p.locator('.sos-carta').count() === 0);
 
     canaliSquadraDiPrima = (await api(admin, '/api/branding/settings/full')).corpo?.voce_canali_squadra ?? '';
     await api(admin, '/api/branding/settings', { method: 'PUT', body: { voce_canali_squadra: 'false' } });

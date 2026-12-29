@@ -415,6 +415,8 @@ export function registraRotteDocumenti(app, { emergenzaAttiva }) {
         const bene = parseInt(req.body?.bene_id, 10);
         if (!Number.isInteger(id) || !Number.isInteger(bene)) return res.status(400).json({ message: 'Documento o bene non validi.' });
         try {
+            const documento = await leggiDocumento(id);
+            if (!documento || !puoVedere(req, documento, !!emergenzaAttiva())) return res.status(404).json({ message: 'Documento o bene inesistenti.' });
             const collegati = await collegaBeni(pool, id, bene, req.body?.simili === true);
             if (!collegati.length) return res.status(404).json({ message: 'Documento o bene inesistenti.' });
             registraAudit(req, 'documento.collegato', { tipo: 'documento', id, dettagli: { bene_id: bene, beni: collegati.length } });
@@ -473,6 +475,8 @@ export function registraRotteDocumenti(app, { emergenzaAttiva }) {
         const bene = parseInt(req.params.beneId, 10);
         if (!Number.isInteger(id) || !Number.isInteger(bene)) return res.status(400).json({ message: 'Documento o bene non validi.' });
         try {
+            const documento = await leggiDocumento(id);
+            if (!documento || !puoVedere(req, documento, !!emergenzaAttiva())) return res.status(404).json({ message: 'Documento non trovato.' });
             await pool.query('DELETE FROM documenti_beni WHERE documento_id = $1 AND bene_id = $2', [id, bene]);
             registraAudit(req, 'documento.scollegato', { tipo: 'documento', id, dettagli: { bene_id: bene } });
             res.json(await leggiDocumento(id));

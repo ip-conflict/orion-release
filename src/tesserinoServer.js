@@ -85,7 +85,7 @@ async function impostazioni() {
 export async function pdfTesserino(userId) {
     const r = await pool.query(
         `SELECT id, nome, cognome, codice_fiscale, photo_url, public_token FROM users
-          WHERE id = $1 AND eliminato_il IS NULL`, [userId]);
+          WHERE id = $1 AND eliminato_il IS NULL AND NOT dispositivo`, [userId]);
     const utente = r.rows[0];
     if (!utente) return null;
     const imp = await impostazioni();

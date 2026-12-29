@@ -1,7 +1,6 @@
 // Verifica in due passaggi: telefono collegato (telefoniChiave.js) o codici TOTP (RFC 6238),
 // con i codici di riserva. Vedi il manuale tecnico.
 
-import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import logger from './logger.js';
 import { registraAudit } from './audit.js';
@@ -11,6 +10,7 @@ import { ChiaveNonDisponibile, cifraTesto, decifraTesto } from './cifratura.js';
 import { pool } from './db.js';
 import { ALFABETO_RECUPERO } from './formatoCifrato.js';
 import { passwordLimiter } from './middleware/rateLimiters.js';
+import { confermaPassword } from './passwordDiConferma.js';
 import { sendEmailUtility } from './email.js';
 import { azzeraCodiciSbagliati, codiceSbagliato, iniziaCodice, messaggioAttesa } from './tentativiAccesso.js';
 
@@ -137,7 +137,7 @@ export function avvisaVerificaCambiata(utente, cosa, { daAmministratore = null }
 export async function leggiUtente(userId) {
     const r = await pool.query(
         `SELECT u.id, u.username, u.nome, u.email, u.role, u.password, COALESCE(u.is_active, true) AS is_active, u.temporaneo,
-                u.mfa_attiva, u.mfa_segreto, u.mfa_attivata_il,
+                u.mfa_attiva, u.mfa_segreto, u.mfa_attivata_il, (EXTRACT(EPOCH FROM u.sessioni_valide_dal) * 1000)::bigint AS valide_dal,
                 (SELECT count(*)::int FROM telefoni_chiave WHERE user_id = u.id) AS telefoni,
                 ARRAY(SELECT ruolo::text FROM utenti_ruoli WHERE user_id = u.id) AS ruoli
            FROM users u WHERE u.id = $1`, [userId]);
@@ -223,6 +223,17 @@ export function sfidaValida(id) {
 
 export const chiudiSfida = (id) => sfide.delete(id);
 
+export const SFIDA_CADUTA = { message: "Nel frattempo il tuo accesso è cambiato: rifai l'accesso con la password.", sfida_scaduta: true };
+
+// La sfida prova la password di quando è nata: se poi le sessioni si sono chiuse (password cambiata, telefono
+// perso) o la verifica è già stata attivata da qualcun altro, non apre e non riscrive più niente.
+export function sfidaCaduta(id, sfida, utente) {
+    const superata = utente.valide_dal != null && sfida.nata < Number(utente.valide_dal);
+    if (!superata && !(sfida.tipo === 'attivazione' && utente.mfa_attiva)) return false;
+    sfide.delete(id);
+    return true;
+}
+
 // Conta ogni tentativo, con qualunque secondo fattore.
 export function troppiTentativi(id, sfida) {
     if (++sfida.tentativi <= MAX_TENTATIVI) return false;
@@ -234,7 +245,7 @@ function nuovaSfida(dati) {
     pulisci(sfide);
     if (sfide.size >= MAX_SFIDE) sfide.delete(sfide.keys().next().value);
     const id = crypto.randomBytes(24).toString('base64url');
-    sfide.set(id, { ...dati, scade: Date.now() + DURATA_SFIDA, tentativi: 0 });
+    sfide.set(id, { ...dati, nata: Date.now(), scade: Date.now() + DURATA_SFIDA, tentativi: 0 });
     return id;
 }
 
@@ -275,14 +286,15 @@ const rispostaAccesso = async (utente, { token, principale, ruoliUtente }, extra
 });
 
 async function promuoviRinnovo(req, sfida, utente) {
-    if (!sfida.rinnovo) return;
-    const r = await pool.query('UPDATE token_rinnovo SET mfa = true WHERE impronta = $1 AND user_id = $2', [sfida.rinnovo, utente.id]);
+    if (!sfida.rinnovo) return null;
+    const r = await pool.query('UPDATE token_rinnovo SET mfa = true WHERE impronta = $1 AND user_id = $2 RETURNING id', [sfida.rinnovo, utente.id]);
     if (r.rowCount) registraAudit(req, 'sessione.rinnovo_verificato', { tipo: 'utente', id: utente.id });
+    return r.rows[0]?.id ?? null;
 }
 
 export async function accessoVerificato(req, res, sfida, utente, extra = {}, { telefono = null } = {}) {
-    await promuoviRinnovo(req, sfida, utente);
-    const sessione = emettiSessione(res, utente, utente.ruoli, { mfa: true, via: sfida.rinnovo ? 'rinnovo' : null, telefono });
+    const rinnovo = await promuoviRinnovo(req, sfida, utente);
+    const sessione = emettiSessione(res, utente, utente.ruoli, { mfa: true, via: sfida.rinnovo ? 'rinnovo' : null, telefono, rinnovo });
     return res.json(await rispostaAccesso(utente, sessione, extra));
 }
 
@@ -320,6 +332,7 @@ export function registraRotteMfaPubbliche(app) {
                 sfide.delete(id);
                 return res.status(403).json({ message: 'Il tuo account è sospeso. Contatta la segreteria.' });
             }
+            if (sfidaCaduta(id, sfida, utente)) return res.status(401).json(SFIDA_CADUTA);
             req.user = { id: utente.id, username: utente.username };
 
             if (sfida.tipo === 'attivazione') {
@@ -364,10 +377,6 @@ export function registraRotteMfaPubbliche(app) {
     });
 }
 
-async function passwordGiusta(utente, password) {
-    return typeof password === 'string' && password.length > 0 && !!utente.password && bcrypt.compare(password, utente.password);
-}
-
 export function registraRotteMfa(app) {
     app.get('/api/mfa', async (req, res) => {
         try {
@@ -392,7 +401,7 @@ export function registraRotteMfa(app) {
         if (req.user.temporaneo) return res.status(403).json({ message: 'Gli accessi temporanei non usano la verifica in due passaggi.' });
         try {
             const u = await leggiUtente(req.user.id);
-            if (!(await passwordGiusta(u, req.body?.password))) return res.status(403).json({ message: 'Password non corretta.' });
+            if (!await confermaPassword(req, res, req.body?.password)) return;
             pulisci(inPreparazione);
             const segreto = crypto.randomBytes(20);
             inPreparazione.set(u.id, { segreto, scade: Date.now() + DURATA_PREPARAZIONE });
@@ -440,7 +449,7 @@ export function registraRotteMfa(app) {
         try {
             const u = await leggiUtente(req.user.id);
             if (!u.mfa_attiva) return res.status(409).json({ message: 'La verifica in due passaggi non è attiva.' });
-            if (!(await passwordGiusta(u, req.body?.password))) return res.status(403).json({ message: 'Password non corretta.' });
+            if (!await confermaPassword(req, res, req.body?.password)) return;
             const codici = await nuoviCodiciRiserva(pool, u.id);
             registraAudit(req, 'mfa.codici_rigenerati', { tipo: 'utente', id: u.id });
             avvisaVerificaCambiata(u, 'codici_rigenerati');
@@ -458,7 +467,7 @@ export function registraRotteMfa(app) {
         try {
             const u = await leggiUtente(req.user.id);
             if (!u.mfa_attiva) return res.status(409).json({ message: 'La verifica in due passaggi non è attiva.' });
-            if (!(await passwordGiusta(u, req.body?.password))) return res.status(403).json({ message: 'Password non corretta.' });
+            if (!await confermaPassword(req, res, req.body?.password)) return;
             await togli(u.id);
             registraAudit(req, 'mfa.disattivata', { tipo: 'utente', id: u.id });
             avvisaVerificaCambiata(u, 'disattivata');

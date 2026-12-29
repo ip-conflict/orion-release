@@ -18,6 +18,7 @@
         ['sidebar-calendario', '/calendario.html', 'fa-calendar-days', 'Calendario', (m) => m.attivita && !esterno()],
         ['sidebar-simulazioni', '/simulazioni.html', 'fa-clapperboard', 'Simulazioni', (m) => m.attivita && !esterno() && puo('gruppo.attivita')],
         ['sidebar-canali-radio', '/canali-radio.html', 'fa-tower-broadcast', 'Canali radio', (m) => m.canaliRadio],
+        ['sidebar-dispositivi-radio', '/dispositivi-radio.html', 'fa-walkie-talkie', 'Dispositivi radio', (m) => m.voce && !esterno() && puo('voce.sala', 'emergenze.apertura')],
         ['sidebar-documenti', '/documenti.html', 'fa-book', 'Documenti', () => true],
         ['sidebar-users', '/admin/admin.html', 'fa-users', 'Utenti', () => puo('volontari.anagrafica')],
         ['sidebar-archive', '/admin/archive.html', 'fa-archive', 'Archivio emergenze', () => puo('emergenze.archivio')],

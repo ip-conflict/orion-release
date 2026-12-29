@@ -31,3 +31,12 @@
 }
 .cr-campi input[type="text"] { min-width: 240px; }
 .cr-azioni select { min-width: 220px; }
+.dr-caselle { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0; }
+.dr-caselle label { display: flex; align-items: center; gap: 6px; }
+.dr-caselle .cr-nota { margin: 0; }
+.dr-qr { max-width: 420px; border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; background: var(--surface-color); color: var(--text-color); }
+.dr-qr-immagine { display: flex; justify-content: center; background: #fff; padding: 14px; border-radius: 8px; margin: 10px 0; }
+.dr-a-mano { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: baseline; margin: 8px 0; }
+.dr-a-mano dt { color: var(--text-muted); }
+.dr-a-mano dd { margin: 0; overflow-wrap: anywhere; }
+.dr-codice { font-family: monospace; font-size: 1.6rem; font-weight: 700; letter-spacing: 0.08em; }

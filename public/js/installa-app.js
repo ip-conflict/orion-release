@@ -12,7 +12,9 @@
                 ? "Torna in questa pagina e tocca «Apri nell'app»: entri senza password."
                 : ultimo === 'attiva'
                     ? "Torna in questa pagina e tocca «Continua nell'app»."
-                    : `Apri Orion Mobile, scrivi l'indirizzo del server, ${server}, e accedi con il tuo nome utente e la tua password.`
+                    : ultimo === 'indirizzo'
+                        ? "Torna in questa pagina e tocca «Apri in Orion Mobile»: l'indirizzo si scrive da solo, poi accedi con il tuo nome utente e la tua password."
+                        : `Apri Orion Mobile, scrivi l'indirizzo del server, ${server}, e accedi con il tuo nome utente e la tua password.`
         ];
         const ol = document.createElement('ol');
         ol.className = 'passi-installa-app';

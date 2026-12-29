@@ -86,6 +86,9 @@ l'amministratore può aggiungere singoli permessi a una persona.
 | Foto del tesserino | La persona, l'anagrafica; chi inquadra il QR del tesserino, se i QR sono accesi | File cifrato; i QR si possono spegnere |
 | Visite, idoneità, corsi e certificati | La persona e chi ha il permesso sanitario (segreteria sanitaria, amministratori) | Certificati ed esito della visita cifrati, anche nel database; nell'app si aprono solo dopo impronta o PIN e non restano sul telefono; per chi li gestisce la verifica in due passaggi è obbligatoria |
 | Posizione delle squadre | Il centro operativo durante l'emergenza | Si tiene solo l'ultima posizione di ogni squadra, non il percorso, e si cancella alla chiusura dell'emergenza |
+| Percorso previsto di una squadra (Percorsi sicuri) | Chi vede già la posizione delle squadre, solo mentre la squadra è in viaggio | Arriva dal telefono di chi sceglie il navigatore, con il suo nome; se ne tiene uno solo per intervento, l'ultimo, e si cancella all'arrivo, al cambio di intervento e alla chiusura dell'emergenza |
+| Posizione letta da Orion Maps | Nessuno: resta nella memoria del telefono | Il telefono la legge ogni secondo solo mentre la guida è accesa, con una notifica fissa e il pulsante per fermarla; non si registra e non si manda, al server arriva solo il percorso ricalcolato |
+| Posizione di chi manda un SOS | La sala e la squadra di chi chiede aiuto, solo finché l'SOS è aperto; senza un'emergenza aperta, anche i coordinatori | È la persona a mandarlo, tenendo premuto due secondi; il telefono mostra una notifica fissa; il percorso serve a raggiungerla e si cancella alla chiusura |
 | Segnalazioni, interventi, diario di sala | Chi lavora all'emergenza; l'archivio solo a chi ha il permesso | Storico inalterabile |
 | Riprese del drone | Solo gli interni durante l'emergenza, poi chi ha il permesso dell'archivio; mai gli esterni | Il video resta sul server dell'associazione, senza servizi esterni; chiave per emergenza, valida fino alla chiusura, oppure chiave fissa di un drone dell'associazione, valida solo a emergenza aperta e revocabile dall'amministratore; la sala guarda passando da ORION, che controlla la sessione; file cifrati; ogni visione e scaricamento nel registro delle operazioni; cancellate con l'emergenza |
 | Messaggi vocali (Orion Voice) | Chi è sul canale: la squadra e la sala per i messaggi di squadra, tutti per gli avvisi; un esterno solo da quando è entrato; l'archivio solo a chi ha il permesso | Il microfono si accende solo tenendo premuto PARLA, nessun ascolto ambientale; file cifrati; ogni ascolto dall'archivio finisce nel registro delle operazioni; sul telefono l'audio vive solo per l'emergenza in corso; la trascrizione gira sul server e segue il messaggio (stessi permessi, cancellata con l'emergenza) |
@@ -114,8 +117,10 @@ telefono, e si cancellano all'uscita.
 | Telegram | Nel gruppo dell'associazione: il codice dell'emergenza, il titolo delle attività aperte, l'ora, i conteggi delle risposte. In privato, a chi collega il proprio account: le chiamate mirate e il titolo degli avvisi scelti nel profilo. Telegram sa chi preme quale tasto. Mai SOS, voce, posizioni, foto, dati sanitari, testo libero delle chiamate | Fornitore indipendente, scelto dall'associazione e dalle persone che si collegano | Facoltativo, spento di base; ogni persona decide se collegarsi |
 | Servizi di mappa (OpenStreetMap, ArcGIS per il satellitare) | Le zone di mappa visualizzate e l'indirizzo IP di chi guarda, in sala e dalla mappa dell'app | Fornitori indipendenti | Sì per la mappa; la cartografia del territorio si può scaricare sul server |
 | Ricerca indirizzi (Photon, Nominatim) | Gli indirizzi scritti nella ricerca della mappa | Fornitori indipendenti | Sì per la ricerca |
-| Calcolo del percorso (OSRM) | Le coordinate di partenza e di arrivo di un percorso chiesto in sala, e dall'app la posizione del telefono e l'intervento quando si preme Naviga con strade chiuse o zone interdette sulla mappa | Fornitore indipendente | Facoltativo, solo quando si chiede il percorso |
+| Calcolo del percorso (OSRM) | Le coordinate di partenza e di arrivo di un percorso chiesto in sala, e dall'app la posizione del telefono e l'intervento quando si preme Naviga con strade chiuse o zone interdette sulla mappa; con i Percorsi sicuri l'app calcola da sé e lo chiede solo se non ha ancora le strade | Fornitore indipendente | Facoltativo, solo quando si chiede il percorso |
+| Navigatore scelto sul telefono (Google Maps o un altro) | La destinazione e, con i Percorsi sicuri, fino a nove punti di passaggio; la posizione la legge il navigatore dal telefono | Fornitore indipendente | Facoltativo: lo apre la persona premendo Naviga; con Orion Maps acceso può scegliere quello, che non manda nulla a fornitori esterni |
 | Radar della pioggia e fulmini (Dipartimento della Protezione Civile, archivio su Amazon S3) | Le zone di mappa visualizzate coi livelli accesi e l'indirizzo IP di chi guarda, in sala e dalla mappa dell'app | Fornitore indipendente | Facoltativo, solo coi livelli accesi |
+| Strade del territorio (Overpass, OpenStreetMap) | Nessun dato personale: il server chiede le strade della zona scelta, senza nominare l'associazione; si vedono la zona e l'indirizzo IP del server | Nessuno | Facoltativo, solo con i Percorsi sicuri |
 | GitHub | Nessun dato personale: il server controlla se c'è una versione nuova | Nessuno | Facoltativo |
 | Bollettino di allerta DPC | Nessun dato personale | Nessuno | Facoltativo |
 
@@ -132,6 +137,8 @@ accettabile o se servono alternative]
 | Visite e certificati scaduti | Restano nel fascicolo | [DA COMPILARE: per quanto tenerli] |
 | Emergenze, segnalazioni, diario, registro squadre | Restano nell'archivio, inalterabili | [DA COMPILARE: proposta, il tempo richiesto dalla documentazione di protezione civile] |
 | Ultima posizione di ogni squadra | Si cancella alla chiusura dell'emergenza | Confermare |
+| Percorso previsto di ogni squadra | Si cancella all'arrivo sul posto, al cambio di intervento e alla chiusura dell'emergenza | Confermare |
+| Percorso di chi manda un SOS | Si cancella quando l'SOS è chiuso, o alla chiusura dell'emergenza; restano chi, quando, chi l'ha seguito e la nota | Confermare |
 | Messaggi vocali | Restano con l'emergenza archiviata e si cancellano quando un amministratore la elimina; entrano nei backup | [DA COMPILARE: lo stesso tempo delle emergenze, oppure uno più breve] |
 | Registro delle operazioni (con indirizzo IP) | Non scade, finché non si imposta `ORION_REGISTRO_GIORNI`; allora le voci più vecchie escono ogni notte, e la catena d'integrità annota quali | [DA COMPILARE: proposta, 730 giorni] |
 | Notifiche | Lette 30 giorni, non lette 90 | Confermare |
@@ -147,7 +154,9 @@ accettabile o se servono alternative]
 
 **Minimizzazione.** La posizione si raccoglie solo durante un'emergenza aperta,
 solo da chi è in una squadra, e se ne tiene l'ultima per squadra, non lo
-storico dei movimenti. I dati sanitari non si tengono sul telefono. Gli esterni
+storico dei movimenti. Fa eccezione chi manda un SOS: finché è aperto, anche
+senza emergenza, si tiene il percorso della sola persona che ha chiesto aiuto, e
+si cancella alla chiusura. I dati sanitari non si tengono sul telefono. Gli esterni
 vedono solo quello che serve all'emergenza e il loro accesso finisce con essa.
 I QR dei tesserini si possono spegnere. [DA COMPILARE: indicare quali campi
 dell'anagrafica l'associazione usa davvero; quelli che non servono si lasciano

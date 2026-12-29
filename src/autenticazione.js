@@ -10,6 +10,67 @@ import { esenteDaPresaVisione, versioneInformativa } from './statoInformativa.js
 import { ORDINE_RUOLI, haPermesso, mfaRichiesta, permessiDi } from './permessi.js';
 import { leggiConfigSegreteria } from './configSegreteria.js';
 
+// Elenco chiuso: a emergenza aperta segnalazioni e posizioni le legge chiunque sia collegato, e un
+// dispositivo radio può restare in mano a chi non è del gruppo.
+const ROTTE_DEI_DISPOSITIVI = [
+    ['GET', /^\/api\/app\/contesto$/],
+    ['POST', /^\/api\/voce\/token$/],
+    ['GET', /^\/api\/voce\/(stato|messaggi)$/],
+    ['GET', /^\/api\/voce\/messaggi\/\d+\/audio$/],
+    ['POST', /^\/api\/voce\/messaggi\/\d+\/ascolto$/],
+    ['POST', /^\/logout$/]
+];
+
+// Elenco chiuso anche qui: niente dati personali, documenti e uffici, e niente che faccia nascere un accesso più lungo.
+const ROTTE_DI_SERVIZIO = [
+    ['GET', /^\/api\/app\/contesto$/],
+    ['POST', /^\/api\/voce\/token$/],
+    ['GET', /^\/api\/voce\/(stato|messaggi)$/],
+    ['PUT', /^\/api\/voce\/mio-stato$/],
+    ['GET', /^\/api\/voce\/messaggi\/\d+\/audio$/],
+    ['POST', /^\/api\/voce\/messaggi\/\d+\/ascolto$/],
+    ['GET', /^\/api\/sos$/],
+    ['POST', /^\/api\/sos$/],
+    ['POST', /^\/api\/sos\/\d+\/(posizione|annulla)$/],
+    ['POST', /^\/api\/location$/],
+    ['GET', /^\/api\/reports(\/\d+)?$/],
+    ['POST', /^\/api\/reports\/\d+\/(updates|images|teams\/\d+\/stato)$/],
+    ['PUT', /^\/api\/reports\/\d+\/coordinates$/],
+    ['GET', /^\/uploads\/[^/]+$/],
+    ['PUT', /^\/api\/squadre\/\d+\/percorso$/],
+    ['GET', /^\/api\/mappa\/(elementi|strade|strade\/file|cartografia)$/],
+    ['GET', /^\/api\/mappa\/cartografia\/\d+\/\d+\/\d+$/],
+    ['GET', /^\/api\/notifiche$/],
+    ['POST', /^\/api\/notifiche\/lette$/],
+    ['POST', /^\/logout$/]
+];
+const concessa = (rotte, req) => {
+    const percorso = `${req.baseUrl || ''}${req.path}`;
+    return rotte.some(([metodo, forma]) => metodo === req.method && forma.test(percorso));
+};
+
+export const GIORNI_DI_SERVIZIO = 14;
+export const diServizio = (utente) => utente?.via === 'servizio';
+
+// La sessione di servizio vale finché vale ciò che la giustifica: la chiave del telefono, un accesso completo
+// recente e il posto in una squadra. Si rilegge a ogni richiesta; che l'emergenza sia aperta lo dice activeEmergency.
+export const sqlServizioValido = (chiave, utente) => `(
+    EXISTS (SELECT 1 FROM chiavi_servizio k WHERE k.id = ${chiave} AND k.user_id = ${utente}
+               AND k.verificata_il > NOW() - INTERVAL '${GIORNI_DI_SERVIZIO} days')
+    AND EXISTS (SELECT 1 FROM squadra_membri m JOIN squadre s ON s.id = m.squadra_id JOIN users mu ON mu.username = m.username
+                 WHERE mu.id = ${utente} AND NOT s.coc))`;
+
+// Una sessione si revoca per sé stessa, per il suo jti o per il token dell'impronta da cui è nata: chi
+// scollega un telefono non ha in mano i token di sessione che quel telefono sta usando. Il token intero serve per
+// le uscite registrate da versioni di prima; non se ne scrivono più.
+export function vociRevoca(token, utente) {
+    return [token, ...(utente?.jti ? [`jti:${utente.jti}`] : []), ...(Number.isInteger(utente?.rin) ? [`rinnovo:${utente.rin}`] : [])];
+}
+
+export async function revocaSessioni(voci, esecutore = pool) {
+    if (voci.length) await esecutore.query('INSERT INTO revoked_tokens (token) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING', [voci]);
+}
+
 // Revoca, account attivo e ruoli si rileggono a ogni richiesta: sospensioni e ruoli
 // tolti valgono subito.
 export async function authenticateToken(req, res, next) {
@@ -26,7 +87,7 @@ export async function authenticateToken(req, res, next) {
         let stato;
         try {
             stato = await pool.query(
-                `SELECT EXISTS (SELECT 1 FROM revoked_tokens WHERE token = $1) AS revocato,
+                `SELECT EXISTS (SELECT 1 FROM revoked_tokens WHERE token = ANY($1::text[])) AS revocato,
                         (SELECT COALESCE(is_active, true) FROM users WHERE id = $2) AS attivo,
                         -- Nome e cognome viaggiano con la sessione perché finiscono
                         -- scritti dentro ai registri (squadre, magazzino, documenti)
@@ -42,17 +103,19 @@ export async function authenticateToken(req, res, next) {
                         ARRAY(SELECT ruolo::text FROM utenti_ruoli WHERE user_id = $2) AS ruoli,
                         (SELECT (EXTRACT(EPOCH FROM sessioni_valide_dal) * 1000)::bigint FROM users WHERE id = $2) AS valide_dal,
                         (SELECT temporaneo FROM users WHERE id = $2) AS temporaneo,
+                        (SELECT dispositivo FROM users WHERE id = $2) AS dispositivo,
                         (SELECT presa_visione_versione FROM users WHERE id = $2) AS presa_visione,
                         -- I permessi dati in più, oltre a quelli dei ruoli (permessi.js).
-                        ARRAY(SELECT permesso FROM utenti_permessi WHERE user_id = $2) AS permessi_in_piu`,
-                [token, user.id]
+                        ARRAY(SELECT permesso FROM utenti_permessi WHERE user_id = $2) AS permessi_in_piu,
+                        ${sqlServizioValido('$3::int', '$2')} AS servizio_valido`,
+                [vociRevoca(token, user), user.id, user.srv ?? null]
             );
         } catch (dbError) {
             logger.error('[Auth] Impossibile verificare sessione e stato account:', { error: dbError });
             return res.status(503).json({ message: 'Servizio temporaneamente non disponibile. Riprova tra poco.' });
         }
 
-        const { revocato, attivo, ruoli, nome, cognome, valide_dal, temporaneo, presa_visione, permessi_in_piu } = stato.rows[0];
+        const { revocato, attivo, ruoli, nome, cognome, valide_dal, temporaneo, dispositivo, presa_visione, permessi_in_piu, servizio_valido } = stato.rows[0];
         if (temporaneo === true && attivo === false && req.originalUrl.startsWith('/api/')) {
             res.clearCookie('__Secure-token', { path: '/' });
             return res.status(403).json({
@@ -75,8 +138,23 @@ export async function authenticateToken(req, res, next) {
             return res.sendStatus(403);
         }
 
-        const ruoliEffettivi = (ruoli && ruoli.length > 0) ? ruoli : ruoliDi(user);
-        const permessi = permessiDi(ruoliEffettivi, permessi_in_piu);
+        if (dispositivo === true && !concessa(ROTTE_DEI_DISPOSITIVI, req)) {
+            logger.warn(`[Auth] ${user.username} è un dispositivo radio: rifiutata ${req.method} ${req.path}`);
+            return res.status(403).json({ message: 'Questo dispositivo fa solo da radio.', motivo: 'solo_radio' });
+        }
+
+        const servizio = diServizio(user);
+        if (servizio && !(activeEmergency && servizio_valido)) {
+            return res.status(401).json({ message: 'Il servizio in emergenza è finito: entra di nuovo in ORION.', sessione_terminata: true, motivo: 'servizio_finito' });
+        }
+        if (servizio && !concessa(ROTTE_DI_SERVIZIO, req)) {
+            return res.status(403).json({ message: 'Per questa funzione entra di nuovo in ORION.', motivo: 'solo_servizio' });
+        }
+
+        const ruoliDellaPersona = (ruoli && ruoli.length > 0) ? ruoli : ruoliDi(user);
+        // Senza un accesso completo nessuno porta con sé ruoli e permessi: per questo qui non serve il secondo fattore.
+        const ruoliEffettivi = !servizio ? ruoliDellaPersona : ruoliDellaPersona.includes('esterno') ? ['esterno'] : ['volontario'];
+        const permessi = permessiDi(ruoliEffettivi, servizio ? [] : permessi_in_piu);
         // Anche chi lo è diventato mentre era collegato, o aveva una sessione di prima
         // che la verifica fosse obbligatoria.
         if (mfaRichiesta(ruoliEffettivi, permessi) && user.mfa !== true) {
@@ -86,10 +164,12 @@ export async function authenticateToken(req, res, next) {
             if (req.accepts('html')) return res.redirect('/login.html?error=mfa_richiesta&redirect=' + encodeURIComponent(req.originalUrl));
             return res.sendStatus(401);
         }
-        req.user = { ...user, nome, cognome, ruoli: ruoliEffettivi, role: ruoloPrincipale(ruoliEffettivi), temporaneo: temporaneo === true, permessi };
+        req.user = { ...user, nome, cognome, ruoli: ruoliEffettivi, role: ruoloPrincipale(ruoliEffettivi), temporaneo: temporaneo === true, dispositivo: dispositivo === true, permessi };
         segnaAccesso(user.id);
         // Il 428 lo riconoscono l'app e il browser, che mostrano le condizioni d'uso.
-        if (presa_visione !== versioneInformativa && !esenteDaPresaVisione(req.path)) {
+        // Un dispositivo non ha nessuno che le accetti: una versione nuova spegnerebbe le radio dei mezzi. A chi è di
+        // servizio si chiedono al prossimo accesso: a metà emergenza gli toglierebbero SOS e posizione.
+        if (dispositivo !== true && !servizio && presa_visione !== versioneInformativa && !esenteDaPresaVisione(req.path)) {
             const messaggio = "Prima di continuare leggi e accetta le condizioni d'uso.";
             if (req.originalUrl.startsWith('/api/')) return res.status(428).json({ message: messaggio, informativa_da_vedere: true, motivo: 'informativa', versione: versioneInformativa });
             if (req.method === 'GET' && req.accepts('html')) return res.redirect('/informativa.html?redirect=' + encodeURIComponent(req.originalUrl));
@@ -147,13 +227,14 @@ export function ruoliDi(utente) {
 export const COSTO_BCRYPT = 12;
 
 // jwtid rende unici due accessi nello stesso secondo, che altrimenti si chiuderebbero a vicenda.
-// via: 'rinnovo' segna le sessioni nate dall'impronta, che non possono crearne un'altra (sessioni.js).
+// via: 'rinnovo' segna le sessioni nate dall'impronta, che non possono crearne un'altra (sessioni.js);
+// 'servizio' quelle ridotte, con in srv la chiave del telefono (sessioneServizio.js).
 // telefono: la chiave con cui l'app ha appena provato chi è, per legarle il token degli avvisi.
-export function emettiSessione(res, utente, ruoli, { mfa = false, via = null, telefono = null } = {}) {
+export function emettiSessione(res, utente, ruoli, { mfa = false, via = null, telefono = null, rinnovo = null, servizio = null } = {}) {
     const ruoliUtente = (ruoli && ruoli.length > 0) ? ruoli : [utente.role];
     const principale = ruoloPrincipale(ruoliUtente);
     // ems: l'emissione al millisecondo (iat conta i secondi), per tokenSuperato.
-    const token = jwt.sign({ id: utente.id, role: principale, ruoli: ruoliUtente, username: utente.username, ems: Date.now(), mfa: mfa === true, ...(via ? { via } : {}), ...(Number.isInteger(telefono) ? { tel: telefono } : {}) },
+    const token = jwt.sign({ id: utente.id, role: principale, ruoli: ruoliUtente, username: utente.username, ems: Date.now(), mfa: mfa === true, ...(via ? { via } : {}), ...(Number.isInteger(telefono) ? { tel: telefono } : {}), ...(Number.isInteger(rinnovo) ? { rin: rinnovo } : {}), ...(Number.isInteger(servizio) ? { srv: servizio } : {}) },
         process.env.JWT_SECRET, { expiresIn: '1d', algorithm: 'HS256', jwtid: crypto.randomUUID() });
     res.cookie('__Secure-token', token, {
         httpOnly: true,
@@ -182,6 +263,8 @@ export async function chiudiSessioni(userId, esecutore = pool, { tieniTelefoniCh
     await esecutore.query('UPDATE users SET sessioni_valide_dal = to_timestamp($2::double precision / 1000) WHERE id = $1',
         [userId, Date.now()]);
     await esecutore.query('DELETE FROM token_rinnovo WHERE user_id = $1', [userId]);
+    await esecutore.query('DELETE FROM token_voce WHERE user_id = $1', [userId]);
+    await esecutore.query('DELETE FROM chiavi_servizio WHERE user_id = $1', [userId]);
     await esecutore.query(
         `DELETE FROM token_avvisi WHERE user_id = $1 AND ($2::boolean = false OR telefono_chiave_id IS NULL)`,
         [userId, tieniTelefoniChiave]);

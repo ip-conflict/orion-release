@@ -64,6 +64,14 @@ try {
     const chiesto = await chiama('/api/auth/forgot-password', { method: 'POST', body: { identificativo: conMaiuscole.toLowerCase() } });
     verifica("un'email salvata con le maiuscole riceve il link chiesto in minuscolo", chiesto.stato === 200 && (await linkDopo(nuovo.id, prima)) !== prima, chiesto.corpo);
 
+    const gemello = (await chiama('/api/users', { method: 'POST', token: admin, body: { nome: 'Maria', cognome: `Recupero${suffisso}`, role: 'volontario' } })).corpo;
+    creati.push(gemello.id);
+    await pool.query("UPDATE users SET email = $1, reset_token_expires = NOW() - INTERVAL '1 minute' WHERE id = $2", [conMaiuscole.toLowerCase(), gemello.id]);
+    const [dopoIlPrimo, delGemello] = [await linkSalvato(nuovo.id), await linkSalvato(gemello.id)];
+    await chiama('/api/auth/forgot-password', { method: 'POST', body: { identificativo: conMaiuscole.toLowerCase() } });
+    verifica('con la stessa email su due account arriva un link per ciascuno',
+        (await linkDopo(nuovo.id, dopoIlPrimo)) !== dopoIlPrimo && (await linkDopo(gemello.id, delGemello)) !== delGemello);
+
     await pool.query("UPDATE users SET reset_token_expires = NOW() - INTERVAL '1 minute', password = NULL WHERE id = $1", [nuovo.id]);
     const scaduto = await linkSalvato(nuovo.id);
     await chiama('/api/auth/forgot-password', { method: 'POST', body: { identificativo: nuovo.username } });

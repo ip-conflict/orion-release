@@ -50,6 +50,10 @@ try {
     verifica('sulla stessa macchina parte', vicino.stato === 200 && posta.messaggi().length === 1, vicino.corpo);
 
     await chiama('/api/branding/settings', { method: 'PUT', token: admin, body: { ...smtp, smtp_host: '127.0.0.1' } });
+    const { smtp_pass: _, ...senzaPassword } = smtp;
+    const altrove = await chiama('/api/admin/email-prova', { method: 'POST', token: admin, body: { ...senzaPassword, smtp_host: '127.0.0.3', a: 'prova@prova.example' } });
+    const salvataAltrove = await chiama('/api/branding/settings', { method: 'PUT', token: admin, body: { ...senzaPassword, smtp_host: '127.0.0.3' } });
+    verifica('la password salvata non va a un server diverso, né in prova né salvando', altrove.stato === 422 && /riscrivi/.test(altrove.corpo?.message || '') && salvataAltrove.stato === 400, [altrove, salvataAltrove]);
     let visti = posta.messaggi().length;
     const suffisso = Date.now().toString().slice(-6);
     creato = (await chiama('/api/users', { method: 'POST', token: admin, body: { nome: 'Paola', cognome: `Posta${suffisso}`, email: `paola.posta${suffisso}@prova.example`, role: 'volontario' } })).corpo;

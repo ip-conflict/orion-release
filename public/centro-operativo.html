@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="/css/dashboard-admin.css">
     <link rel="stylesheet" href="/css/centro-operativo.css">
     <link rel="stylesheet" href="/css/voce.css">
+    <link rel="stylesheet" href="/css/sos.css">
 </head>
 <body style="margin: 0; overflow: hidden; height: 100vh; display: flex; flex-direction: column; background: var(--bg-color);">
     
@@ -24,7 +25,7 @@
         
         <div style="display: flex; align-items: center; gap: 20px;">
             <h1 style="margin: 0; font-size: 1.4rem; color: var(--text-color); display: flex; align-items: center; gap: 10px;">
-                <img id="main-app-logo" src="/logo.png" alt="Logo" style="height: 28px; width: auto; object-fit: contain;"> ORION
+                <img id="main-app-logo" src="/marchio.png" alt="Logo" style="height: 28px; width: auto; object-fit: contain;"> ORION
             </h1>
             
             <div id="emergency-status-display" style="white-space: nowrap; flex-shrink: 0; padding: 6px 12px; border-radius: 50px; font-size: 0.9rem; font-weight: 600; display: flex; align-items: center; gap: 8px; background: var(--secondary-bg-color);">
@@ -54,6 +55,7 @@
         </div>
     </header>
 
+    <div id="sos-fasce" class="sos-fasce"></div>
     <div id="area-lavoro" style="flex-grow: 1; display: flex; position: relative; overflow: hidden;">
         
         <div id="reports-inbox-sidebar" style="width: 360px; min-width: 320px; flex-shrink: 0; background: var(--surface-color); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; z-index: 20;">

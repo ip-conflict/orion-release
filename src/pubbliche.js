@@ -8,9 +8,9 @@ import fs from 'fs';
 import logger from './logger.js';
 import path from 'path';
 import { appDistribuita } from './appMobile.js';
-import { COSTO_BCRYPT, authenticateToken, chiudiSessioni, emettiSessione, permessiDellaPersona, ruoliDi, tokenSuperato } from './autenticazione.js';
+import { COSTO_BCRYPT, authenticateToken, chiudiSessioni, emettiSessione, permessiDellaPersona, ruoliDi, tokenSuperato, vociRevoca } from './autenticazione.js';
 import { verifyJwtToken } from './authHelper.js';
-import { LOGO2_FILE_PATH, LOGO2_URL_PATH, LOGO_FILE_PATH, LOGO_URL_PATH, inviaFoto } from './caricamenti.js';
+import { LOGO2_FILE_PATH, LOGO2_URL_PATH, LOGO_FILE_PATH, LOGO_URL_PATH, inviaFoto, logoDelGruppoCaricato } from './caricamenti.js';
 import { domainName } from './config.js';
 import { pool } from './db.js';
 import { sendEmailUtility } from './email.js';
@@ -76,10 +76,10 @@ async function utenteCollegato(req) {
     try {
         const utente = await verifyJwtToken(token);
         const stato = await pool.query(
-            `SELECT EXISTS (SELECT 1 FROM revoked_tokens WHERE token = $1) AS revocato,
+            `SELECT EXISTS (SELECT 1 FROM revoked_tokens WHERE token = ANY($1::text[])) AS revocato,
                     (SELECT COALESCE(is_active, true) FROM users WHERE id = $2) AS attivo,
                     (SELECT (EXTRACT(EPOCH FROM sessioni_valide_dal) * 1000)::bigint FROM users WHERE id = $2) AS valide_dal`,
-            [token, utente.id]);
+            [vociRevoca(token, utente), utente.id]);
         const { revocato, attivo, valide_dal } = stato.rows[0];
         return (!revocato && attivo === true && !tokenSuperato(utente, valide_dal)) ? utente : null;
     } catch (e) {
@@ -119,7 +119,7 @@ export function registraRottePubbliche(app) {
 
 
     app.get('/api/branding', apiLimiter, async (req, res) => {
-        const response = { logoUrl: null, logoVersion: null, logo2Url: null, logo2Version: null };
+        const response = { logoUrl: null, logoVersion: null, logo2Url: null, logo2Version: null, marchioUrl: null, marchioVersion: null };
         try {
             const stats = await fs.promises.stat(LOGO_FILE_PATH);
             response.logoUrl = LOGO_URL_PATH;
@@ -141,6 +141,8 @@ export function registraRottePubbliche(app) {
                 return res.status(500).json({ message: "Errore interno del server." });
             }
         }
+        response.marchioUrl = '/marchio.png';
+        response.marchioVersion = await logoDelGruppoCaricato() ? response.logoVersion : 'orion';
         res.status(200).json(response);
     });
 
@@ -232,7 +234,7 @@ export function registraRottePubbliche(app) {
               FROM users u
              WHERE t.impronta = $1 AND t.scade_il > NOW() AND u.id = t.user_id
                AND t.creato_il > NOW() - ($3::int * INTERVAL '1 day')
-         RETURNING u.id, u.username, u.role, COALESCE(u.is_active, true) AS attivo, u.mfa_attiva, t.mfa AS rinnovo_mfa,
+         RETURNING t.id AS rinnovo_id, u.id, u.username, u.role, COALESCE(u.is_active, true) AS attivo, u.mfa_attiva, t.mfa AS rinnovo_mfa,
                    ARRAY(SELECT ruolo::text FROM utenti_ruoli WHERE user_id = u.id) AS ruoli`,
                 [impronta(rinnovo), GIORNI_RINNOVO, GIORNI_MASSIMI_RINNOVO]);
             const utente = r.rows[0];
@@ -250,7 +252,7 @@ export function registraRottePubbliche(app) {
                 await pool.query('DELETE FROM token_rinnovo WHERE impronta = $1', [impronta(rinnovo)]);
                 return res.status(401).json({ message: 'Serve la verifica in due passaggi: accedi con la password.', rinnovo_non_valido: true });
             }
-            const { token, principale, ruoliUtente } = emettiSessione(res, utente, utente.ruoli, { mfa: utente.rinnovo_mfa, via: 'rinnovo' });
+            const { token, principale, ruoliUtente } = emettiSessione(res, utente, utente.ruoli, { mfa: utente.rinnovo_mfa, via: 'rinnovo', rinnovo: utente.rinnovo_id });
             res.json({ message: 'Accesso effettuato', userId: utente.id, username: utente.username, role: principale, ruoli: ruoliUtente, permessi: await permessiDellaPersona(utente.id, ruoliUtente), token });
         } catch (error) {
             logger.error('Errore accesso con token di rinnovo:', error);
@@ -304,8 +306,14 @@ export function registraRottePubbliche(app) {
         const result = await pool.query(
             `SELECT id, username, email, password IS NULL AND reset_token_expires > NOW() AS attivazione_valida
                FROM users WHERE username = $1 OR lower(email) = $1`, [identificativo]);
-        const user = result.rows[0];
-        if (!user) return;
+        const perUsername = result.rows.filter(u => u.username === identificativo);
+        // Una stessa email può stare su più account: il link va a ognuno, e l'email dice di quale è.
+        for (const user of perUsername.length ? perUsername : result.rows) {
+            await linkDiRecuperoPer(user).catch(e => logger.error(`[Forgot password] Link non mandato a ${user.username}:`, e));
+        }
+    }
+
+    async function linkDiRecuperoPer(user) {
         if (!user.email) {
             logger.warn(`[Forgot password] Richiesta per l'utente ${user.username} che non ha un'email associata.`);
             return;
@@ -331,7 +339,7 @@ export function registraRottePubbliche(app) {
         const emailResult = await sendEmailUtility(
             user.email,
             "Recupero Password ORION",
-            `Hai richiesto il ripristino della password.\nClicca sul seguente link per impostare una nuova password (valido per 1 ora): \n\n${resetLink}`
+            `Hai richiesto il ripristino della password dell'utente ${user.username}.\nClicca sul seguente link per impostare una nuova password (valido per 1 ora): \n\n${resetLink}`
         );
         if (!emailResult.success) {
             logger.error(`[Forgot password] Invio email fallito per l'utente ${user.username}: ${emailResult.error}`);
@@ -358,7 +366,7 @@ export function registraRottePubbliche(app) {
 
         const client = await pool.connect();
         try {
-            const userQuery = `SELECT id, nome, cognome, photo_url, role FROM users WHERE public_token = $1 AND (is_active = true OR is_active IS NULL)`;
+            const userQuery = `SELECT id, nome, cognome, photo_url, role FROM users WHERE public_token = $1 AND (is_active = true OR is_active IS NULL) AND NOT dispositivo`;
             const userRes = await client.query(userQuery, [token]);
             if (userRes.rowCount === 0) return res.status(404).json({ message: 'Tesserino non valido.' });
             const user = userRes.rows[0];
@@ -431,7 +439,7 @@ export function registraRottePubbliche(app) {
         try {
             if (!await qrVolontariAttivi() || !await tesserinoConsultabile(req)) return res.status(404).json({ message: 'Foto non trovata.' });
             const r = await pool.query(
-                'SELECT photo_url FROM users WHERE public_token = $1 AND (is_active = true OR is_active IS NULL)', [token]);
+                'SELECT photo_url FROM users WHERE public_token = $1 AND (is_active = true OR is_active IS NULL) AND NOT dispositivo', [token]);
             const url = r.rows[0]?.photo_url;
             if (!url || !url.startsWith('/api/photos/')) return res.status(404).json({ message: 'Foto non trovata.' });
             inviaFoto(res, url.slice('/api/photos/'.length));

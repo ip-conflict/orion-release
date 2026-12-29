@@ -21,6 +21,8 @@ export function tipoCanale(id) {
 export const numeroCanale = (id) => Number(String(id).split(':')[1]) || null;
 
 export function ruoloVoce(profilo) {
+    // Assegnato a chi è nella Sala operativa o fa il caposquadra, il dispositivo non ne prende i poteri.
+    if (profilo.dispositivo) return { esterno: true, sala: false, coordinatore: false, caposquadra: false };
     const esterno = profilo.ruoli.includes('esterno');
     return {
         esterno,
@@ -93,6 +95,7 @@ export function statoVoceDi(profilo) {
 
 export function prioritaConsentita(profilo, canale, priorita) {
     if (tipoCanale(canale) === 'permanente') return priorita === 'normale';
+    if (profilo.dispositivo) return priorita === 'normale';
     const r = ruoloVoce(profilo);
     if (priorita === 'emergenza') return true;
     if (canale === AVVISI) return priorita === 'alta';
@@ -105,10 +108,11 @@ export const apreDiretti = (profilo) => {
     return r.sala || r.coordinatore;
 };
 // Anche un coordinatore fuori dalle squadre: la sala deve poterlo chiamare mentre è in giro.
-export const riceveDiretti = (profilo) => profilo.attivo === true
+export const riceveDiretti = (profilo) => profilo.attivo === true && !profilo.dispositivo
     && ((profilo.squadra && !profilo.squadra.coc) || ruoloVoce(profilo).coordinatore);
 
 export function nomeRuoloVoce(profilo) {
+    if (profilo.dispositivo) return 'Dispositivo radio';
     const r = ruoloVoce(profilo);
     if (r.coordinatore) return 'Coordinatore';
     if (r.sala) return 'Sala radio';
@@ -116,23 +120,27 @@ export function nomeRuoloVoce(profilo) {
     return r.esterno ? 'Esterno' : 'Volontario';
 }
 
+// Un dispositivo radio usa la squadra a cui è assegnato, o quella in cui si trova adesso la persona che lo ha.
 export async function leggiProfili(pool, ids) {
     if (!ids.length) return new Map();
     const { rows } = await pool.query(`
         SELECT u.id, u.username, u.nome, u.cognome,
                COALESCE(u.is_active, true) AND u.eliminato_il IS NULL AS attivo,
-               (EXTRACT(EPOCH FROM u.sessioni_valide_dal) * 1000)::bigint AS valide_dal, u.voce_parla,
+               (EXTRACT(EPOCH FROM u.sessioni_valide_dal) * 1000)::bigint AS valide_dal, u.dispositivo,
+               CASE WHEN EXISTS (SELECT 1 FROM utenti_ruoli WHERE user_id = ap.id AND ruolo = 'esterno') THEN ap.voce_parla ELSE u.voce_parla END AS voce_parla,
                u.voce_stato, u.voce_stato_fino, u.voce_casa,
                COALESCE((SELECT json_agg(json_build_object('id', c.id, 'nome', c.nome, 'responsabile', m.responsabile, 'entrato_il', m.entrato_il) ORDER BY c.nome)
                            FROM voce_canali_membri m JOIN voce_canali c ON c.id = m.canale_id
                           WHERE m.user_id = u.id AND c.chiuso_il IS NULL AND (c.scade_il IS NULL OR c.scade_il > NOW())), '[]'::json) AS permanenti,
                ARRAY(SELECT ruolo::text FROM utenti_ruoli WHERE user_id = u.id) AS ruoli,
                ARRAY(SELECT permesso FROM utenti_permessi WHERE user_id = u.id) AS permessi_in_piu,
-               sm.squadra_id, sm.caposquadra, sm.joined_at, s.nome_radio, s.coc
+               s.id AS squadra_id, sm.caposquadra, GREATEST(sm.joined_at, dr.assegnato_il) AS joined_at, s.nome_radio, s.coc
           FROM users u
+          LEFT JOIN dispositivi_radio dr ON dr.user_id = u.id AND u.dispositivo
+          LEFT JOIN users ap ON ap.id = dr.persona_id AND COALESCE(ap.is_active, true) AND ap.eliminato_il IS NULL
           LEFT JOIN LATERAL (SELECT squadra_id, caposquadra, joined_at FROM squadra_membri
-                              WHERE username = u.username ORDER BY joined_at DESC NULLS LAST LIMIT 1) sm ON true
-          LEFT JOIN squadre s ON s.id = sm.squadra_id
+                              WHERE username = CASE WHEN u.dispositivo THEN ap.username ELSE u.username END ORDER BY joined_at DESC NULLS LAST LIMIT 1) sm ON true
+          LEFT JOIN squadre s ON s.id = COALESCE(sm.squadra_id, dr.squadra_id)
          WHERE u.id = ANY($1::int[])`, [ids]);
     return new Map(rows.map(u => [u.id, {
         id: u.id,
@@ -140,6 +148,7 @@ export async function leggiProfili(pool, ids) {
         nome: `${u.nome || ''} ${u.cognome || ''}`.trim() || u.username,
         attivo: u.attivo === true,
         valide_dal: u.valide_dal == null ? null : Number(u.valide_dal),
+        dispositivo: u.dispositivo === true,
         voce_parla: u.voce_parla !== false,
         voce_stato: u.voce_stato, voce_stato_fino: u.voce_stato_fino, voce_casa: u.voce_casa, permanenti: u.permanenti,
         ruoli: u.ruoli,

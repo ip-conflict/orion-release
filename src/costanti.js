@@ -35,6 +35,11 @@ export function erroreNonTrovato(messaggio = 'Segnalazione non trovata.') {
     return errore;
 }
 
+// Un errore del database o del codice non si mostra a chi usa ORION: racconterebbe tabelle e vincoli.
+export const messaggioPerChiUsa = (errore, generico) =>
+    (errore?.richiestaNonValida || errore?.conflitto || errore?.nonTrovato) ? errore.message : generico;
+
+export const PRIORITA_VALIDE = ['Low', 'Medium', 'High'];
 export const ETICHETTA_PRIORITA = { High: 'ALTA', Medium: 'MEDIA', Low: 'BASSA' };
 export const ETICHETTA_STATO = { New: 'Nuova', Open: 'Aperta', InProgress: 'In corso', Closed: 'Chiusa', Resolved: 'Risolta' };
 

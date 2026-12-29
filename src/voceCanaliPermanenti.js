@@ -6,7 +6,8 @@ import { registraAudit } from './audit.js';
 import { pool } from './db.js';
 import { haPermesso } from './permessi.js';
 import { notifiche } from './tempoReale.js';
-import { aggiornaPersonaVoce, moduloCanaliAcceso, moduloVoceAcceso } from './voce.js';
+import { aggiornaPersonaVoce, annunciaTrascrizioniSpente, moduloCanaliAcceso, moduloVoceAcceso } from './voce.js';
+import { riprendiCanale } from './voceTrascrizione.js';
 import { statoVoceDi } from './voceCanali.js';
 
 const STATI = ['in_ascolto', 'non_disturbare', 'assente'];
@@ -28,7 +29,7 @@ async function moduliAccesi(req, res, next) {
 // Gli esterni con accesso permanente si possono invitare; gli accessi temporanei di un'emergenza no.
 async function puoEssereInvitato(userId) {
     const r = await pool.query(
-        `SELECT 1 FROM users WHERE id = $1 AND COALESCE(is_active, true) AND eliminato_il IS NULL AND COALESCE(temporaneo, false) = false`, [userId]);
+        `SELECT 1 FROM users WHERE id = $1 AND COALESCE(is_active, true) AND eliminato_il IS NULL AND NOT dispositivo AND COALESCE(temporaneo, false) = false`, [userId]);
     return r.rowCount > 0;
 }
 
@@ -68,7 +69,7 @@ export function registraRotteCanaliPermanenti(app) {
         try {
             const tutti = gestisce(req);
             const { rows: canali } = await pool.query(
-                `SELECT c.id, c.nome, c.conservazione_giorni, c.scade_il, c.creato_il, c.chiuso_il,
+                `SELECT c.id, c.nome, c.conservazione_giorni, c.scade_il, c.creato_il, c.chiuso_il, c.trascrizione,
                         (c.chiuso_il IS NOT NULL OR (c.scade_il IS NOT NULL AND c.scade_il <= NOW())) AS finito,
                         me.user_id IS NOT NULL AS sono_membro, COALESCE(me.responsabile, false) AS sono_responsabile
                    FROM voce_canali c LEFT JOIN voce_canali_membri me ON me.canale_id = c.id AND me.user_id = $1
@@ -76,7 +77,7 @@ export function registraRotteCanaliPermanenti(app) {
                   ORDER BY (c.chiuso_il IS NOT NULL), c.nome`, [req.user.id, tutti]);
             const ids = canali.map(c => c.id);
             const { rows: membri } = ids.length ? await pool.query(
-                `SELECT m.canale_id, u.id, TRIM(CONCAT(u.nome, ' ', u.cognome)) AS nome, m.responsabile, m.entrato_il,
+                `SELECT m.canale_id, u.id, TRIM(CONCAT(u.nome, ' ', u.cognome)) AS nome, u.dispositivo, m.responsabile, m.entrato_il,
                         u.voce_stato, u.voce_stato_fino
                    FROM voce_canali_membri m JOIN users u ON u.id = m.user_id
                   WHERE m.canale_id = ANY($1::int[]) ORDER BY m.responsabile DESC, u.cognome, u.nome`, [ids]) : { rows: [] };
@@ -97,7 +98,7 @@ export function registraRotteCanaliPermanenti(app) {
                     const gestito = tutti || c.sono_responsabile;
                     return {
                         ...c, gestisco: gestito,
-                        membri: membri.filter(m => m.canale_id === c.id).map(m => ({ id: m.id, nome: m.nome, responsabile: m.responsabile, stato: statoVoceDi(m) })),
+                        membri: membri.filter(m => m.canale_id === c.id).map(m => ({ id: m.id, nome: m.nome, dispositivo: m.dispositivo, responsabile: m.responsabile, stato: statoVoceDi(m) })),
                         inviti: gestito ? inviti.filter(i => i.canale_id === c.id) : []
                     };
                 })
@@ -144,6 +145,43 @@ export function registraRotteCanaliPermanenti(app) {
         }
     });
 
+    // La trascrizione la decide anche il responsabile del canale: spenta, il server non trascrive più
+    // e toglie i testi già fatti (l'audio resta); riaccesa, rifà i testi dei messaggi ancora tenuti.
+    app.put('/api/voce/canali-permanenti/:id/trascrizione', moduliAccesi, async (req, res) => {
+        const id = Number.parseInt(req.params.id, 10);
+        if (typeof req.body?.attiva !== 'boolean') return res.status(400).json({ message: 'Indica se la trascrizione è accesa.' });
+        const attiva = req.body.attiva;
+        try {
+            const c = await canale(id);
+            if (!c || c.chiuso_il) return res.status(404).json({ message: 'Canale non trovato.' });
+            if (!gestisce(req) && !(await responsabileDi(id, req.user.id))) return res.status(403).json({ message: 'La trascrizione la decide chi gestisce il canale o il suo responsabile.' });
+            if (c.trascrizione === attiva) return res.json({ ok: true, trascrizione: attiva });
+            const client = await pool.connect();
+            try {
+                await client.query('BEGIN');
+                await client.query('UPDATE voce_canali SET trascrizione = $2 WHERE id = $1', [id, attiva]);
+                if (!attiva) {
+                    await client.query(
+                        `UPDATE voce_messaggi SET trascrizione = NULL, trascrizione_stato = 'spenta', trascritto_il = NULL
+                          WHERE canale_permanente_id = $1`, [id]);
+                }
+                await client.query('COMMIT');
+            } catch (e) {
+                await client.query('ROLLBACK').catch(() => {});
+                throw e;
+            } finally {
+                client.release();
+            }
+            registraAudit(req, attiva ? 'voce.canale_trascrizione_accesa' : 'voce.canale_trascrizione_spenta', { tipo: 'canale_voce', id, dettagli: { nome: c.nome } });
+            if (attiva) riprendiCanale(id).catch(e => logger.warn(`[Voce] Trascrizioni del canale ${id} non riprese: ${e.message}`));
+            else annunciaTrascrizioniSpente(`permanente:${id}`);
+            res.json({ ok: true, trascrizione: attiva });
+        } catch (e) {
+            logger.error('Errore PUT /api/voce/canali-permanenti/:id/trascrizione:', e);
+            res.status(500).json({ message: 'Impostazione non salvata.' });
+        }
+    });
+
     app.post('/api/voce/canali-permanenti/:id/chiudi', moduliAccesi, async (req, res) => {
         const id = Number.parseInt(req.params.id, 10);
         if (!gestisce(req)) return res.status(403).json({ message: 'I canali permanenti li chiude chi li gestisce.' });
@@ -168,7 +206,7 @@ export function registraRotteCanaliPermanenti(app) {
                 `SELECT u.id, TRIM(CONCAT(u.nome, ' ', u.cognome)) AS nome,
                         EXISTS (SELECT 1 FROM utenti_ruoli r WHERE r.user_id = u.id AND r.ruolo = 'esterno') AS esterno
                    FROM users u
-                  WHERE COALESCE(u.is_active, true) AND u.eliminato_il IS NULL AND COALESCE(u.temporaneo, false) = false
+                  WHERE COALESCE(u.is_active, true) AND u.eliminato_il IS NULL AND NOT u.dispositivo AND COALESCE(u.temporaneo, false) = false
                     AND NOT EXISTS (SELECT 1 FROM voce_canali_membri m WHERE m.canale_id = $1 AND m.user_id = u.id)
                     AND NOT EXISTS (SELECT 1 FROM voce_canali_inviti i WHERE i.canale_id = $1 AND i.user_id = u.id AND i.risposta IS NULL)
                   ORDER BY u.cognome, u.nome`, [id]);
@@ -248,7 +286,8 @@ export function registraRotteCanaliPermanenti(app) {
         if (!gestisce(req)) return res.status(403).json({ message: 'I responsabili li nomina chi gestisce i canali.' });
         if (typeof req.body?.responsabile !== 'boolean') return res.status(400).json({ message: 'Indica se è responsabile.' });
         try {
-            const r = await pool.query('UPDATE voce_canali_membri SET responsabile = $3 WHERE canale_id = $1 AND user_id = $2', [id, userId, req.body.responsabile]);
+            const r = await pool.query(`UPDATE voce_canali_membri SET responsabile = $3 WHERE canale_id = $1 AND user_id = $2
+                AND NOT EXISTS (SELECT 1 FROM users WHERE id = $2 AND dispositivo)`, [id, userId, req.body.responsabile]);
             if (!r.rowCount) return res.status(404).json({ message: 'Non è nel canale.' });
             registraAudit(req, req.body.responsabile ? 'voce.canale_responsabile_nominato' : 'voce.canale_responsabile_tolto', { tipo: 'canale_voce', id, dettagli: { persona: userId } });
             await aggiornaPersonaVoce(userId);

@@ -252,7 +252,7 @@ export function registraRotteMagazzino(app, ctx) {
             case 'persona': {
                 const id = interoPositivo(destinatario.id);
                 if (!id) throw erroreRichiesta('Manca la persona a cui consegnare.');
-                const r = await client.query('SELECT id, nome, cognome, username FROM users WHERE id = $1 AND COALESCE(is_active, true) = true', [id]);
+                const r = await client.query('SELECT id, nome, cognome, username FROM users WHERE id = $1 AND COALESCE(is_active, true) = true AND NOT dispositivo', [id]);
                 if (r.rowCount === 0) throw erroreRichiesta('La persona indicata non esiste o non è più attiva.');
                 base.destinatario_user_id = r.rows[0].id;
                 base.destinatario_nome = nomePersona(r.rows[0]);
@@ -308,6 +308,15 @@ export function registraRotteMagazzino(app, ctx) {
             default: return destinatario || {};
         }
     }
+
+    // Le giacenze sono somme di movimenti: senza lucchetto due richieste insieme leggono la stessa
+    // disponibilità e la usano entrambe. In ordine di id, se no due richieste si aspettano a vicenda.
+    async function bloccaBeni(client, ids) {
+        await client.query('SELECT id FROM beni WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE', [ids]);
+    }
+
+    const bloccaTaglie = (client, modelloId) =>
+        client.query('SELECT id FROM beni WHERE modello_id = $1 ORDER BY id FOR UPDATE', [modelloId]);
 
     async function leggiSituazione(client, beneId) {
         const r = await client.query(
@@ -403,6 +412,7 @@ export function registraRotteMagazzino(app, ctx) {
     async function registraMovimento(client, req, dati) {
         const { beneId, tipo, quantita = 1, destinatario, note = null, verbaleId = null, km = null, da = null } = dati;
 
+        await bloccaBeni(client, [beneId]);
         const bene = await leggiSituazione(client, beneId);
         const q = quantitaValida(quantita, tipo === 'rettifica');
         if (q === null) {
@@ -811,6 +821,7 @@ export function registraRotteMagazzino(app, ctx) {
             const nascosto = corpo.nascosto === undefined ? prima.nascosto : !!corpo.nascosto;
             const gruppo = corpo.gruppo_taglia === undefined ? prima.gruppo_taglia : gruppoTaglia(corpo.gruppo_taglia);
 
+            await bloccaTaglie(client, id);
             const varianti = await client.query(
                 `SELECT b.id, b.taglia, s.in_magazzino, s.fuori FROM beni b JOIN beni_situazione s ON s.bene_id = b.id
                  WHERE b.modello_id = $1 AND b.dismesso_il IS NULL`, [id]);
@@ -861,6 +872,7 @@ export function registraRotteMagazzino(app, ctx) {
             await client.query('BEGIN');
             const m = await client.query('SELECT * FROM modelli_dpi WHERE id = $1 FOR UPDATE', [id]);
             if (!m.rowCount) throw Object.assign(new Error('DPI non trovato.'), { nonTrovato: true });
+            await bloccaTaglie(client, id);
             const totale = await caricaTaglie(client, req, m.rows[0], quantita,
                 req.body?.note ? String(req.body.note).trim().slice(0, 300) : null);
             await client.query('COMMIT');
@@ -891,6 +903,7 @@ export function registraRotteMagazzino(app, ctx) {
             if (m.rows[0].standard) {
                 throw Object.assign(new Error('I DPI proposti da ORION non si eliminano: si nascondono.'), { conflitto: true });
             }
+            await bloccaTaglie(client, id);
             const pieni = await client.query(
                 `SELECT b.taglia FROM beni b JOIN beni_situazione s ON s.bene_id = b.id
                  WHERE b.modello_id = $1 AND b.dismesso_il IS NULL AND (s.in_magazzino > 0 OR s.fuori > 0)`, [id]);
@@ -1350,6 +1363,8 @@ export function registraRotteMagazzino(app, ctx) {
         const client = await pool.connect();
         try {
             await client.query('BEGIN');
+            const prenotazione = await prenotaIdempotenza(client, req, 'movimento');
+            if (prenotazione?.ripetuta) return await ripetiRisposta(client, res, prenotazione.ripetuta);
             const esito = await registraMovimento(client, req, {
                 beneId, tipo,
                 quantita: req.body.quantita ?? 1,
@@ -1357,6 +1372,8 @@ export function registraRotteMagazzino(app, ctx) {
                 note: req.body.note,
                 km: req.body.km
             });
+            const risposta = { id: esito.id, quando: esito.quando, destinatario: esito.destinatario.destinatario_nome, avviso: esito.avviso || null };
+            await chiudiIdempotenza(client, req, prenotazione, 201, risposta);
             await client.query('COMMIT');
 
             // Nell'audit gli atti sul patrimonio; consegne e rientri sono già nel registro.
@@ -1366,9 +1383,10 @@ export function registraRotteMagazzino(app, ctx) {
                     dettagli: { denominazione: esito.bene.denominazione, quantita: req.body.quantita ?? 1, note: req.body.note || null }
                 });
             }
-            res.status(201).json({ id: esito.id, quando: esito.quando, destinatario: esito.destinatario.destinatario_nome, avviso: esito.avviso || null });
+            res.status(201).json(risposta);
         } catch (e) {
             await client.query('ROLLBACK').catch(() => {});
+            if (e.chiaveRiusata) return res.status(422).json({ message: e.message });
             if (e.richiestaNonValida) return res.status(400).json({ message: e.message });
             if (e.nonTrovato) return res.status(404).json({ message: e.message });
             logger.error('Errore POST movimento:', e);
@@ -1378,7 +1396,7 @@ export function registraRotteMagazzino(app, ctx) {
         }
     });
 
-    // L'app rimanda le consegne con una chiave: la stessa chiave non registra due volte.
+    // L'app rimanda consegne e rientri con una chiave: la stessa chiave non registra due volte.
     const FORMATO_CHIAVE = /^[A-Za-z0-9_-]{8,100}$/;
     const GIORNI_TENUTA_CHIAVI = 7;
 
@@ -1416,6 +1434,12 @@ export function registraRotteMagazzino(app, ctx) {
             [req.user.id, prenotazione.chiave, stato, JSON.stringify(corpo)]);
     }
 
+    async function ripetiRisposta(client, res, { stato, corpo }) {
+        await client.query('ROLLBACK');
+        res.set('Idempotent-Replayed', 'true');
+        return res.status(stato || 201).json(corpo);
+    }
+
     async function pulisciIdempotenza() {
         try {
             const r = await pool.query(
@@ -1439,15 +1463,12 @@ export function registraRotteMagazzino(app, ctx) {
         try {
             await client.query('BEGIN');
             const prenotazione = await prenotaIdempotenza(client, req, 'consegna');
-            if (prenotazione?.ripetuta) {
-                await client.query('ROLLBACK');
-                res.set('Idempotent-Replayed', 'true');
-                return res.status(prenotazione.ripetuta.stato || 201).json(prenotazione.ripetuta.corpo);
-            }
+            if (prenotazione?.ripetuta) return await ripetiRisposta(client, res, prenotazione.ripetuta);
             const dest = await risolviDestinatario(client, req.body.destinatario);
 
             const config = await leggiConfig();
             const idBeni = righe.map(r => interoPositivo(r?.bene_id)).filter(Boolean);
+            await bloccaBeni(client, idBeni);
             const tipoDi = new Map((await client.query('SELECT id, tipo FROM beni WHERE id = ANY($1::int[])', [idBeni]))
                 .rows.map(b => [b.id, b.tipo]));
             const richiesto = !!req.body.verbale;
@@ -1516,12 +1537,15 @@ export function registraRotteMagazzino(app, ctx) {
         const client = await pool.connect();
         try {
             await client.query('BEGIN');
+            const prenotazione = await prenotaIdempotenza(client, req, 'rientro');
+            if (prenotazione?.ripetuta) return await ripetiRisposta(client, res, prenotazione.ripetuta);
 
             const da = await risolviDetentore(client, req.body?.da);
 
             // Spento, la richiesta del verbale si ignora senza fallire.
             const config = await leggiConfig();
             const idBeni = righe.map(r => interoPositivo(r?.bene_id)).filter(Boolean);
+            await bloccaBeni(client, idBeni);
             const tipoDi = new Map((await client.query('SELECT id, tipo FROM beni WHERE id = ANY($1::int[])', [idBeni]))
                 .rows.map(b => [b.id, b.tipo]));
             const inVerbale = (beneId) => da?.tipo === 'persona' && nelVerbale(config, tipoDi.get(beneId), 'rientro', !!req.body?.verbale);
@@ -1620,11 +1644,14 @@ export function registraRotteMagazzino(app, ctx) {
                 await client.query('DELETE FROM verbali_consegna WHERE id = $1', [verbaleId]);
                 verbaleId = null;
             }
+            const risposta = { registrati: fatti, verbale_id: verbaleId };
+            await chiudiIdempotenza(client, req, prenotazione, 201, risposta);
             await client.query('COMMIT');
             if (typeof avvisaClienti === 'function') avvisaClienti('reload_magazzino');
-            res.status(201).json({ registrati: fatti, verbale_id: verbaleId });
+            res.status(201).json(risposta);
         } catch (e) {
             await client.query('ROLLBACK').catch(() => {});
+            if (e.chiaveRiusata) return res.status(422).json({ message: e.message });
             if (e.richiestaNonValida) return res.status(400).json({ message: e.message });
             if (e.nonTrovato) return res.status(404).json({ message: e.message });
             logger.error('Errore POST rientro:', e);
@@ -2226,7 +2253,7 @@ export function registraRotteMagazzino(app, ctx) {
         return { scadenze: scadenze.length, fuori: fuori.length };
     }
 
-    return { registraMovimento, inviaAvvisiScadenze, leggiConfig, pulisciIdempotenza, riepilogoNotifica };
+    return { registraMovimento, bloccaBeni, inviaAvvisiScadenze, leggiConfig, pulisciIdempotenza, riepilogoNotifica };
 }
 
 export async function beniInCarico(esecutore, tipo, id) {

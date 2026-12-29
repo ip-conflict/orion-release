@@ -129,6 +129,15 @@ try {
     aperti.push(B);
     await B.aspetta(m => m.t === 'stato');
 
+    A.manda({ t: 'chi_ascolta', canale });
+    const chi = await A.aspetta(m => m.t === 'chi_ascolta');
+    verifica('un membro vede chi riceve in diretta, senza sé stesso', chi?.persone?.some(p => p.id === bruno.id && p.stato === 'riceve')
+        && !chi.persone.some(p => p.id === anna.id), chi);
+    A.ricevuti.length = 0;
+    A.manda({ t: 'chi_ascolta', canale: 'squadra:999999' });
+    await attesa(500);
+    verifica('su un canale che non è suo non risponde', !A.ricevuti.some(m => m.t === 'chi_ascolta'));
+
     const m1 = await parla(A, canale);
     verifica('nel canale si parla e l\'altro membro sente in diretta', !!(await B.aspetta(m => m.t === 'inizio' && m.messaggio.id === m1.id)), m1.risposta);
     const riga = (await pool.query('SELECT emergency_id, canale_permanente_id, file FROM voce_messaggi WHERE id = $1', [m1.id])).rows[0];
@@ -141,7 +150,22 @@ try {
     verifica('l\'audio lo apre solo chi è membro: amministratore e gestore 403, anche con il permesso dell\'archivio',
         await audio(bruno) === 200 && await audio({ token: admin }) === 403 && await audio(gestore) === 403 && await audio(carlo) === 403);
     const elenco = (await chiama('/api/voce/canali-permanenti', { token: admin })).corpo?.canali?.find(c => c.id === canaleId);
-    verifica('chi gestisce vede chi c\'è, non i messaggi', elenco?.membri?.length === 2 && elenco.sono_membro === false && !JSON.stringify(elenco).includes('trascrizione'));
+    // "trascrizione" c'è come interruttore del canale (true/false), mai come testo di un messaggio.
+    verifica('chi gestisce vede chi c\'è, non i messaggi', elenco?.membri?.length === 2 && elenco.sono_membro === false && !/"trascrizione":"/.test(JSON.stringify(elenco)));
+
+    await pool.query("UPDATE voce_messaggi SET trascrizione = 'prova di testo', trascrizione_stato = 'fatta' WHERE id = $1", [m1.id]);
+    const trascrizione = (p, attiva) => chiama(`/api/voce/canali-permanenti/${canaleId}/trascrizione`, { method: 'PUT', token: p.token, body: { attiva } });
+    verifica('la trascrizione del canale non la spegne chi non lo gestisce', (await trascrizione(carlo, false)).stato === 403);
+    B.ricevuti.length = 0;
+    verifica('la spegne il responsabile', (await trascrizione(anna, false)).stato === 200);
+    const spento = (await pool.query('SELECT trascrizione, trascrizione_stato FROM voce_messaggi WHERE id = $1', [m1.id])).rows[0];
+    verifica('spenta, i testi già fatti si cancellano e l\'audio resta', spento.trascrizione === null && spento.trascrizione_stato === 'spenta'
+        && (await audio(bruno)) === 200, spento);
+    verifica('chi ha il canale aperto lo sa e toglie i testi dallo schermo', !!(await B.aspetta(m => m.t === 'trascrizioni_spente' && m.canale === canale)));
+    verifica('nello storico non c\'è più il testo', !(await storico(bruno)).some(m => m.trascrizione));
+    verifica('l\'elenco dice che è spenta', (await chiama('/api/voce/canali-permanenti', { token: anna.token })).corpo?.canali?.find(c => c.id === canaleId)?.trascrizione === false);
+    verifica('la riaccende chi gestisce i canali', (await trascrizione(gestore, true)).stato === 200
+        && (await pool.query('SELECT trascrizione FROM voce_canali WHERE id = $1', [canaleId])).rows[0].trascrizione === true);
 
     const salaGestore = await chiama('/api/voce/sala', { token: gestore.token });
     verifica('senza emergenza la sala radio si apre a chi coordina, solo con i canali di cui fa parte', salaGestore.stato === 200
@@ -193,7 +217,7 @@ try {
     verifica('oltre la durata del canale il messaggio sparisce, audio compreso', sparito && !fs.existsSync(file));
 
     const registro = (await pool.query("SELECT action FROM audit_log WHERE action LIKE 'voce.canale%' AND entity_id = $1", [String(canaleId)])).rows.map(r => r.action);
-    verifica('inviti, ingressi, uscite e nomine nel registro delle operazioni', ['voce.canale_creato', 'voce.canale_invito', 'voce.canale_ingresso', 'voce.canale_invito_rifiutato', 'voce.canale_responsabile_nominato', 'voce.canale_uscita']
+    verifica('inviti, ingressi, uscite, nomine e trascrizione nel registro delle operazioni', ['voce.canale_creato', 'voce.canale_invito', 'voce.canale_ingresso', 'voce.canale_invito_rifiutato', 'voce.canale_responsabile_nominato', 'voce.canale_uscita', 'voce.canale_trascrizione_spenta', 'voce.canale_trascrizione_accesa']
         .every(a => registro.includes(a)), registro);
 
     await chiama(`/api/voce/canali-permanenti/${canaleId}/chiudi`, { method: 'POST', token: gestore.token });

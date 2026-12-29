@@ -330,7 +330,7 @@ volontario, perché al COC non sempre c'è un amministratore): un nome (e se ser
 un'email). ORION crea un utente esterno e mostra un **QR**: la persona lo
 inquadra con il telefono ed è dentro, senza password. Lo stesso link si manda
 per email, WhatsApp o SMS. Sul telefono Android la pagina propone l'app, che
-in squadra manda la posizione anche con lo schermo spento: il COC vede
+in squadra manda la posizione anche con lo schermo spento: la sala vede
 l'ambulanza sulla mappa.
 
 L'accesso finisce da solo alla **chiusura dell'emergenza**: l'utente si

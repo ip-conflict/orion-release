@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ORION - Dispositivi radio</title>
+    <link rel="stylesheet" href="/css/theme.css">
+    <link rel="stylesheet" href="/css/componenti.css">
+    <link rel="stylesheet" href="/css/admin-styles.css">
+    <link rel="stylesheet" href="/css/dashboard-admin.css">
+    <link rel="stylesheet" href="/css/canali-radio.css">
+    <link rel="stylesheet" href="/vendor/fontawesome/css/all.min.css">
+</head>
+<body>
+<div class="admin-layout" style="max-width: 100%; margin: 0; min-height: 100vh;">
+    <nav class="admin-sidebar">
+        <div class="sidebar-header" style="margin-bottom: 30px; display: flex; align-items: center; gap: 10px;">
+            <img id="main-app-logo" src="/marchio.png" alt="Logo" style="height: 32px; width: auto; object-fit: contain;">
+            <h2 style="margin: 0;">ORION</h2>
+        </div>
+        <ul class="sidebar-menu"></ul>
+    </nav>
+
+    <main class="admin-content">
+        <header class="content-header">
+            <h1>Dispositivi radio</h1>
+            <p class="sottotitolo">Telefoni che fanno solo da radio: mezzi, radio fisse. Si collegano una volta con un QR o un codice e rientrano da soli, senza password.</p>
+        </header>
+
+        <div id="dr-pagina" hidden>
+            <section id="dr-nuovo" class="cr-scheda" hidden aria-labelledby="dr-titolo-nuovo">
+                <h2 id="dr-titolo-nuovo">Nuovo dispositivo</h2>
+                <form id="dr-form-nuovo">
+                    <div class="cr-campi">
+                        <label>Nome <input type="text" name="nome" maxlength="40" required placeholder="Mezzo 3, Radio sede…"></label>
+                        <label>Assegnato a <select name="assegnazione" id="dr-assegna-nuovo"></select></label>
+                        <button type="submit" class="button-style">Crea e mostra il codice</button>
+                    </div>
+                    <div id="dr-canali-nuovo"></div>
+                </form>
+            </section>
+
+            <div id="dr-elenco"></div>
+        </div>
+    </main>
+</div>
+
+<dialog id="dr-qr" class="dr-qr" aria-labelledby="dr-qr-titolo">
+    <h2 id="dr-qr-titolo"></h2>
+    <div id="dr-qr-immagine" class="dr-qr-immagine"></div>
+    <p id="dr-qr-scade" class="cr-nota"></p>
+    <p>Sul telefono da usare come radio apri Orion Mobile, esci se c'è già un accesso, tocca «Accedi con un QR» e inquadralo.</p>
+    <p>Senza fotocamera, tocca «Dispositivo radio con un codice» e scrivi:</p>
+    <dl class="dr-a-mano"><dt>Indirizzo</dt><dd id="dr-qr-indirizzo"></dd><dt>Codice</dt><dd id="dr-qr-codice" class="dr-codice"></dd></dl>
+    <p>Imposta anche un PIN di blocco del telefono: chi lo ha sbloccato in mano può ascoltare e parlare.</p>
+    <button type="button" id="dr-qr-chiudi" class="button-style">Chiudi</button>
+</dialog>
+
+<script src="/vendor/js-cookie/js.cookie.min.js"></script>
+<script src="/js/apiHelper.js"></script>
+<script src="/js/menu-laterale.js"></script>
+<script src="/vendor/qrcode/qrcode.min.js"></script>
+<script src="/js/dispositivi-radio.js"></script>
+</body>
+</html>

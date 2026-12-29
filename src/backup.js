@@ -23,7 +23,7 @@ export function impostaManutenzione(stato) {
     if (stato) logger.warn(`[Manutenzione] Modalità manutenzione ATTIVA: ${stato.motivo}.`);
     else logger.info('[Manutenzione] Modalità manutenzione disattivata.');
 }
-let backupInCorso = false;
+let inCoda = Promise.resolve();
 let backupDisabilitato = false; // impostato se la cartella non è scrivibile
 
 // La chiave manca solo quando i dati sono già cifrati: un dump in chiaro li scoprirebbe tutti. Si aspetta
@@ -43,13 +43,19 @@ function rimandaAllaChiave(motivo, poi) {
     if (poi) rimandati.get(motivo).push(poi);
 }
 
-export async function eseguiBackupDatabase(motivo, { poi } = {}) {
-    if (backupDisabilitato || backupInCorso) return null;
+// Uno alla volta, senza scartare: quello di chiusura contiene cose che il backup già partito non ha.
+export function eseguiBackupDatabase(motivo, opzioni = {}) {
+    const esito = inCoda.then(() => faiBackup(motivo, opzioni));
+    inCoda = esito.catch(() => {});
+    return esito;
+}
+
+async function faiBackup(motivo, { poi } = {}) {
+    if (backupDisabilitato) return null;
     if (!cifraturaPronta()) {
         rimandaAllaChiave(motivo, poi);
         return null;
     }
-    backupInCorso = true;
     const inizio = Date.now();
     let temporaneo = null;
 
@@ -105,7 +111,6 @@ export async function eseguiBackupDatabase(motivo, { poi } = {}) {
         return null;
     } finally {
         if (temporaneo) await fs.promises.unlink(temporaneo).catch(() => {});
-        backupInCorso = false;
     }
 }
 

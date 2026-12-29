@@ -77,6 +77,16 @@
                 }
             }));
         }
+        if (c.gestisco && !c.finito) {
+            azioni.push(c.trascrizione === false
+                ? bottone('Accendi la trascrizione', () => prova(() => fetchApi(`/api/voce/canali-permanenti/${c.id}/trascrizione`, { method: 'PUT', body: JSON.stringify({ attiva: true }) }),
+                    'Trascrizione accesa: i messaggi ancora tenuti si trascrivono di nuovo.'))
+                : bottone('Spegni la trascrizione', () => {
+                    if (confirm(`Spegnere la trascrizione di ${c.nome}? Nessuno vedrà più il testo dei messaggi e quelli già trascritti si cancellano; l'audio resta.`)) {
+                        prova(() => fetchApi(`/api/voce/canali-permanenti/${c.id}/trascrizione`, { method: 'PUT', body: JSON.stringify({ attiva: false }) }), 'Trascrizione spenta.');
+                    }
+                }));
+        }
         if (dati.puo_creare && !c.finito) {
             azioni.push(bottone('Chiudi il canale', () => {
                 if (confirm(`Chiudere ${c.nome}? I membri lo perdono subito; i messaggi si cancellano alla fine della loro durata.`)) {
@@ -87,15 +97,16 @@
         const membri = el('ul', { class: 'cr-elenco' }, c.membri.map(m => el('li', {},
             el('span', { class: 'cr-nome', testo: m.nome }),
             m.responsabile ? el('span', { class: 'cr-segno resp', testo: 'responsabile' }) : null,
+            m.dispositivo ? el('span', { class: 'cr-segno', testo: 'dispositivo radio' }) : null,
             el('span', { class: `cr-segno ${m.stato === 'in_ascolto' ? 'ascolto' : 'nondist'}`, testo: NOMI_STATO[m.stato] }),
-            dati.puo_creare && !c.finito ? bottone(m.responsabile ? 'Togli responsabile' : 'Fai responsabile', () =>
+            dati.puo_creare && !c.finito && !m.dispositivo ? bottone(m.responsabile ? 'Togli responsabile' : 'Fai responsabile', () =>
                 prova(() => fetchApi(`/api/voce/canali-permanenti/${c.id}/membri/${m.id}`, { method: 'PUT', body: JSON.stringify({ responsabile: !m.responsabile }) }))) : null,
             c.gestisco && !c.finito && m.id !== dati.io ? bottone('Togli', () => {
                 if (confirm(`Togliere ${m.nome} da ${c.nome}?`)) prova(() => fetchApi(`/api/voce/canali-permanenti/${c.id}/membri/${m.id}`, { method: 'DELETE' }));
             }) : null)));
         const scheda = el('section', { class: 'cr-scheda', 'data-canale': String(c.id) },
             el('div', { class: 'cr-testa' }, el('h2', { testo: c.nome }), segni, azioni),
-            el('p', { class: 'cr-nota', testo: `Messaggi tenuti ${c.conservazione_giorni} giorni${c.scade_il ? ` · scade il ${quando(c.scade_il)}` : ''}.${!c.sono_membro ? ' Non ne fai parte: vedi chi c\'è, non senti i messaggi.' : ''}` }),
+            el('p', { class: 'cr-nota', testo: `Messaggi tenuti ${c.conservazione_giorni} giorni${c.scade_il ? ` · scade il ${quando(c.scade_il)}` : ''} · trascrizione ${c.trascrizione === false ? 'spenta' : 'accesa'}.${!c.sono_membro ? ' Non ne fai parte: vedi chi c\'è, non senti i messaggi.' : ''}` }),
             el('h3', { testo: `Membri (${c.membri.length})` }), membri);
         if (c.gestisco && !c.finito) {
             if (c.inviti.length) {

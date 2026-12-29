@@ -174,6 +174,49 @@ export function azzeraCodiciSbagliati(userId) {
     if (c) codiciSbagliati.set(userId, { errori: 0, ultimo: c.ultimo, fermoFino: 0, avvisatoIl: c.avvisatoIl });
 }
 
+// Chi ha solo la password può chiedere conferme sul telefono finché la persona, stanca o distratta, non tocca sì.
+// Le conferme non approvate si contano per account; codici dell'app, codici di riserva e l'app stessa non si fermano.
+const CONFERME_IN_SOSPESO = 6;
+const RIFIUTI_LIBERI = 3;
+const FINESTRA_CONFERME_MS = 30 * 60 * 1000;
+const PAUSA_DOPO_RIFIUTI_MS = 60 * 60 * 1000;
+const AVVISO_RIFIUTO_OGNI_MS = 24 * 60 * 60 * 1000;
+const conferme = new Map(); // id utente -> { richieste: [istanti], rifiuti: [istanti], fermoFino, avvisatoIl }
+
+const recentiDa = (istanti, ora) => istanti.filter(t => ora - t < FINESTRA_CONFERME_MS);
+const confermeDi = (userId) => conferme.get(userId) || { richieste: [], rifiuti: [], fermoFino: 0, avvisatoIl: 0 };
+
+// Attesa in secondi; 0 se la richiesta può partire, e allora è già contata.
+export function chiediConferma(userId, ora = Date.now()) {
+    sfoltisci(conferme, v => v.richieste.at(-1) || 0,
+        (v, t) => !recentiDa(v.richieste, t).length && v.fermoFino < t && t - v.avvisatoIl > AVVISO_RIFIUTO_OGNI_MS, ora);
+    const c = confermeDi(userId);
+    if (c.fermoFino > ora) return secondi(c.fermoFino, ora);
+    const richieste = recentiDa(c.richieste, ora);
+    if (richieste.length >= CONFERME_IN_SOSPESO) return secondi(richieste[0] + FINESTRA_CONFERME_MS, ora);
+    conferme.set(userId, { ...c, richieste: [...richieste, ora] });
+    return 0;
+}
+
+// primoRifiuto vale al massimo una volta al giorno: è il momento di dire alla persona che la sua password è in giro.
+export function confermaRifiutata(userId, ora = Date.now()) {
+    const c = confermeDi(userId);
+    const rifiuti = [...recentiDa(c.rifiuti, ora), ora];
+    const ferma = rifiuti.length >= RIFIUTI_LIBERI;
+    const primoRifiuto = ora - c.avvisatoIl > AVVISO_RIFIUTO_OGNI_MS;
+    conferme.set(userId, {
+        ...c, rifiuti: ferma ? [] : rifiuti,
+        fermoFino: ferma ? ora + PAUSA_DOPO_RIFIUTI_MS : c.fermoFino,
+        avvisatoIl: primoRifiuto ? ora : c.avvisatoIl
+    });
+    return { primoRifiuto };
+}
+
+export function confermaApprovata(userId) {
+    const c = conferme.get(userId);
+    if (c) conferme.set(userId, { ...c, richieste: [], rifiuti: [] });
+}
+
 // Ogni link nuovo annulla il precedente: senza tetto, chi conosce il nome terrebbe sempre
 // scaduto quello che la persona sta per aprire, e le riempirebbe la casella.
 const LINK_PER_FINESTRA = 3;
@@ -195,6 +238,7 @@ export function _azzeraTentativi() {
     perAccount.clear();
     codiciSbagliati.clear();
     linkRecupero.clear();
+    conferme.clear();
     retiFidate.clear();
     inCorso.clear();
 }

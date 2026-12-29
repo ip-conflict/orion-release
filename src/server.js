@@ -16,10 +16,12 @@ import { mandaPaginaNegata } from './paginaNegata.js';
 import { authenticateToken, checkAdminRole, chiudiSessioni, haRuolo, nomeUtente, nonEsterni, ruoliDi, ruoloPrincipale, scriviRuoli } from './autenticazione.js';
 import { verifyJwtToken } from './authHelper.js';
 import { CARTELLA_BACKUP_APP, CARTELLA_BACKUP_CRON, CARTELLA_BACKUP_FILE, backupDiRecupero, eseguiBackupDatabase, impostaManutenzione, manutenzioneInCorso } from './backup.js';
-import { CARTELLA_LOGHI, magazzinoDir, uploadArchivioBackup, uploadDocumentoMagazzino, uploadScansioneVerbale, verbaliDir } from './caricamenti.js';
+import { CARTELLA_LOGHI, LOGO_FILE_PATH, MARCHIO_ORION_PATH, logoDelGruppoCaricato, magazzinoDir, togliCaricatiSeRifiutati, uploadArchivioBackup, uploadDocumentoMagazzino, uploadScansioneVerbale, verbaliDir } from './caricamenti.js';
 import { cookieSecret, domainName, port, versioneOrion } from './config.js';
 import { NOMI_RADIO, allowedOrigins, erroreNonTrovato, erroreRichiesta } from './costanti.js';
 import { dbDatabase, dbHost, dbPort, dbUser, pool } from './db.js';
+import { registraRotteDispositiviPubbliche, registraRotteDispositiviRadio } from './dispositiviRadio.js';
+import { registraRotteServizio, registraRotteServizioPubbliche } from './sessioneServizio.js';
 import { registraRotteDiarioSala } from './diarioSala.js';
 import { escapeHtmlForEmail, sendEmailUtility } from './email.js';
 import { registraRotteEmergenze } from './emergenze.js';
@@ -53,6 +55,8 @@ import { richiedePermesso } from './permessi.js';
 import { registraRotteFunzioni } from './funzioni.js';
 import { registraRotteMappaElementi } from './mappaElementi.js';
 import { registraRotteCartografia } from './cartografia.js';
+import { avviaStrade, registraRotteStrade } from './strade.js';
+import { registraRottePercorsiSquadre } from './percorsiSquadre.js';
 import { registraRotteMfa, usaNotificheMfa } from './mfa.js';
 import { registraRotteConfermeTelefono, registraRotteTelefoni, registraRotteTelefoniPubbliche } from './telefoniChiave.js';
 import { preparaPrimoAccesso, registraRottePrimoAccesso } from './primoAccesso.js';
@@ -72,7 +76,8 @@ import { annotaRegistroSquadre, nomiRadioBloccati, registraRotteSquadre } from '
 import { activeEmergency, loadActiveEmergency } from './statoEmergenza.js';
 import { avviaTempoReale, avvisaClienti, avvisaTelefoniInAscolto, notifiche } from './tempoReale.js';
 import { registraRotteUtenti } from './utenti.js';
-import { avviaVoce, registraRotteVoce } from './voce.js';
+import { avviaSos, registraRotteSos } from './sos.js';
+import { avviaVoce, registraRottaSpegniRadio, registraRotteVoce } from './voce.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -91,6 +96,7 @@ process.on('uncaughtException', (err) => {
 
 avviaTempoReale(server);
 avviaVoce();
+avviaSos();
 
 app.set('trust proxy', 1);
 
@@ -147,11 +153,11 @@ const PAGINE_RISERVATE = new Set([
     '/centro-operativo.html', '/profile.html', '/admin-segreteria.html',
     '/magazzino.html', '/magazzino-etichette.html', '/magazzino-verbale.html',
     '/print-report.html', '/situazione.html', '/parete.html', '/rubrica.html', '/documenti.html', '/calendario.html',
-    '/chiamata.html', '/copione.html', '/simulazioni.html', '/sala-radio.html', '/canali-radio.html'
+    '/chiamata.html', '/copione.html', '/simulazioni.html', '/sala-radio.html', '/canali-radio.html', '/dispositivi-radio.html'
 ]);
 // Le rotte di queste pagine rifiutano già gli esterni: senza questo si aprirebbero vuote, con pulsanti che falliscono.
 const PAGINE_NON_PER_ESTERNI = new Set([
-    '/admin-segreteria.html', '/magazzino.html', '/magazzino-etichette.html', '/simulazioni.html', '/copione.html', '/sala-radio.html'
+    '/admin-segreteria.html', '/magazzino.html', '/magazzino-etichette.html', '/simulazioni.html', '/copione.html', '/sala-radio.html', '/dispositivi-radio.html'
 ]);
 app.use(async (req, res, next) => {
     if (!PAGINE_RISERVATE.has(req.path)) return next();
@@ -180,6 +186,9 @@ if (datiSeparati) {
     app.get(['/logo.png', '/logo2.png'], (req, res, next) =>
         res.sendFile(path.join(CARTELLA_LOGHI, path.basename(req.path)), e => e && next()));
 }
+// Per l'aspetto delle pagine: il logo del gruppo se l'ha caricato, altrimenti quello di ORION.
+app.get('/marchio.png', async (req, res, next) =>
+    res.sendFile(await logoDelGruppoCaricato() ? LOGO_FILE_PATH : MARCHIO_ORION_PATH, e => e && next()));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // Anche l'accesso è chiuso: una sessione aperta ora varrebbe per un database che sta cambiando.
@@ -216,6 +225,8 @@ app.use((req, res, next) => {
     next();
 });
 
+app.use(togliCaricatiSeRifiutati);
+
 registraRottePubbliche(app);
 registraRotteDronePubbliche(app);
 registraRottePrimoAccesso(app);
@@ -230,6 +241,9 @@ app.use('/api/', limitePerRete);
 registraRotteAvvisiTelefono(app);
 registraRotteFirebaseTelefono(app);
 registraRotteConfermeTelefono(app, { notifiche });
+registraRotteDispositiviPubbliche(app);
+registraRotteServizioPubbliche(app);
+registraRottaSpegniRadio(app);
 app.use(authenticateToken);
 app.use('/api/', apiLimiter);
 // Le rotte che rispondono con un segreto (token di rinnovo, codici, chiave di recupero, link
@@ -237,9 +251,10 @@ app.use('/api/', apiLimiter);
 // Anche tutta /sistema/: le sue richieste portano la password nel corpo, e se ne salverebbe l'impronta.
 app.use('/api/', creaIdempotenza({
     pool, logger,
-    escluse: ['/magazzino/', '/app/rinnovo', '/mfa/', '/telefoni', '/sistema/', '/esterni-temporanei', '/users', '/admin/users/', '/voce/token', '/sessioni/']
+    escluse: ['/magazzino/', '/app/rinnovo', '/mfa/', '/telefoni', '/sistema/', '/esterni-temporanei', '/users', '/admin/users/', '/voce/token', '/sessioni/', '/dispositivi-radio', '/servizio/']
 }));
 
+registraRotteServizio(app);
 registraRotteAvvisi(app, { notifiche });
 registraRotteFirebase(app, { avvisaTelefoni: () => avvisaTelefoniInAscolto() });
 registraRotteGestionePermessi(app);
@@ -250,8 +265,10 @@ registraRotteEsterniTemporanei(app, {
     inviaEmail: sendEmailUtility, dominio: domainName, chiudiSessioni
 });
 
-registraRotteVoce(app, { notifiche });
+registraRotteSos(app);
+registraRotteVoce(app);
 registraRotteCanaliPermanenti(app);
+const dispositiviRadio = registraRotteDispositiviRadio(app, { dominio: domainName, notifiche });
 
 registraRotteDiarioSala(app, {
     pool, logger, nonEsterni, nomeUtente, avvisaClienti, emergenzaAttiva: () => activeEmergency
@@ -276,6 +293,8 @@ registraRotteMappaElementi(app, {
 });
 
 registraRotteCartografia(app, { logger, registraAudit });
+registraRotteStrade(app);
+registraRottePercorsiSquadre(app);
 registraRotteAllerta(app);
 
 registraRotteFunzioni(app, {
@@ -370,6 +389,11 @@ registraRotteTesserino(app);
 app.use((err, req, res, next) => {
     logger.error("ERRORE NON GESTITO:", err);
     if (res.headersSent) return next(err);
+    if (err.name === 'MulterError') {
+        return err.code === 'LIMIT_FILE_SIZE'
+            ? res.status(413).json({ message: 'Il file è troppo grande.' })
+            : res.status(400).json({ message: 'Caricamento non valido.' });
+    }
     const status = err.status || 500;
     const isDevelopment = process.env.NODE_ENV === 'development';
     const clientMessage = (status < 500 && err.expose !== false && err.message)
@@ -400,6 +424,8 @@ app.use((err, req, res, next) => {
         runDailyExpiryCheck();
         setInterval(runDailyExpiryCheck, 3600000);
         setInterval(controllaSegnalazioniInRitardo, 60000);
+        dispositiviRadio.avvisaSilenziosi();
+        setInterval(dispositiviRadio.avvisaSilenziosi, 6 * 3600000);
         setInterval(() => raccogliRegistrazioni().catch(e => logger.error('[Drone] Raccolta non riuscita:', e)), parseInt(process.env.ORION_DRONE_RACCOLTA_MS, 10) || 20000);
         setInterval(controllaDirette, parseInt(process.env.ORION_DRONE_CONTROLLO_MS, 10) || 10000);
         cleanupRevokedTokens();
@@ -411,6 +437,7 @@ app.use((err, req, res, next) => {
         backupDiRecupero();
         setInterval(backupDiRecupero, 6 * 3600000);
         avviaAllerta();
+        avviaStrade();
         manutenzione.controlloAutomatico();
         setInterval(manutenzione.controlloAutomatico, 3600000);
         setInterval(accorciaRegistroMediaMtx, 600000);

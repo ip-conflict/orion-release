@@ -5,9 +5,11 @@ import { escapeHtmlForEmail, sendEmailUtility } from './email.js';
 import { magazzino } from './istanze.js';
 import { notifiche } from './tempoReale.js';
 import { pulisciTokenAvvisi } from './avvisi.js';
+import { pulisciChiaviServizio } from './sessioneServizio.js';
+import { pulisciTokenVoce } from './voce.js';
 import { scadenzaRegistro } from './integrita.js';
 import { sqlHaPermesso } from './permessi.js';
-import { IDONEO, esitoInChiaro } from './esitiVisite.js';
+import { IDONEO, SQL_CORSI_VALIDI, SQL_ULTIMA_IDONEITA, SQL_ULTIME_VISITE, esitoInChiaro } from './esitiVisite.js';
 import { leggiConfigSegreteria } from './configSegreteria.js';
 
 // Uno solo valido alla volta, e solo se i numeri sono cambiati: un avviso identico ogni
@@ -35,16 +37,11 @@ async function accodaRiepiloghi(segreteriaAttiva) {
                 WHERE COALESCE(u.is_active, true) = true
                   AND NOT EXISTS (SELECT 1 FROM utenti_ruoli ur WHERE ur.user_id = u.id AND ur.ruolo = 'esterno')`;
             const ultimeVisite = await pool.query(`
-                SELECT a.id, v.status, (v.expiry_date IS NULL OR v.expiry_date::date <= CURRENT_DATE + 30) AS in_scadenza
-                FROM (${attivi}) a
-                LEFT JOIN LATERAL (SELECT expiry_date, status FROM user_medical_records
-                                   WHERE user_id = a.id ORDER BY last_visit_date DESC LIMIT 1) v ON true`);
+                SELECT u.id, idoneita.status, (idoneita.expiry_date IS NULL OR idoneita.expiry_date <= CURRENT_DATE + 30) AS in_scadenza
+                FROM (${attivi}) u ${SQL_ULTIMA_IDONEITA}`);
             const corsiInScadenza = await pool.query(`
-                SELECT user_id FROM (
-                    SELECT DISTINCT ON (uc.user_id, uc.course_id) uc.user_id, uc.expiry_date
-                    FROM user_courses uc JOIN (${attivi}) a ON a.id = uc.user_id
-                    ORDER BY uc.user_id, uc.course_id, uc.acquisition_date DESC) c
-                WHERE expiry_date IS NOT NULL AND expiry_date::date <= CURRENT_DATE + 30`);
+                SELECT uc.user_id FROM ${SQL_CORSI_VALIDI} uc JOIN (${attivi}) a ON a.id = uc.user_id
+                WHERE uc.expiry_date::date <= CURRENT_DATE + 30`);
             const visite = ultimeVisite.rows
                 .filter(v => v.in_scadenza || (v.status != null && esitoInChiaro(v.status) !== IDONEO))
                 .map(v => v.id);
@@ -122,7 +119,7 @@ export async function runDailyExpiryCheck(forceAdminReport = false, { soloReport
                 const coursesQuery = `
                     SELECT u.id AS user_id, 'corso' AS genere, uc.id AS voce_id,
                            u.nome, u.cognome, u.email, cc.name as item_name, uc.expiry_date::DATE, (uc.expiry_date::DATE - CURRENT_DATE) as days_left
-                    FROM user_courses uc JOIN users u ON uc.user_id = u.id JOIN courses_catalog cc ON uc.course_id = cc.id
+                    FROM ${SQL_CORSI_VALIDI} uc JOIN users u ON uc.user_id = u.id JOIN courses_catalog cc ON uc.course_id = cc.id
                     WHERE u.is_active = true AND u.role != 'esterno'
                     AND EXISTS (
                         SELECT 1 FROM unnest($1::int[]) AS soglia
@@ -133,7 +130,7 @@ export async function runDailyExpiryCheck(forceAdminReport = false, { soloReport
                 const medicalQuery = `
                     SELECT u.id AS user_id, 'visita' AS genere, mr.id AS voce_id,
                            u.nome, u.cognome, u.email, 'Visita Medica' as item_name, mr.expiry_date::DATE, (mr.expiry_date::DATE - CURRENT_DATE) as days_left
-                    FROM users u JOIN LATERAL (SELECT id, expiry_date FROM user_medical_records WHERE user_id = u.id ORDER BY last_visit_date DESC LIMIT 1) mr ON true
+                    FROM users u JOIN ${SQL_ULTIME_VISITE} mr ON mr.user_id = u.id
                     WHERE u.is_active = true AND u.role != 'esterno'
                     AND EXISTS (
                         SELECT 1 FROM unnest($1::int[]) AS soglia
@@ -221,14 +218,14 @@ export async function runDailyExpiryCheck(forceAdminReport = false, { soloReport
                 if (adminEmails.length > 0) {
                     const adminQueryCourses = `
                         SELECT u.nome, u.cognome, cc.name as item_name, uc.expiry_date::DATE, (uc.expiry_date::DATE - CURRENT_DATE) as days_left
-                        FROM user_courses uc JOIN users u ON uc.user_id = u.id JOIN courses_catalog cc ON uc.course_id = cc.id
+                        FROM ${SQL_CORSI_VALIDI} uc JOIN users u ON uc.user_id = u.id JOIN courses_catalog cc ON uc.course_id = cc.id
                         WHERE u.is_active = true AND u.role != 'esterno'
                         AND uc.expiry_date::DATE >= CURRENT_DATE - INTERVAL '3 months'
                         AND uc.expiry_date::DATE <= CURRENT_DATE + INTERVAL '3 months'
                     `;
                     const adminQueryVisits = `
                         SELECT u.nome, u.cognome, 'Visita Medica' as item_name, mr.expiry_date::DATE, (mr.expiry_date::DATE - CURRENT_DATE) as days_left
-                        FROM users u JOIN LATERAL (SELECT expiry_date FROM user_medical_records WHERE user_id = u.id ORDER BY last_visit_date DESC LIMIT 1) mr ON true
+                        FROM users u JOIN ${SQL_ULTIME_VISITE} mr ON mr.user_id = u.id
                         WHERE u.is_active = true AND u.role != 'esterno'
                         AND mr.expiry_date::DATE >= CURRENT_DATE - INTERVAL '3 months'
                         AND mr.expiry_date::DATE <= CURRENT_DATE + INTERVAL '3 months'
@@ -338,6 +335,8 @@ export async function cleanupRevokedTokens() {
         const rinnovi = await pool.query('DELETE FROM token_rinnovo WHERE scade_il < NOW()');
         if (rinnovi.rowCount > 0) logger.info(`[Manutenzione] Rimossi ${rinnovi.rowCount} token di rinnovo scaduti.`);
         await pulisciTokenAvvisi();
+        await pulisciTokenVoce();
+        await pulisciChiaviServizio();
         await scadenzaRegistro();
     } catch (error) {
         logger.error('[Manutenzione] Pulizia revoked_tokens fallita:', { error });

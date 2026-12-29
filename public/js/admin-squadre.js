@@ -68,9 +68,9 @@ async function loadAndApplyBranding() {
             }
             
             const logoInfo = await fetchApi('/api/branding');
-            if (logoInfo && logoInfo.logoUrl) {
+            if (logoInfo && logoInfo.marchioUrl) {
                 const logoImg = document.getElementById('main-app-logo');
-                if (logoImg) logoImg.src = `${logoInfo.logoUrl}?v=${logoInfo.logoVersion}`;
+                if (logoImg) logoImg.src = `${logoInfo.marchioUrl}?v=${logoInfo.marchioVersion}`;
             }
 
             const puoAmministrare = haRuolo('admin');
@@ -452,7 +452,7 @@ async function openEditModalAdmin(squadraDallaLista) {
     const sceltaQualifica = document.getElementById('admin-edit-squadra-qualifica');
     if (sceltaQualifica) {
         Qualifiche.riempiScelta(sceltaQualifica, squadra.qualifica || '', 'Nessuna: è del gruppo');
-        // La squadra COC è sempre del gruppo.
+        // La Sala operativa è sempre del gruppo.
         sceltaQualifica.disabled = !!squadra.coc;
     }
     
@@ -461,8 +461,8 @@ async function openEditModalAdmin(squadraDallaLista) {
 
     populatePrefixDropdown(adminEditPrefixSelect, usedPrefixes, squadra.nome_radio); 
     if (squadra.coc) {
-        adminEditPrefixSelect.appendChild(new Option('COC (sala operativa)', 'COC', true, true));
-        adminEditPrefixSelect.value = 'COC';
+        adminEditPrefixSelect.appendChild(new Option(squadra.nome_radio, squadra.nome_radio, true, true));
+        adminEditPrefixSelect.value = squadra.nome_radio;
     }
     adminEditPrefixSelect.disabled = !!squadra.coc;
     adminEditNameInput.disabled = !!squadra.coc;

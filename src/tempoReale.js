@@ -6,7 +6,7 @@ import cookieParser from 'cookie-parser';
 import logger from './logger.js';
 import { creaNotifiche } from './appMobile.js';
 import { svegliaTelefoni } from './firebase.js';
-import { quandoSiChiudonoLeSessioni, ruoliDi, tokenSuperato } from './autenticazione.js';
+import { diServizio, quandoSiChiudonoLeSessioni, ruoliDi, sqlServizioValido, tokenSuperato } from './autenticazione.js';
 import { mfaRichiesta, permessiDi } from './permessi.js';
 import { verifyJwtToken } from './authHelper.js';
 import { telefonoCollegato, telefonoScollegato, tokenAvvisiDa, utenteDaTokenAvvisi } from './avvisi.js';
@@ -14,6 +14,7 @@ import { cookieSecret } from './config.js';
 import { allowedOrigins } from './costanti.js';
 import { pool } from './db.js';
 import { activeEmergency } from './statoEmergenza.js';
+import { leggiProfili, ruoloVoce } from './voceCanali.js';
 import { WebSocketServer } from 'ws';
 
 export const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 });
@@ -40,12 +41,21 @@ async function inSquadra(userId) {
     return r.rowCount > 0;
 }
 
+// Lo stesso criterio di GET /api/sos: chi l'elenco non glielo darebbe non deve nemmeno sapere che c'è un SOS.
+async function vedeSos(userId, squadraId) {
+    const profilo = (await leggiProfili(pool, [userId])).get(userId);
+    if (!profilo) return false;
+    const r = ruoloVoce(profilo);
+    return r.sala || r.coordinatore || (squadraId != null && profilo.squadra?.id === squadraId);
+}
+
 async function interessaAllApp(ws, messaggio, visti) {
     // L'apertura arriva solo a chi è già in squadra (gli altri ricevono in_squadra quando
     // ci entrano); la chiusura a tutti.
     if (messaggio.action === 'emergency_status_change' && messaggio.status?.active) {
         return ruoliDi(ws.user).includes('esterno') || await inSquadra(ws.user.id);
     }
+    if (messaggio.action === 'sos') return messaggio.autore_id === ws.user.id || await vedeSos(ws.user.id, messaggio.squadra_id);
     if (AZIONI_APP_SEMPRE.has(messaggio.action)) return true;
     if (!AZIONI_APP_INTERVENTO.has(messaggio.action)) return false;
     const id = Number(messaggio.reportId ?? messaggio.updatedReportId ?? messaggio.createdReportId ?? messaggio.deletedReportId);
@@ -206,17 +216,21 @@ function tokenDellaRichiesta(request) {
 // Gli stessi controlli di authenticateToken: un collegamento aperto con una sessione revocata
 // continuerebbe a ricevere tutto.
 const STATO_DELLA_SESSIONE = `
-    EXISTS (SELECT 1 FROM revoked_tokens WHERE token = x.token) AS revocato,
+    EXISTS (SELECT 1 FROM revoked_tokens WHERE token IN (x.token, 'jti:' || x.jti, 'rinnovo:' || x.rin)) AS revocato,
     (SELECT COALESCE(is_active, true) FROM users WHERE id = x.uid) AS attivo,
+    (SELECT dispositivo FROM users WHERE id = x.uid) AS dispositivo,
     (SELECT (EXTRACT(EPOCH FROM sessioni_valide_dal) * 1000)::bigint FROM users WHERE id = x.uid) AS valide_dal,
     ARRAY(SELECT ruolo::text FROM utenti_ruoli WHERE user_id = x.uid) AS ruoli,
-    ARRAY(SELECT permesso FROM utenti_permessi WHERE user_id = x.uid) AS permessi_in_piu`;
+    ARRAY(SELECT permesso FROM utenti_permessi WHERE user_id = x.uid) AS permessi_in_piu,
+    ${sqlServizioValido('x.srv', 'x.uid')} AS servizio_valido`;
 
-function motivoSessioneNonValida(utente, { revocato, attivo, valide_dal, ruoli, permessi_in_piu }) {
+function motivoSessioneNonValida(utente, { revocato, attivo, valide_dal, ruoli, permessi_in_piu, servizio_valido }) {
     if (revocato) return 'token revocato';
     if (attivo !== true) return 'account non attivo';
     if (tokenSuperato(utente, valide_dal)) return 'sessioni chiuse';
-    if (mfaRichiesta(ruoli, permessiDi(ruoli, permessi_in_piu)) && utente.mfa !== true) return 'verifica in due passaggi mancante';
+    if (diServizio(utente)) {
+        if (!activeEmergency || !servizio_valido) return 'servizio finito';
+    } else if (mfaRichiesta(ruoli, permessiDi(ruoli, permessi_in_piu)) && utente.mfa !== true) return 'verifica in due passaggi mancante';
     if (Number.isInteger(utente.exp) && utente.exp * 1000 <= Date.now()) return 'token scaduto';
     return null;
 }
@@ -229,14 +243,15 @@ export async function utenteDiSessione(request) {
     }
     try {
         const decodedUser = await verifyJwtToken(token);
-        const stato = await pool.query(`SELECT ${STATO_DELLA_SESSIONE} FROM (SELECT $1::text AS token, $2::int AS uid) x`, [token, decodedUser.id]);
+        const stato = await pool.query(`SELECT ${STATO_DELLA_SESSIONE} FROM (SELECT $1::text AS token, $2::int AS uid, $3::text AS jti, $4::int AS rin, $5::int AS srv) x`,
+            [token, decodedUser.id, decodedUser.jti ?? null, decodedUser.rin ?? null, decodedUser.srv ?? null]);
         const motivo = motivoSessioneNonValida(decodedUser, stato.rows[0]);
         if (motivo) {
             logger.warn(`WS Upgrade: sessione non più valida per ${decodedUser.username} (${motivo}).`);
             return null;
         }
         logger.info(`WS Upgrade: Autenticazione OK per ${decodedUser.username}. Procedo.`);
-        return { utente: decodedUser, token };
+        return { utente: decodedUser, token, dispositivo: stato.rows[0].dispositivo === true };
     } catch (err) {
         logger.warn("WS Upgrade: Autenticazione fallita:", err.message);
         return null;
@@ -259,8 +274,8 @@ async function controllaCollegamenti() {
     }
     if (conSessione.length) {
         const { rows } = await pool.query(
-            `SELECT x.i, ${STATO_DELLA_SESSIONE} FROM unnest($1::text[], $2::int[]) WITH ORDINALITY AS x(token, uid, i)`,
-            [conSessione.map(ws => ws.token), conSessione.map(ws => ws.user.id)]);
+            `SELECT x.i, ${STATO_DELLA_SESSIONE} FROM unnest($1::text[], $2::int[], $3::text[], $4::int[], $5::int[]) WITH ORDINALITY AS x(token, uid, jti, rin, srv, i)`,
+            [conSessione.map(ws => ws.token), conSessione.map(ws => ws.user.id), conSessione.map(ws => ws.user.jti ?? null), conSessione.map(ws => ws.user.rin ?? null), conSessione.map(ws => ws.user.srv ?? null)]);
         for (const riga of rows) {
             const ws = conSessione[Number(riga.i) - 1];
             const motivo = motivoSessioneNonValida(ws.user, riga);
@@ -320,7 +335,8 @@ export function avviaTempoReale(server) {
             return;
         }
         const sessione = await utenteDiSessione(request);
-        if (!sessione) {
+        // Da qui passano segnalazioni, posizioni e avvisi: a un dispositivo spetta solo /voce.
+        if (!sessione || sessione.dispositivo) {
             socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
             socket.destroy();
             return;
@@ -328,7 +344,8 @@ export function avviaTempoReale(server) {
         wss.handleUpgrade(request, socket, head, (ws) => {
             ws.user = sessione.utente;
             ws.token = sessione.token;
-            ws.app = request.headers['x-orion-client'] === 'app';
+            // Il filtro dell'app non lo sceglie chi si collega: senza, una sessione ridotta riceverebbe tutto.
+            ws.app = diServizio(sessione.utente) || request.headers['x-orion-client'] === 'app';
             wss.emit('connection', ws, request);
         });
     });

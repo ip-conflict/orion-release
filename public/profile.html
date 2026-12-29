@@ -19,7 +19,7 @@
         
         <nav class="admin-sidebar">
             <div class="sidebar-header" style="margin-bottom: 30px; display: flex; align-items: center; gap: 10px;">
-                <img id="main-app-logo" src="/logo.png" alt="Logo" style="height: 32px; width: auto; object-fit: contain;">
+                <img id="main-app-logo" src="/marchio.png" alt="Logo" style="height: 32px; width: auto; object-fit: contain;">
                 <h2 style="margin: 0;">ORION</h2>
             </div>
             <ul class="sidebar-menu">
@@ -263,11 +263,24 @@
 
                 <div id="dispositivi" class="mfa mfa-scheda">
                     <h2>I miei dispositivi</h2>
-                    <p class="mfa-spiega">Dove sei entrato con l'impronta dell'app, e i telefoni che usi per la verifica in due passaggi.
+                    <p class="mfa-spiega">Dove sei entrato con l'impronta dell'app, dove hai la radio accesa, e i telefoni che usi per la verifica in due passaggi.
                         Se non riconosci qualcosa, scollegalo e cambia la password.</p>
+                    <h3 class="dispositivi-titolo">Orion Mobile su un telefono nuovo</h3>
+                    <p class="mfa-spiega">Nell'app tocca «Accedi con un QR» e inquadra questo codice: l'indirizzo si scrive da solo,
+                        poi entri con nome utente e password. Inquadrato con la fotocamera del telefono, porta a scaricare l'app.
+                        Il codice contiene solo l'indirizzo di ORION, nessun dato tuo.</p>
+                    <div id="qr-app" class="qr-app"></div>
                     <h3 class="dispositivi-titolo">Accesso con l'impronta</h3>
                     <ul id="dispositivi-rinnovi" class="mfa-telefoni"></ul>
                     <p id="dispositivi-rinnovi-vuoto" class="mfa-spiega" hidden>Nessun telefono entra con l'impronta.</p>
+                    <h3 class="dispositivi-titolo">Radio accesa</h3>
+                    <p class="mfa-spiega">I telefoni che ricevono e trasmettono a tuo nome, anche dopo che la sessione è scaduta. Dopo 30 giorni senza uso si spengono da soli.</p>
+                    <ul id="dispositivi-radio" class="mfa-telefoni"></ul>
+                    <p id="dispositivi-radio-vuoto" class="mfa-spiega" hidden>Nessun telefono con la radio accesa.</p>
+                    <h3 class="dispositivi-titolo">In servizio durante l'emergenza</h3>
+                    <p class="mfa-spiega">Se la sessione scade mentre sei in una squadra, su questi telefoni restano SOS, posizione e intervento, al massimo per 14 giorni dall'ultimo accesso.</p>
+                    <ul id="dispositivi-servizio" class="mfa-telefoni"></ul>
+                    <p id="dispositivi-servizio-vuoto" class="mfa-spiega" hidden>Nessun telefono.</p>
                     <h3 class="dispositivi-titolo">Telefoni per la verifica in due passaggi</h3>
                     <ul id="dispositivi-telefoni" class="mfa-telefoni"></ul>
                     <p id="dispositivi-telefoni-vuoto" class="mfa-spiega" hidden>Nessun telefono collegato.</p>

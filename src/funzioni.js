@@ -136,7 +136,7 @@ export function registraRotteFunzioni(app, ctx) {
         try {
             const { rows } = await pool.query(`
                 SELECT id, username, nome, cognome, ente, temporaneo, is_active
-                  FROM users WHERE eliminato_il IS NULL AND COALESCE(is_active, true)
+                  FROM users WHERE eliminato_il IS NULL AND COALESCE(is_active, true) AND NOT dispositivo
                  ORDER BY cognome, nome`);
             res.json(rows);
         } catch (e) {
@@ -221,7 +221,7 @@ export function registraRotteFunzioni(app, ctx) {
         if (haPermesso(req, 'emergenze.funzioni')) return { ok: true };
         if (!interno(req)) return { ok: false, stato: 403, message: 'I membri delle funzioni li gestiscono gli operatori del COC.' };
         if (!emergenzaAttiva()) return { ok: false, stato: 403, message: "Fuori emergenza i membri delle funzioni li gestisce l'amministratore." };
-        const r = await pool.query('SELECT temporaneo FROM users WHERE id = $1', [userId]);
+        const r = await pool.query('SELECT temporaneo FROM users WHERE id = $1 AND NOT dispositivo', [userId]);
         if (!r.rows[0]) return { ok: false, stato: 404, message: 'Utente non trovato.' };
         if (r.rows[0].temporaneo !== true) return { ok: false, stato: 403, message: "Gli utenti fissi li assegna alle funzioni l'amministratore: a emergenza aperta si aggiungono gli accessi temporanei." };
         return { ok: true };

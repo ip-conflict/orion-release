@@ -22,8 +22,9 @@ notifica, consentire una volta l'installazione da quella fonte, toccare
 (per email o su un foglio con un QR). Aperto sul telefono, il link propone
 **Continua nell'app**; se l'app non c'è ancora, la pagina spiega come
 installarla, poi si torna lì e si tocca di nuovo. Il QR del foglio si può
-anche inquadrare dall'app, con **Accedi con un QR**. Nell'app si sceglie la
-password, si accettano le condizioni d'uso e si lascia acceso **Conferma gli
+anche inquadrare dall'app, con **Accedi con un QR**. L'app mostra l'indirizzo del
+server e chiede conferma: si continua solo se è quello della propria associazione.
+Poi si sceglie la password, si accettano le condizioni d'uso e si lascia acceso **Conferma gli
 accessi da questo telefono** (per amministratori e segreteria sanitaria è
 obbligatorio). Seguono i dieci **codici di riserva**, da salvare fuori dal
 telefono con "Condividi o stampa", e la proposta dell'impronta.
@@ -31,7 +32,12 @@ telefono con "Condividi o stampa", e la proposta dell'impronta.
 ![L'accesso](immagini/app/01-accesso.png)
 
 Chi ha già un account scrive l'indirizzo della web app (lo stesso del
-browser), il nome utente e la password. Se il telefono è collegato, la
+browser), il nome utente e la password. L'indirizzo non serve scriverlo: nel
+profilo web, in **I miei dispositivi**, c'è il QR **Orion Mobile su un telefono
+nuovo**. Dall'app si tocca **Accedi con un QR** e lo si inquadra; l'app mostra
+l'indirizzo e chiede conferma, poi si entra come sempre. Inquadrato con la
+fotocamera del telefono, lo stesso QR apre una pagina con **Apri in Orion
+Mobile** e, se l'app non c'è, i passi per scaricarla. Se il telefono è collegato, la
 verifica in due passaggi è solo l'impronta o il PIN; altrimenti si conferma da
 un altro telefono collegato, con il codice a sei cifre o con un codice di
 riserva. L'app ripropone il metodo usato l'ultima volta da quel telefono, e
@@ -85,7 +91,7 @@ strumenti, e un'area con un solo strumento porta dritta lì.
 | Per te | Calendario | Attività, convocazioni, presenze, assenze | Tutti gli interni |
 | Per te | Documenti | Piano, procedure, libretti | Tutti |
 | Per te | Mappa | Zone del piano, strade chiuse, radar della pioggia | Tutti |
-| Squadre e radio | Squadre | Comporre, nominare il caposquadra, sciogliere | Coordinatori, amministratori e squadra COC |
+| Squadre e radio | Squadre | Comporre, nominare il caposquadra, sciogliere | Coordinatori, amministratori e squadra Sala operativa |
 | Squadre e radio | Canali radio | I canali permanenti: inviti, responsabili, chiusura | Chi gestisce i canali radio |
 | Magazzino | Consegna materiale | Consegna a una persona | Chi consegna |
 | Magazzino | Rientro materiale | Il materiale che torna in magazzino | Chi consegna |
@@ -119,7 +125,8 @@ il navigatore), chi ha chiamato con **Chiama**, la descrizione, i rischi e il
 diario. **Scatta** e **Galleria** aggiungono foto; **Sposta qui** corregge il
 punto sulla mappa con la posizione del telefono. In fondo si scrive nel
 diario. Note e foto partono anche senza rete: restano in coda e arrivano
-appena torna il campo.
+appena torna il campo. Se sul telefono entra un'altra persona, quelle in coda
+aspettano una settimana che rientri chi le ha fatte, poi si cancellano.
 
 Sotto l'indirizzo ci sono quattro pulsanti grandi: **Partiti**, **Sul posto**,
 **Concluso**, **Rientrati**. È acceso solo il passo successivo, così un tocco
@@ -151,6 +158,60 @@ interdetta, e chiede il percorso allo stesso servizio che usa la mappa della
 sala (OSRM), con le sole coordinate di partenza e di arrivo. Senza rete o
 senza la posizione del telefono lo dice e apre il navigatore.
 
+**Percorsi sicuri.** Se l'associazione ha acceso questa funzione, ancora
+sperimentale, il telefono fa di più: scarica con il Wi-Fi le strade del
+territorio (pochi MB, una volta al mese) e quando si preme **Naviga** calcola
+da solo, anche senza rete, una strada che non passa dalle strade chiuse e dalle
+zone interdette, ed evita le zone di pericolo finché c'è un'alternativa. Se non
+ci sono chiusure lungo la strada, e Orion Maps è spento, si apre subito Google
+Maps. Altrimenti compare la mappa con il percorso in blu e, a puntini grigi, la
+strada più diretta, con quello che si evita e i minuti in più. **Google Maps**
+parte con le tappe che servono a tenerlo su quella strada; resta un'app a parte
+e può proporne altre, quindi i cartelli e le indicazioni della sala vengono
+prima. Serve Google Maps sul telefono: gli altri navigatori ricevono solo la
+destinazione.
+
+Se si passa solo da una zona di pericolo l'avviso è giallo; se l'intervento è
+dentro una zona interdetta è rosso, e il percorso ci entra solo alla fine. Se
+ogni strada è chiusa l'app lo dice, con i nomi delle chiusure: prima di partire
+si sente la sala. "Percorso non controllato" vuol dire che mancano le strade
+sul telefono, la posizione o le chiusure: le strade si possono scaricare
+subito, anche con i dati del telefono. L'app conosce solo le chiusure disegnate
+dalla sala: una strada che risulta libera può essere bloccata da qualcosa che
+nessuno ha ancora segnalato.
+
+Scegliendo il navigatore per l'intervento della propria squadra, il percorso
+arriva alla sala, che lo vede sulla mappa finché la squadra è in viaggio.
+
+**Orion Maps.** È il navigatore dentro l'app, anche questo sperimentale. Se
+l'associazione l'ha acceso, dopo **Naviga** ci sono sempre due pulsanti:
+**Orion Maps** sopra e **Google Maps** sotto. Se il primo è grigio, la riga
+accanto dice perché: mancano le strade sul telefono, la posizione o il percorso
+non è controllato.
+
+Durante la guida in cima c'è la prossima svolta con la distanza e la via, e
+sotto il tempo, i chilometri che mancano e l'ora di arrivo. Le indicazioni si
+sentono anche con lo schermo spento o con un'altra schermata aperta: la
+notifica resta finché la guida è accesa e una fascia in alto riporta alla mappa.
+Il pulsante dell'altoparlante toglie e rimette la voce. **Google Maps** passa
+al navigatore di Google da dove si è, **Ferma** chiude la guida.
+
+Se si sbaglia strada ORION ricalcola da solo, senza rete. Se la sala chiude una
+strada che si ha davanti lo dice a voce, cerca un altro percorso e la testata
+diventa marrone fino alla prima svolta nuova; il percorso nuovo arriva anche
+alla sala. Se non resta nessuna strada libera la testata è rossa: ci si ferma
+appena possibile e si sente la sala. Le chiusure nuove arrivano solo con la
+rete: senza, la guida conosce quelle che aveva alla partenza.
+
+La radio viene prima della guida: mentre si parla o si ascolta un messaggio, o
+durante un SOS, la guida tace e riprende dopo. Gli avvisi delle zone interdette
+restano quelli descritti qui sotto.
+
+La guida non sa del traffico, dei limiti di peso e di altezza che mancano su
+OpenStreetMap, né delle chiusure che nessuno ha disegnato. Valgono sempre i
+cartelli e le indicazioni della sala, e il telefono lo guarda chi non guida. Se
+la guida si ferma per un errore lo dice, e si continua con Google Maps.
+
 Durante il viaggio, mentre la posizione è condivisa, il telefono avvisa da sé:
 con una vibrazione e una frase detta a voce quando ci si avvicina (cento metri
 da una zona interdetta, ottanta da una strada chiusa che si ha davanti), con un
@@ -165,7 +226,7 @@ possono silenziare, ma in emergenza conviene di no.
 
 ![La sala dal telefono](immagini/app/19-sala.png)
 
-**Chi è in sala** (squadra COC) e chi apre le emergenze (coordinatore e
+**Chi è in sala** (squadra Sala operativa) e chi apre le emergenze (coordinatore e
 amministratore, anche fuori dalla sala: nella schermata principale c'è la voce
 **Sala operativa**) vede dal telefono tutte le segnalazioni aperte, le apre,
 legge il diario e scrive note. In cima tre numeri: le aperte, quelle da
@@ -175,7 +236,7 @@ posto...); toccando una squadra impegnata si apre la sua segnalazione. Le
 squadre che vengono da fuori hanno davanti la sigla della loro qualifica
 ("VVF Bravo", "PL Charlie").
 
-**Squadre.** Il coordinatore, l'amministratore e chi è nella squadra COC
+**Squadre.** Il coordinatore, l'amministratore e chi è nella squadra Sala operativa
 trovano in Gestione la voce **Squadre**, con un'emergenza aperta e anche
 fuori. Toccando una squadra se ne vedono i membri: **Capo** nomina il
 caposquadra, **Togli** fa uscire una persona, e sotto si cerca per nome fra chi
@@ -207,8 +268,8 @@ Sala 16:07"); diventa arancione con il canale e il nome di chi si sta
 ascoltando, verde con i secondi mentre si parla, color sabbia quando manca la
 rete. Toccandola a riposo si cambia il proprio stato.
 
-Sotto c'è il **canale selezionato**, grande al centro ("CANALE · 1 DI 3 ·
-BRAVO"), con una freccia a sinistra e una a destra e dei puntini colorati sotto,
+Sotto c'è il **canale selezionato**, grande al centro ("BRAVO", con accanto
+"1 di 3"), con una freccia a sinistra e una a destra e dei puntini colorati sotto,
 uno per canale. I canali sono in quest'ordine: la propria squadra, il
 **Generale** (blu), **Sala** (viola) se la sala ha aperto il canale diretto solo
 con la persona, poi i canali permanenti. Le frecce spostano di un canale alla
@@ -218,6 +279,15 @@ parlerà anche con il telefono in tasca. Il canale non cambia mai da solo, e
 fuori dalla propria squadra compare **Torna a Bravo**. Se la sala chiude il
 canale su cui si è, il telefono torna da solo alla squadra e lo dice ("Canale
 chiuso: ora sei su Bravo").
+
+Nel riquadro del canale, sotto il nome, c'è quanti ricevono in diretta, per
+esempio "4 su 6 ricevono in diretta": sono le persone che sentono subito un
+messaggio detto adesso, senza contare sé stessi. Toccandolo si apre l'elenco di
+chi è nel canale, ognuno con il suo stato: riceve in diretta, Non disturbare
+(sente dopo), Assente, in squadra durante l'emergenza (i canali permanenti sono
+in pausa), oppure non collegato. Sul Generale e sui diretti si contano solo i
+collegati, perché lì non c'è un elenco di membri. Il numero si aggiorna da solo
+ogni venti secondi e a ogni tocco.
 
 ![Sul Generale, con le frecce](immagini/app/31b-voce-sala.png)
 
@@ -241,9 +311,16 @@ Prima di ogni messaggio si sente un segnale breve, diverso per la squadra
 prima che cominci.
 
 Un tocco su un messaggio, in qualunque punto della bolla, lo riascolta;
-tenendolo premuto lo riascolta più veloce. Se l'associazione ha acceso la
+tenendolo premuto lo riascolta più veloce. Mentre suona, un altro tocco lo
+mette in pausa e il successivo lo fa ripartire da dove era; il quadrato nella
+barra in basso lo ferma. Sotto il messaggio che suona, o che è in pausa, c'è
+una barra con il tempo: trascinandola si riascolta da quel punto, come nelle
+app di messaggi. Se l'associazione ha acceso la
 trascrizione, sotto ogni messaggio compare anche il testo, tra virgolette: è
-automatico e può sbagliare, l'audio resta da ascoltare. La lente accanto a
+automatico e può sbagliare, l'audio resta da ascoltare. Chi non lo vuole
+vedere spegne **Mostra il testo dei messaggi** nelle impostazioni di Orion
+Voice; nei canali permanenti il responsabile può spegnere la trascrizione per
+tutti. La lente accanto a
 "MESSAGGI DI BRAVO" apre la ricerca nei testi e nei nomi. I messaggi stanno nell'ordine in cui sono stati
 detti, anche quelli registrati senza rete e arrivati dopo. Anche i propri si
 riascoltano con un tocco, e dicono a che punto sono: in invio, consegnato,
@@ -292,23 +369,69 @@ nomina e toglie i responsabili e lo chiude. Chi gestisce i canali vede chi c'è
 ma non sente i messaggi di un canale di cui non fa parte. Tutto quello che si
 fa qui finisce nel registro delle operazioni, come dal web. Quando si apre un'emergenza e si è in squadra, i canali permanenti
 vanno in pausa ("In pausa durante l'emergenza" sotto il nome) e si parte dalla squadra;
-i loro messaggi si ascoltano dopo. L'SOS c'è solo durante un'emergenza.
+i loro messaggi si ascoltano dopo.
 
-**SOS** sta in alto a destra, rosso, lontano dal pollice e dal tasto PARLA. Si tiene premuto
-due secondi (un tocco per sbaglio non parte): il microfono si apre da solo per
-dieci secondi e il messaggio va alla squadra e alla sala con la posizione, e
-in sala suona l'allarme finché qualcuno non lo prende in carico. Quando la
-sala lo prende in carico il telefono suona tre note che salgono e dice "La
-sala ha ricevuto", con il nome di chi lo segue. Se dopo trenta secondi in sala
-nessuno l'ha preso, l'avviso arriva anche ai coordinatori e ai capisquadra.
-Senza rete il telefono lo dice subito: "Nessuna rete: usa la radio o chiama il
-112"; l'SOS resta registrato e parte appena torna il campo.
+Un telefono può fare **solo da radio**, su un mezzo o in sede, senza nome utente
+né password. Un amministratore prepara il dispositivo dalla pagina web
+Dispositivi radio, che mostra un QR e un codice. Nella schermata di accesso si
+tocca **Accedi con un QR** e lo si inquadra, oppure **Dispositivo radio con un
+codice** e si scrivono l'indirizzo e gli otto caratteri; il trattino e le
+minuscole non contano. L'app mostra a quale ORION si sta collegando e chiede
+conferma. Poi c'è solo Orion Voice, con il nome del dispositivo in alto: niente
+interventi, mappa, avvisi o SOS. Se in quel momento non ha canali la radio resta
+accesa e aspetta. L'accesso si rinnova da solo. Dopo un riavvio del telefono o un
+aggiornamento dell'app compare la notifica **Tocca per riaccendere la radio**:
+serve un tocco, perché Android non lascia accendere il microfono da solo. Su un
+dispositivo l'app non si aggiorna da sola dal server, per non spegnere la radio
+durante un servizio; con il Play Store conviene togliere l'aggiornamento
+automatico e farlo a mano. Il pulsante di spegnimento in alto
+**scollega** il telefono, dopo una conferma: per ricollegarlo serve un codice
+nuovo.
+
+**SOS** è il pulsante rosso per chiedere aiuto. C'è appena si viene messi in una
+squadra, in ogni schermata dell'app: nella barra in fondo, sopra la tastiera
+mentre si scrive, sul video del drone a tutto schermo e in alto a destra in
+Orion Voice. Funziona anche senza un'emergenza aperta e senza Orion Voice. Si
+tiene premuto due secondi, così un tocco per sbaglio non parte.
+
+L'SOS avvisa subito la sala e tutta la squadra, con la posizione. Se Orion Voice
+è accesa e l'app ha il permesso del microfono, questo si apre da solo per dieci
+secondi: quello che si dice arriva alla squadra e alla sala. Se dopo trenta
+secondi in sala nessuno ha risposto, l'avviso arriva anche ai coordinatori e ai
+capisquadra; senza un'emergenza aperta arriva a loro subito, perché in sala
+potrebbe non esserci nessuno.
+
+Da quel momento una fascia in cima a ogni schermata dice a che punto è l'SOS, e
+resta finché non è chiuso. È rossa quando è inviato, verde quando la sala ha
+risposto, con il nome di chi segue la richiesta, e arancione se manca la rete:
+in quel caso l'SOS non è ancora partito, l'app lo riprova da sola ogni pochi
+secondi e intanto si usa la radio o si chiama il 112. Il tasto **Chiama il 112**
+apre il telefono con il numero già scritto. Finché l'SOS è aperto il telefono
+manda la posizione anche a schermo spento, con la notifica fissa che lo dice.
+
+**Annulla, è un errore** chiede prima se si sta bene. L'allarme si ferma e la
+squadra legge che è stato annullato, ma l'SOS lo chiude la sala, dopo aver
+verificato: fino ad allora la fascia resta grigia. Senza un'emergenza aperta
+l'annullo lo chiude subito.
+
+**Quando un compagno manda un SOS** il telefono suona come una sveglia e vibra,
+anche in silenzioso e a telefono bloccato, finché non si apre l'app o la sala
+risponde, al massimo per due minuti. Con "Non disturbare" suona solo se si è
+dato a ORION il permesso di superarlo. La notifica dice chi è e a che ora ha
+chiesto aiuto, e porta a **Riascolta** e **Sulla mappa**. Nell'app la fascia
+rossa dice chi lo segue, a che distanza è e di quando è la posizione. La mappa
+segue la persona, con il tratteggio di dove si è spostata, e **Portami lì** apre
+il navigatore. Quando l'SOS è chiuso la fascia lo dice e si toglie con **Ok**; la
+posizione della persona non si vede più.
 
 ![Mentre si parla](immagini/app/31-voce-parla.png)
 
 Si tiene premuto PARLA, si aspetta il bip e si parla; lasciando, il messaggio
-parte e un doppio bip dice che è arrivato. Se il canale è occupato si sente un
-tono basso e il tasto dice chi sta parlando. Trascinando il dito in su il
+parte e un doppio bip dice che è arrivato. Se qualcun altro sta già parlando
+il tasto è arancione, con scritto **OCCUPATO** e chi parla. Se si preme insieme a
+un altro e la parola va a lui, si sentono tre toni bassi, il telefono vibra a
+lungo e il tasto diventa arancione OCCUPATO: quello che si dice non parte. Lasciato
+il tasto si sente il messaggio dell'altro, e poi si ripete il proprio. Trascinando il dito in su il
 microfono resta aperto senza tenere premuto (un tocco poi invia); trascinandolo
 fuori dal tasto il messaggio si annulla. Un messaggio dura al massimo un
 minuto: negli ultimi dieci secondi il tasto conta alla rovescia. Chi preferisce
@@ -357,6 +480,23 @@ pulsante funziona con ORION aperta o con la schermata PARLA sopra il blocco;
 con il telefono bloccato e ORION chiusa no. Se il pulsante manda il tasto
 play/pausa, come quello degli auricolari, conviene accendere invece "Tasto
 dell'auricolare": quello funziona anche a telefono bloccato.
+
+Nello stesso riquadro, **Pulsanti e tasti fisici**, si possono imparare allo
+stesso modo altri tre tasti: **Canale dopo** e **Canale prima**, che cambiano
+canale e ne dicono il nome a voce, e **Riascolta l'ultimo**, che fa sentire
+l'ultimo messaggio del canale scelto e, premuto di nuovo mentre suona, lo mette
+in pausa. Servono con un pulsante Bluetooth a più tasti o con i tasti di un
+telefono da lavoro. Un tasto fa una cosa sola: imparato per una funzione, si
+toglie dalle altre. Come il pulsante PTT, funzionano con ORION aperta; sulla
+schermata PARLA sopra il blocco il canale non si cambia, come con le frecce.
+
+**I telefoni da lavoro con schermo piccolo o senza touch.** Per parlare vanno
+bene: il tasto PTT laterale dei modelli più diffusi funziona anche a schermo
+spento, e con i tasti imparati si cambia canale e si riascolta senza guardare.
+L'accesso, la verifica in due passaggi e le impostazioni di Orion Voice però si
+fanno sullo schermo e sono pensati per il touch: vanno fatti una volta su un
+telefono con touch, o con un collega accanto, prima di dare il telefono a chi
+lo usa sul campo.
 
 ### Il drone
 
@@ -490,8 +630,32 @@ scrive il codice che mostra. Per cambiarla si passa dal web.
 browser mostra un numero e sul telefono arriva "Stai entrando in ORION?" con
 tre numeri: si tocca quello del computer e si conferma con impronta o PIN. Se
 non si sta entrando, **Non sono io** blocca l'accesso. Un numero sbagliato lo
-blocca lo stesso.
+blocca lo stesso. Se succede arriva l'avviso di cambiare la password, perché
+qualcuno la conosce; dopo tre rifiuti il telefono non riceve altre richieste per
+un'ora, e dal computer si entra con un codice.
 
+
+### Quando la sessione scade
+
+L'accesso dura 24 ore. Quando scade con l'app chiusa o in tasca arriva la
+notifica **La sessione di ORION è scaduta**, che dice che cosa resta acceso;
+toccandola si arriva all'accesso.
+
+A emergenza aperta chi è in una squadra resta in servizio senza fare niente:
+continuano radio, SOS, posizione, mappa e l'intervento della propria squadra. In
+alto una fascia ricorda che la sessione è scaduta e **Entra** riporta tutto il
+resto, cioè documenti, dati personali, tesserino e le funzioni di chi ha un
+incarico. Il servizio finisce quando si chiude l'emergenza, quando si esce dalla
+squadra e comunque dopo 14 giorni dall'ultimo accesso. Se nel frattempo non c'è
+rete, il telefono ci riprova quando torna il campo. Al centro operativo e a chi
+è entrato con un accesso temporaneo serve rientrare.
+
+Negli altri casi resta la radio, anche sui canali permanenti fuori
+dall'emergenza: riaprendo l'app si trova la sola radio, con **Entra** per il
+resto ed **Esci** per spegnerla. Dopo 30 giorni senza uso la radio chiede un
+nuovo accesso. Se si perde il telefono, dal profilo web in **I miei
+dispositivi** si spegne la radio e si toglie il servizio, oppure con
+**Scollega** si chiude tutto insieme.
 
 ## 7. Notifiche e avvisi
 
@@ -508,7 +672,8 @@ notifica si fa notare, e i canali sono questi:
 
 | Canale | Cosa porta | Come si presenta |
 |---|---|---|
-| Emergenza | Apertura dell'emergenza, ingresso in squadra, intervento, chiamata in emergenza, SOS | Compare sullo schermo, accende lo schermo, si legge anche a telefono bloccato |
+| Emergenza | Apertura dell'emergenza, ingresso in squadra, intervento, chiamata in emergenza | Compare sullo schermo, accende lo schermo, si legge anche a telefono bloccato |
+| SOS di un volontario | L'SOS di chi è nella propria squadra; per coordinatori e capisquadra anche quelli a cui la sala non ha risposto | Suona come la sveglia, anche in silenzioso, e si legge a telefono bloccato |
 | Convocazioni e messaggi | Convocazioni, attività cambiate o annullate, chiamate per un'attività, inviti ai canali radio, allerte meteo, conferma dell'accesso, nuovo telefono collegato, la prova | Come un messaggio di WhatsApp: compare sullo schermo e accende lo schermo |
 | Promemoria | Scadenze di visite e corsi, DPI da confermare, aggiornamenti, problemi dei backup | Suona e resta fra le notifiche, senza comparire sullo schermo; a telefono bloccato dice solo "Hai una novità su ORION" |
 | Segreteria, Magazzino | I riepiloghi del mattino | Come i promemoria |
@@ -651,7 +816,8 @@ sono dati sanitari e sul telefono non si tengono.
 Quando l'associazione mette sul server una versione nuova, l'app se ne
 accorge la prima volta che la si apre (o, se resta chiusa, entro un giorno),
 la scarica da sola e la installa quando non la si sta usando; con
-un'emergenza aperta e si è in squadra, aspetta. Nella schermata principale un
+un'emergenza aperta e si è in squadra, o con la radio accesa, aspetta, perché la
+radio dopo non ripartirebbe da sola. Chi la tiene sempre accesa aggiorna a mano. Nella schermata principale un
 riquadro dice a che punto è, e "Aggiorna ora" la installa subito. La prima
 volta Android chiede di consentire l'installazione da ORION (pulsante
 "Consenti", poi "Consenti da questa fonte") e di confermare; da Android 12 in
@@ -663,7 +829,7 @@ installa solo un file firmato con la stessa chiave e più recente.
 
 | Cosa succede | Cosa fare |
 |---|---|
-| "Sessione scaduta" | Si rientra; se non va, la password è cambiata o l'account è sospeso |
+| "Sessione scaduta" | Radio, e in squadra anche SOS e intervento, continuano; per il resto si rientra; se non va, la password è cambiata o l'account è sospeso |
 | "Troppi tentativi sbagliati per questo account" | Aspettare il tempo indicato e riprovare |
 | La password nuova viene rifiutata | Il messaggio dice perché: meglio una frase o più parole che non stanno insieme |
 | Il codice a sei cifre viene rifiutato | L'ora del telefono deve essere automatica |

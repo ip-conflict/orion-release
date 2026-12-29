@@ -138,6 +138,21 @@ try {
     r = await chiama('/api/avvisi/conferme', { avvisi });
     verifica('non resta nessuna richiesta in attesa', Array.isArray(r.corpo) && r.corpo.length === 0, r.corpo);
 
+    r = await chiama('/api/notifiche', { token: sessione });
+    verifica('dopo un rifiuto la persona sa che la sua password è in giro, una volta sola',
+        (r.corpo?.notifiche || []).filter(n => n.tipo === 'accesso_rifiutato').length === 1, r.corpo?.notifiche?.map(n => n.tipo));
+    for (let i = 0; i < 3; i++) {
+        sfida = (await login(vol.username, password)).corpo.sfida;
+        await chiama('/api/accesso/telefono', { method: 'POST', body: { sfida } });
+        conferma = (await chiama('/api/avvisi/conferme', { avvisi })).corpo.at(-1);
+        await chiama(`/api/avvisi/conferme/${conferma.id}`, { method: 'POST', avvisi, body: { risposta: 'no' } });
+    }
+    sfida = (await login(vol.username, password)).corpo.sfida;
+    r = await chiama('/api/accesso/telefono', { method: 'POST', body: { sfida } });
+    verifica('dopo tre rifiuti il telefono non squilla più per un po\', e si dice di usare un codice', r.stato === 429 && /codice/.test(r.corpo?.message || ''), r);
+    r = await chiama('/api/accesso/chiave', { method: 'POST', body: { sfida, telefono: idTelefono, firma: telefono.firma(`orion-accesso:${sfida}`) } });
+    verifica('ma dal proprio telefono si entra lo stesso', r.stato === 200 && !!r.corpo?.token, r.corpo);
+
     const avvisiSenzaChiave = (await chiama('/api/app/avvisi', { method: 'POST', token: sessioneBrowser, body: { dispositivo: 'Senza chiave' } })).corpo?.avvisi;
     const cambiaPassword = (da, a) => chiama('/api/users/change-password', { method: 'POST', token: sessione, body: { currentPassword: da, newPassword: a, confirmPassword: a } });
     r = await cambiaPassword(password, PASSWORD_PROVA_NUOVA);

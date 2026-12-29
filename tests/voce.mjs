@@ -1,7 +1,7 @@
 // Orion Voice: canali, parola, precedenza della sala, inoltro in diretta, archivio, diario,
 // conferme, messaggi differiti e ripresi dopo una caduta di rete, un telefono per persona.
 // Tre persone nuove: un caposquadra e un volontario in una squadra di prova, e un operatore
-// messo nella squadra COC. I telefoni parlano con pacchetti Opus finti, il server non li decodifica.
+// messo nella squadra Sala operativa. I telefoni parlano con pacchetti Opus finti, il server non li decodifica.
 //
 // Serve un'emergenza aperta e il server avviato con ORION_SOS_ALLARGA_MS=3000 (l'SOS non preso in carico
 // si allarga dopo 3 secondi invece di 30); accende la voce e poi la rimette com'era. Crea ed elimina
@@ -119,7 +119,7 @@ try {
         if (r.stato === 201) { squadraId = r.corpo.squadraId; nomeRadio = n; break; }
     }
     const coc = squadre.find(s => s.coc);
-    if (!coc) throw new Error('Manca la squadra COC dell\'emergenza: riapri l\'emergenza, la crea l\'apertura.');
+    if (!coc) throw new Error('Manca la squadra Sala operativa dell\'emergenza: riapri l\'emergenza, la crea l\'apertura.');
     cocId = coc?.id;
     membriCoc = (coc?.membri || []).map(m => ({ username: m.username }));
     const r0 = await chiama(`/api/squadre/${cocId}`, { method: 'PUT', token: admin, body: { nome_radio: coc.nome_radio, nome: coc.nome, membri: [...membriCoc, { username: carla.username }] } });
@@ -149,7 +149,7 @@ try {
     await prendiVisione(BASE, dario.token);
     persone.push(dario);
     const sD = await stato(dario);
-    verifica('l\'operatore radio fuori dalla COC fa la sala: tutte le squadre, il Generale e gli Avvisi', sD?.ruolo?.sala === true
+    verifica('l\'operatore radio fuori dalla Sala operativa fa la sala: tutte le squadre, il Generale e gli Avvisi', sD?.ruolo?.sala === true
         && sD.canali?.some(c => c.id === canaleSquadra && c.parla) && sD.canali.some(c => c.id === 'generale' && c.parla) && sD.canali.some(c => c.id === 'avvisi' && c.parla), ids(sD));
     verifica('e la voce gli compare nell\'app', ((await chiama('/api/app/contesto', { token: dario.token })).corpo?.capacita || []).includes('voce'));
     verifica('ma non apre le emergenze', (await chiama('/api/emergencies/close', { method: 'POST', token: dario.token, body: {} })).stato === 403);
@@ -287,6 +287,13 @@ try {
     await finisci(B3, prova.uuid, 15);
     verifica('Prova voce: il server rimanda indietro la registrazione', !!(await B3.aspetta(m => m.t === 'eco_fine', 4000)) && B3.binari.length === 15, B3.binari.length);
 
+    // La prova con l'identificativo di un messaggio che un altro sta mandando non deve prendere il suo posto.
+    const inCorso = await parla(B3, canaleSquadra, 5);
+    C.manda({ t: 'parla', uuid: inCorso.uuid, canale: 'prova' });
+    const negata = await C.aspetta(m => m.t === 'negato' && m.uuid === inCorso.uuid);
+    await finisci(B3, inCorso.uuid, 5);
+    verifica("Prova voce con l'identificativo di un altro: negata, e il messaggio dell'altro resta", !!negata && !!(await B3.aspetta(m => ['salvato', 'annullato'].includes(m.t) && m.uuid === inCorso.uuid)), negata);
+
     verifica('la sala vede quanti telefoni della squadra ascoltano', (await C.aspetta(m => m.t === 'presenze' && m.canali[canaleSquadra]?.in_ascolto === 2, 5000))?.canali?.[canaleSquadra]?.membri === 2);
 
     const diretto = await chiama('/api/voce/diretti', { method: 'POST', token: carla.token, body: { user_id: bruno.id } });
@@ -320,24 +327,32 @@ try {
     verifica('il volontario può mandare un messaggio di emergenza', sos.risposta?.t === 'parla_ok', sos.risposta);
     verifica('la sala lo sente in priorità emergenza', (await C.aspetta(m => m.t === 'inizio' && m.messaggio.uuid === sos.uuid))?.messaggio?.priorita === 'emergenza');
     await finisci(B3, sos.uuid, 10);
-    const aperte = (await chiama('/api/voce/emergenze', { token: carla.token })).corpo?.emergenze || [];
-    verifica('la sala ritrova le emergenze non prese in carico, con la posizione', aperte.some(e => e.id === sos.id && e.posizione?.lat === 46.1), aperte);
-    const presa = await chiama(`/api/voce/messaggi/${sos.id}/presa-in-carico`, { method: 'POST', token: carla.token });
+    const elencoSos = async (chi) => (await chiama('/api/sos', { token: chi.token })).corpo || {};
+    const sosDi = async (chi, messaggioId) => ((await elencoSos(chi)).sos || []).find(x => x.messaggio_id === messaggioId);
+    const aperto = await sosDi(carla, sos.id);
+    verifica('la sala ritrova l\'SOS non preso in carico, con la posizione', aperto?.posizione?.lat === 46.1 && !aperto.presa, aperto);
+    const presa = await chiama(`/api/sos/${aperto?.id}/presa-in-carico`, { method: 'POST', token: carla.token });
     verifica('la sala la prende in carico', presa.stato === 200);
     verifica('chi l\'ha mandata sa che la sala l\'ha presa', (await B3.aspetta(m => m.t === 'presa_in_carico' && m.uuid === sos.uuid))?.da?.startsWith('Carla'));
-    verifica('una seconda presa in carico non passa', (await chiama(`/api/voce/messaggi/${sos.id}/presa-in-carico`, { method: 'POST', token: carla.token })).stato === 409);
-    verifica('la presa in carico entra nel diario di sala', (await pool.query("SELECT 1 FROM diario_sala WHERE testo LIKE '%prende in carico l''emergenza vocale%' AND autore_id = $1", [carla.id])).rowCount === 1);
+    verifica('una seconda presa in carico non passa', (await chiama(`/api/sos/${aperto?.id}/presa-in-carico`, { method: 'POST', token: carla.token })).stato === 409);
+    verifica('la presa in carico entra nel diario di sala', (await pool.query("SELECT 1 FROM diario_sala WHERE testo LIKE '%prende in carico l''SOS%' AND autore_id = $1", [carla.id])).rowCount === 1);
 
     const rigaSos = (await pool.query('SELECT * FROM voce_sos WHERE messaggio_id = $1', [sos.id])).rows[0];
     verifica('l\'SOS ha la sua riga, con chi l\'ha preso in carico e quando', rigaSos?.presa_da_id === carla.id && !!rigaSos.presa_il && !rigaSos.allargato_il, rigaSos);
-    const sulMappa = ((await chiama('/api/voce/sos', { token: carla.token })).corpo?.sos || []).find(x => x.messaggio_id === sos.id);
-    verifica('resta sulla mappa finché non si chiude, con la posizione', sulMappa?.posizione?.lat === 46.1 && sulMappa.mia === true && sulMappa.presa?.nome?.startsWith('Carla'), sulMappa);
-    verifica('un volontario non vede gli SOS della sala', ((await chiama('/api/voce/sos', { token: bruno.token })).corpo?.sos || []).length === 0);
-    verifica('lo chiude solo chi l\'ha preso in carico', (await chiama(`/api/voce/sos/${sulMappa?.id}/chiudi`, { method: 'POST', token: dario.token, body: {} })).stato === 409);
-    const chiuso = await chiama(`/api/voce/sos/${sulMappa?.id}/chiudi`, { method: 'POST', token: carla.token, body: { nota: 'Raggiunto, sta bene' } });
+    const sulMappa = await sosDi(carla, sos.id);
+    verifica('resta sulla mappa finché non si chiude, con la posizione', sulMappa?.posizione?.lat === 46.1 && sulMappa.seguito_da_me === true && sulMappa.presa?.nome?.startsWith('Carla'), sulMappa);
+    const dalCompagno = await sosDi(anna, sos.id);
+    verifica('la squadra lo vede, ma senza telefono e diario, che sono della sala', !!dalCompagno && dalCompagno.mio === false && !('telefono' in dalCompagno) && !('eventi' in dalCompagno), dalCompagno);
+    verifica('un volontario della squadra non lo prende in carico né lo chiude', (await chiama(`/api/sos/${sulMappa?.id}/presa-in-carico`, { method: 'POST', token: anna.token })).stato === 403
+        && (await chiama(`/api/sos/${sulMappa?.id}/chiudi`, { method: 'POST', token: anna.token, body: {} })).stato === 403);
+    verifica('la posizione la aggiorna solo chi ha mandato l\'SOS', (await chiama(`/api/sos/${sulMappa?.id}/posizione`, { method: 'POST', token: anna.token, body: { lat: 1, lon: 1 } })).stato === 409);
+    verifica('lo chiude solo chi l\'ha preso in carico', (await chiama(`/api/sos/${sulMappa?.id}/chiudi`, { method: 'POST', token: dario.token, body: {} })).stato === 409);
+    const chiuso = await chiama(`/api/sos/${sulMappa?.id}/chiudi`, { method: 'POST', token: carla.token, body: { nota: 'Raggiunto, sta bene' } });
     verifica('chi l\'ha preso lo chiude con una nota, che va nel diario di sala', chiuso.stato === 200
         && (await pool.query("SELECT 1 FROM diario_sala WHERE testo LIKE '%chiude l''SOS%Raggiunto, sta bene' AND autore_id = $1", [carla.id])).rowCount === 1, chiuso);
-    verifica('e dalla mappa sparisce', !((await chiama('/api/voce/sos', { token: carla.token })).corpo?.sos || []).some(x => x.id === sulMappa?.id));
+    const finito = await sosDi(bruno, sos.id);
+    verifica('chi l\'ha mandato legge che è chiuso, e il percorso non si tiene', !!finito?.chiuso_il && finito.posizione === null
+        && (await pool.query('SELECT 1 FROM sos_posizioni WHERE sos_id = $1', [sulMappa?.id])).rowCount === 0, finito);
 
     const sos2 = await parla(B3, canaleSquadra, 12, { priorita: 'emergenza' });
     await finisci(B3, sos2.uuid, 12);
@@ -346,15 +361,15 @@ try {
         await attesa(500);
         allargato = (await pool.query('SELECT allargato_il FROM voce_sos WHERE messaggio_id = $1 AND allargato_il IS NOT NULL', [sos2.id])).rows[0];
     }
-    const avvisati = (await pool.query("SELECT user_id FROM notifiche WHERE tipo = 'sos' AND riferimento_id = $1", [sos2.id])).rows.map(r => r.user_id);
+    const ilSecondo = await sosDi(carla, sos2.id);
+    const avvisati = (await pool.query("SELECT user_id FROM notifiche WHERE tipo = 'sos' AND riferimento_id = $1", [ilSecondo?.id])).rows.map(r => r.user_id);
     verifica('senza presa in carico l\'avviso si allarga ai capisquadra e ai coordinatori, non a chi l\'ha mandato', !!allargato
         && avvisati.includes(anna.id) && !avvisati.includes(bruno.id) && avvisati.length >= 2, avvisati);
     verifica('e la sala lo legge nel diario', (await pool.query("SELECT 1 FROM diario_sala WHERE testo LIKE '%non preso in carico dopo%'")).rowCount >= 1);
-    await chiama(`/api/voce/messaggi/${sos2.id}/presa-in-carico`, { method: 'POST', token: carla.token });
+    await chiama(`/api/sos/${ilSecondo?.id}/presa-in-carico`, { method: 'POST', token: carla.token });
     verifica('presa in carico, le notifiche dell\'SOS scadono', (await pool.query(
-        "SELECT 1 FROM notifiche WHERE tipo = 'sos' AND riferimento_id = $1 AND (scade_il IS NULL OR scade_il > NOW())", [sos2.id])).rowCount === 0);
-    const ilSecondo = ((await chiama('/api/voce/sos', { token: carla.token })).corpo?.sos || []).find(x => x.messaggio_id === sos2.id);
-    await chiama(`/api/voce/sos/${ilSecondo?.id}/chiudi`, { method: 'POST', token: carla.token, body: {} });
+        "SELECT 1 FROM notifiche WHERE tipo = 'sos' AND riferimento_id = $1 AND (scade_il IS NULL OR scade_il > NOW())", [ilSecondo?.id])).rowCount === 0);
+    await chiama(`/api/sos/${ilSecondo?.id}/chiudi`, { method: 'POST', token: carla.token, body: {} });
 
     const altra = (await chiama('/api/reports', { method: 'POST', token: admin, body: { title: 'Collaudo voce 2', reporter_name: 'Collaudo', reporter_contact: '000', priority: 'Low' } })).corpo?.id;
     const sposta = await chiama(`/api/voce/messaggi/${m1.id}/segnalazione`, { method: 'POST', token: carla.token, body: { report_id: altra } });
@@ -393,6 +408,20 @@ try {
     await ancora.aspetta(m => m.t === 'stato');
     const oltre = await parla(ancora, canaleSquadra, 0, { differito: true, eta_ms: 1000 });
     verifica('i messaggi rimasti a metà hanno un tetto per persona', oltre.risposta?.t === 'negato' && oltre.risposta.motivo === 'frequenza', oltre.risposta);
+    const sosDopo = async (chi, canale, extra) => {
+        const inviato = await parla(chi, canale, 10, { priorita: 'emergenza', ...extra });
+        const fine = inviato.id ? await finisci(chi, inviato.uuid, 10) : null;
+        const segnale = await sosDi(carla, inviato.id);
+        if (segnale) {
+            await chiama(`/api/sos/${segnale.id}/presa-in-carico`, { method: 'POST', token: carla.token });
+            await chiama(`/api/sos/${segnale.id}/chiudi`, { method: 'POST', token: carla.token, body: {} });
+        }
+        return { ...inviato, fine, segnale };
+    };
+    const conCoda = await sosDopo(ancora, canaleSquadra, { differito: true, eta_ms: 1000 });
+    verifica('la voce di un SOS passa anche con altri messaggi a metà', conCoda.fine?.t === 'salvato' && !!conCoda.segnale, conCoda);
+    const spostato = await sosDopo(ancora, 'squadra:999999', { differito: true, eta_ms: 1000 });
+    verifica('registrata senza rete per una squadra che non è più la sua, arriva su quella di adesso', spostato.fine?.messaggio?.canale === canaleSquadra, spostato);
     let ripresi = 0;
     for (const uuid of lasciati) {
         ancora.manda({ t: 'parla', uuid, canale: canaleSquadra, differito: true, eta_ms: 1000 });
@@ -428,6 +457,23 @@ try {
     await chiama('/api/branding/settings', { method: 'PUT', token: admin, body: { voce_canali_squadra: 'true' } });
     const tornati = await B3.aspetta(m => m.t === 'canali' && m.canali.some(c => c.id === canaleSquadra && c.primo_piano), 8000);
     verifica('riaccesi i canali di squadra, Bruno torna sulla sua', !!tornati, tornati);
+
+    const annaWeb = await collega({ Authorization: `Bearer ${anna.token}` });
+    aperti.push(annaWeb);
+    await annaWeb.aspetta(m => m.t === 'stato');
+    const primoSos = await parla(annaWeb, canaleSquadra, 10, { priorita: 'emergenza' });
+    C.svuota();
+    const secondoSos = await sosDopo(B3, canaleSquadra);
+    verifica('due SOS insieme: anche la voce del secondo si salva', primoSos.risposta?.t === 'parla_ok' && secondoSos.fine?.t === 'salvato', { primoSos, secondoSos });
+    verifica('e chi ascolta la riceve appena finita, senza coprire la prima', !!(await C.aspetta(m => m.messaggio?.uuid === secondoSos.uuid || m.id === secondoSos.id)), C.ricevuti);
+    verifica('mentre il primo continua', (await finisci(annaWeb, primoSos.uuid, 10))?.t === 'salvato');
+    let raffica;
+    for (let i = 0; i < 95 && raffica?.risposta?.t !== 'negato'; i++) {
+        raffica = await parla(B3, canaleSquadra, 0);
+        if (raffica.id) await finisci(B3, raffica.uuid, 0);
+    }
+    const dopoRaffica = await sosDopo(B3, canaleSquadra);
+    verifica('dopo una raffica i messaggi normali si fermano, la voce dell\'SOS no', raffica.risposta?.motivo === 'frequenza' && dopoRaffica.fine?.t === 'salvato', { raffica, dopoRaffica });
 
     B3.svuota();
     await chiama(`/api/squadre/${squadraId}`, { method: 'PUT', token: admin, body: { nome_radio: nomeRadio, nome: 'Prova voce', caposquadra: anna.username, membri: [{ username: anna.username }] } });

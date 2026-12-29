@@ -320,6 +320,8 @@ body {
 .sezione-spiega { margin: 0 0 22px; color: var(--text-muted); font-size: 0.9rem; }
 .sottotitolo-impostazioni { font-size: 1.1rem; margin: 26px 0 10px; }
 .sezione-esterna { scroll-margin-top: 16px; }
+/* L'ultima è corta: senza altezza non arriva in cima e l'indice resterebbe sulla sezione prima. */
+#sez-sperimentali { min-height: 85vh; }
 .esito-modulo { display: block; margin-top: 8px; font-size: 0.85rem; font-weight: 600; min-height: 1em; }
 .esito-modulo.ok { color: var(--success-text); }
 .esito-modulo.errore { color: var(--danger-text); }
