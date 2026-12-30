@@ -406,7 +406,7 @@ export function creaControlloLivelli(base, sovrapposti, opzioni) {
     return new Gruppi(base, sovrapposti, opzioni);
 }
 
-export function montaElementiMappa(map, controlloLivelli, { calcolaPercorso, interno, admin, emergenzaAperta }) {
+export function montaElementiMappa(map, controlloLivelli, { calcolaPercorso, interno, admin, emergenzaAperta, suNovita }) {
     if (!document.getElementById('lm-stile')) {
         const campioni = Object.entries(STILI).map(([t, s]) =>
             `.lm-campione.t-${t} { border-color: ${s.color}; background: ${t === 'strada_chiusa' ? 'transparent'
@@ -666,6 +666,7 @@ export function montaElementiMappa(map, controlloLivelli, { calcolaPercorso, int
         elementi.forEach(disegnaElemento);
         aggiornaEtichette();
         aggiornaSimboli();
+        suNovita?.(elementi);
     }
 
     async function oltreEmergenza(m, si) {

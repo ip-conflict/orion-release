@@ -1,4 +1,4 @@
-// Le strade del territorio per i percorsi: geometria e formato del file, poi territorio, scarico da un Overpass
+// Le strade del territorio per i percorsi: geometria e formato del file, calcolo in sala, poi territorio, scarico da un Overpass
 // finto, file per i telefoni, permessi, caricamento a mano e percorso della squadra. Il server va avviato,
 // senza strade già scaricate, come fa tests/batteria.mjs
 // (ORION_STRADE_URL=http://127.0.0.1:3096/ e ORION_AGGIORNAMENTI_RETE_LOCALE=true).
@@ -10,6 +10,7 @@ import zlib from 'zlib';
 import pg from 'pg';
 import { accediConFetch } from './accesso-prova.mjs';
 import { creaRaccolta, leggi, riassunto, scrivi } from '../src/formatoStrade.js';
+import { apriStrade, CalcoloPercorso } from '../public/js/percorso-calcolo.js';
 import { distanzaKm, riquadri, territorioCompleto, territorioValido } from '../src/territorio.js';
 
 const BASE = (process.env.ORION_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -65,6 +66,32 @@ verifica('un file qualunque è rifiutato', /non è un file/.test(messaggioDi(() 
 verifica('un file tagliato è rifiutato', /rovinato/.test(messaggioDi(() => leggi(piccolo.subarray(0, piccolo.length - 20)))));
 const aperto = zlib.gunzipSync(piccolo.subarray(5));
 verifica('un file accorciato e richiuso è rifiutato', !!messaggioDi(() => leggi(Buffer.concat([piccolo.subarray(0, 5), zlib.gzipSync(aperto.subarray(0, aperto.length - 3))]))));
+
+console.log('\nCalcolo in sala');
+const quartiere = creaRaccolta(quadrato);
+const incrocio = (x, y) => y * 10 + x + 1;
+const elementiQuartiere = [];
+for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) {
+    elementiQuartiere.push(nodo(incrocio(x, y), 12.3 + x * 0.005, 46.1 + y * 0.004));
+    if (x) elementiQuartiere.push(via(1000 + incrocio(x, y), [incrocio(x - 1, y), incrocio(x, y)], { highway: 'residential' }));
+    if (y) elementiQuartiere.push(via(2000 + incrocio(x, y), [incrocio(x, y - 1), incrocio(x, y)], { highway: 'residential' }));
+}
+quartiere.aggiungi(elementiQuartiere);
+const inSala = new CalcoloPercorso(await apriStrade(new Uint8Array(scrivi(quartiere.strade(), { territorio: quadrato, generatoIl: new Date() }))));
+const rettangolo = (id, tipo, o, s1, e, n) => ({ id, tipo, geometria: { type: 'Polygon', coordinates: [[[o, s1], [e, s1], [e, n], [o, n], [o, s1]]] } });
+const OVEST = [46.108, 12.3], EST = [46.108, 12.32];
+const percorsoCon = (...zone) => inSala.calcola(OVEST, EST, zone);
+const chiusa = { id: 1, tipo: 'strada_chiusa', geometria: { type: 'LineString', coordinates: [[12.305, 46.108], [12.31, 46.108]] } };
+const muro = rettangolo(2, 'zona_interdetta', 12.311, 46.09, 12.314, 46.13);
+const dritto = percorsoCon(), giro = percorsoCon(chiusa);
+verifica('senza chiusure va dritto', dritto.esito === 'trovato' && Math.abs(dritto.metri - 1544) < 5 && !dritto.evita.length && !dritto.diretta.length, dritto.metri);
+verifica('la strada chiusa si aggira e resta la diretta da confrontare', giro.metri > dritto.metri + 800 && giro.evita[0]?.id === 1 && giro.diretta.length === dritto.punti.length, giro);
+verifica('se la zona interdetta taglia tutto lo dice', percorsoCon(muro).esito === 'nessuna_strada' && percorsoCon(muro).bloccano[0]?.id === 2);
+verifica('il pericolo senza alternativa si attraversa con avviso', percorsoCon({ ...muro, tipo: 'pericolo_frana' }).attraversa?.[0]?.id === 2);
+verifica('il pericolo con alternativa si evita', percorsoCon(rettangolo(3, 'pericolo_alluvione', 12.311, 46.106, 12.314, 46.11)).evita?.[0]?.id === 3);
+verifica('arrivare dentro una zona interdetta si può, ma si dice', percorsoCon(rettangolo(4, 'zona_interdetta', 12.318, 46.106, 12.322, 46.11)).attraversa?.[0]?.id === 4);
+verifica('lontano dalle strade non inventa', inSala.calcola([46.3, 12.6], EST, []).esito === 'senza_strade_vicine');
+verifica('un file rovinato non si apre', await apriStrade(new Uint8Array(piccolo.subarray(0, piccolo.length - 20))).then(() => false, () => true));
 
 let risposte = 'griglia';
 let chieste = 0;

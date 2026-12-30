@@ -1966,7 +1966,7 @@ button.stella-caposquadra:hover, button.stella-caposquadra:focus-visible { color
 .mia-squadra-intervento { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; }
 .inbox-card.della-mia-squadra { box-shadow: inset 4px 0 0 var(--success-color); }
 .inbox-card.della-mia-squadra .inbox-id-title::before { content: "La tua squadra · "; color: var(--success-text); font-size: 0.8em; font-weight: 700; }
-.pin-segnalazione.mia-squadra svg path { stroke: var(--success-color); stroke-width: 3; }
+.pin-segnalazione.della-mia-squadra svg path { stroke: var(--success-color); stroke-width: 3; }
 
 .solo-in-colonna { display: none; }
 body.dettaglio-in-colonna #reports-inbox-sidebar { position: relative; overflow: hidden; }

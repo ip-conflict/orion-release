@@ -1,10 +1,13 @@
 
 import DOMPurify from '/js/lib/purify.es.js';
 import { creaRicerca, calcolaPercorso, cercaIndirizzi, distanzaMetri, distanzaLeggibile, durataLeggibile } from '/js/mappa-strumenti.js';
+import { percorsoConLeChiusure } from '/js/percorso-sala.js';
 import { montaElementiMappa, creaControlloLivelli, aggiungiCartografia } from '/js/mappa-elementi.js';
 import { aggiungiRadar } from '/js/radar-meteo.js';
 
 let elementiMappa = null;
+// Finché non sono arrivate restano null: un percorso calcolato senza non può dire di evitarle.
+let zoneSullaMappa = null;
 
 // Tenute nel browser: se il server non risponde la sala vede l'ultima situazione invece del vuoto.
 window.OrionRete?.salvaLetture([
@@ -590,7 +593,11 @@ function initMap() {
         calcolaPercorso,
         interno: !ruoliUtente().includes('esterno'),
         admin: haPermesso('emergenze.piano'),
-        emergenzaAperta: () => !!activeEmergency
+        emergenzaAperta: () => !!activeEmergency,
+        suNovita: (elementi) => {
+            zoneSullaMappa = elementi;
+            if (percorsoAttivo) aggiornaPercorsoSeServe(percorsoAttivo.teamId, { subito: true });
+        }
     });
     sidePanel?.addEventListener('transitionend', (e) => { if (e.target === sidePanel) elementiMappa?.aggiornaEtichette(); });
 
@@ -911,6 +918,13 @@ function contaZone(zone) {
     return [...quante].map(([tipo, n]) => `${n} ${NOMI_ZONE_PERCORSO[tipo][n === 1 ? 0 : 1]}`).join(', ');
 }
 
+const nomiZone = (zone) => zone.map(z => z.nome || (NOMI_ZONE_PERCORSO[z.tipo] ?? NOMI_ZONE_PERCORSO.pericolo)[0]).join(', ');
+
+const righeZone = ({ attraversa, evita, conDiretto }) => [
+    ...(attraversa.length ? [`Attraversa ${contaZone(attraversa)}`] : []),
+    ...(evita.length ? [`Evita ${contaZone(evita)}${conDiretto ? ' (puntini grigi: la strada più diretta)' : ''}`] : [])
+];
+
 async function percorsoDalTelefono(squadra, meta) {
     try {
         const { percorso } = await fetchApi(`/api/squadre/${squadra.id}/percorso`);
@@ -947,20 +961,25 @@ async function mostraPercorso(squadra, meta, { inquadra }) {
     const questo = percorsoAttivo;
     if (!stesso) mostraInfoPercorso(squadra, meta, null);
     const scelto = await percorsoDalTelefono(squadra, meta);
-    // Il servizio esterno si interroga solo se serve: riceve la posizione della squadra e quella dell'intervento.
-    const diretto = !scelto || scelto.evita.length ? await calcolaPercorso(da, meta.posizione) : null;
+    const serveCalcolo = !scelto || scelto.evita.length > 0;
+    const calcolato = serveCalcolo && zoneSullaMappa ? await percorsoConLeChiusure(da, meta.posizione, zoneSullaMappa) : null;
+    // Il servizio esterno riceve la posizione della squadra e quella dell'intervento: si interroga solo se la sala non sa calcolare.
+    const esterno = serveCalcolo && (!calcolato || calcolato.esito === 'senza_strade_vicine') ? await calcolaPercorso(da, meta.posizione) : null;
     if (percorsoAttivo !== questo) return; // nel frattempo se ne e' chiesto un altro
-    let percorso = diretto;
-    let opzioni = diretto && !diretto.stradale ? { dashArray: '8 10' } : {};
+    const puntiniGrigi = esterno?.stradale ? esterno.punti : calcolato?.diretta ?? [];
+    let percorso = esterno;
+    let opzioni = esterno && !esterno.stradale ? { dashArray: '8 10' } : {};
+    if (!scelto && calcolato?.esito === 'trovato') percorso = { ...calcolato, inSala: true, conDiretto: puntiniGrigi.length > 0 };
+    else if (!scelto && calcolato?.esito === 'nessuna_strada') percorso = { ...calcolato, inSala: true, punti: [] };
     if (scelto) {
         const manca = trattoCheManca(scelto, da);
         const fuori = manca.fuoriDi > METRI_FUORI_PERCORSO;
         questo.fuoriDal = fuori ? questo.fuoriDal ?? Date.now() : null;
-        percorso = { ...scelto, ...manca, dalTelefono: true, fuori, fuoriDal: questo.fuoriDal, punti: fuori ? manca.tutti : manca.resto, conDiretto: !!diretto?.stradale };
+        percorso = { ...scelto, ...manca, dalTelefono: true, fuori, fuoriDal: questo.fuoriDal, punti: fuori ? manca.tutti : manca.resto, conDiretto: puntiniGrigi.length > 0 };
         if (fuori) opzioni = { dashArray: '8 10' };
     }
     livelloPercorso.clearLayers();
-    if (percorso.conDiretto) L.polyline(diretto.punti, { color: '#4b5563', weight: 4, dashArray: '1 8', interactive: false }).addTo(livelloPercorso);
+    if (percorso.conDiretto) L.polyline(puntiniGrigi, { color: '#4b5563', weight: 4, dashArray: '1 8', interactive: false }).addTo(livelloPercorso);
     L.polyline(percorso.punti, { color: '#ffffff', weight: 9, opacity: 0.9, interactive: false }).addTo(livelloPercorso);
     const linea = L.polyline(percorso.punti, { color: '#2477b3', weight: 5, opacity: 0.95, interactive: false, ...opzioni }).addTo(livelloPercorso);
     L.circleMarker(meta.posizione, { radius: 18, color: '#d4453c', weight: 3, fill: false, interactive: false, className: 'meta-percorso' }).addTo(livelloPercorso);
@@ -970,7 +989,7 @@ async function mostraPercorso(squadra, meta, { inquadra }) {
         const aperti = 40 + (document.body.classList.contains('eventi-aperti') ? larghezza('contenuto-eventi') : 0)
             + (document.body.classList.contains('voce-aperta') ? larghezza('contenuto-voce') : 0);
         const alta = map.getSize().y >= 500;
-        map.fitBounds(linea.getBounds().extend(da), {
+        map.fitBounds(linea.getBounds().extend(da).extend(meta.posizione), {
             paddingTopLeft: alta ? [60, 250] : [70, 70],
             paddingBottomRight: alta ? [aperti + 60, 170] : [30, 70],
             maxZoom: 17
@@ -999,9 +1018,18 @@ function mostraInfoPercorso(squadra, meta, percorso) {
     const dettaglio = document.createElement('span');
     dettaglio.className = 'dettaglio-percorso';
     const altro = [];
-    info.classList.toggle('fuori-percorso', !!percorso?.fuori);
-    info.classList.toggle('stimato', !!percorso && !percorso.dalTelefono);
+    const senzaStrada = percorso?.esito === 'nessuna_strada';
+    info.classList.toggle('fuori-percorso', !!percorso?.fuori || senzaStrada);
+    info.classList.toggle('stimato', !!percorso && !percorso.dalTelefono && !senzaStrada);
     if (!percorso) dettaglio.textContent = 'calcolo del percorso…';
+    else if (senzaStrada) {
+        titolo.textContent += ' · nessuna strada libera';
+        dettaglio.textContent = percorso.bloccano.length ? `Ogni strada è bloccata: ${nomiZone(percorso.bloccano)}` : 'Ogni strada passa da una chiusura o da una zona interdetta';
+    } else if (percorso.inSala) {
+        titolo.textContent += ` · circa ${durataLeggibile(percorso.secondi)} · ${distanzaLeggibile(percorso.metri)}`;
+        dettaglio.textContent = 'Calcolato in sala: la squadra non ha ancora scelto il navigatore';
+        altro.push(...righeZone(percorso));
+    }
     else if (percorso.dalTelefono) {
         if (percorso.fuori) {
             const minuti = Math.floor((Date.now() - percorso.fuoriDal) / 60000);
@@ -1011,8 +1039,7 @@ function mostraInfoPercorso(squadra, meta, percorso) {
             titolo.textContent += ` · circa ${durataLeggibile(percorso.secondi)} · ${distanzaLeggibile(percorso.metri)}`;
             dettaglio.textContent = percorso.navigatore === 'google' ? 'Percorso consigliato: Google Maps può scegliere altre strade' : 'Navigatore: Orion Maps';
         }
-        if (percorso.attraversa.length) altro.push(`Attraversa ${contaZone(percorso.attraversa)}`);
-        if (percorso.evita.length) altro.push(`Evita ${contaZone(percorso.evita)}${percorso.conDiretto ? ' (puntini grigi: la strada più diretta)' : ''}`);
+        altro.push(...righeZone(percorso));
         altro.push(`Inviato dal telefono${percorso.scelto_da ? ` di ${percorso.scelto_da}` : ''} · ${quandoRelativo(percorso.scelto_il)}`);
     } else {
         dettaglio.textContent = percorso.stradale ? `${distanzaLeggibile(percorso.metri)} su strada · circa ${durataLeggibile(percorso.secondi)}`
@@ -1249,7 +1276,7 @@ function createReportDivIcon(report) {
     const [w, h] = alta ? [34, 47] : [28, 39];
     const classi = ['pin-segnalazione', `sit-${situazioneSegnalazione(report)}`];
     if (alta) classi.push('prio-alta');
-    if (dellaMiaSquadra(report)) classi.push('mia-squadra');
+    if (dellaMiaSquadra(report)) classi.push('della-mia-squadra');
     if (haNovita(report.id)) classi.push('con-novita');
     const numero = report.emergency_report_number ?? report.id ?? '?';
     const html = `<div class="${escapeHTML(classi.join(' '))}"><span class="anello-novita"></span>`

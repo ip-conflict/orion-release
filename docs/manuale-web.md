@@ -757,9 +757,15 @@ quella: il riquadro dice quanto manca, quali zone evita (a puntini grigi la
 strada più diretta), se ne attraversa qualcuna e da quale telefono è arrivata.
 Con Google Maps è il percorso consigliato: il navigatore può sceglierne altri.
 Se la squadra si allontana più di 200 metri la linea diventa tratteggiata e il
-riquadro dice "fuori dal percorso". Finché la squadra non ha premuto Naviga si
-vede la strada più diretta calcolata in sala, che non tiene conto delle
-chiusure, e il riquadro lo ricorda. Se la squadra usa Orion Maps, a ogni
+riquadro dice "fuori dal percorso". Finché la squadra non ha premuto Naviga il
+percorso lo calcola il centro operativo, con le stesse strade e le stesse regole
+dei telefoni, e il riquadro dice "Calcolato in sala". Se si disegna o si toglie
+una chiusura si ricalcola da solo; se non resta nessuna strada libera il riquadro
+lo scrive, con i nomi delle zone che bloccano. Quando arriva il percorso del
+telefono prende il suo posto. Solo se i Percorsi sicuri sono spenti, se le strade
+del territorio non ci sono ancora o se la squadra è fuori dal territorio si vede
+la strada più diretta, che non tiene conto delle chiusure, e il riquadro lo
+ricorda. Se la squadra usa Orion Maps, a ogni
 ricalcolo la linea in sala si aggiorna. Il percorso si cancella quando la squadra
 arriva, cambia segnalazione o l'emergenza si chiude.
 

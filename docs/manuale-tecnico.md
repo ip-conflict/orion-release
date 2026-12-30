@@ -2113,10 +2113,23 @@ Vale il più recente: `eta_ms` è l'età e non l'ora, perché l'orologio del
 telefono può essere sbagliato. Il WebSocket manda `percorso_squadra` con il
 solo numero della squadra. La riga si cancella quando la squadra arriva o
 torna, cambia assegnazione, la segnalazione si sposta o si chiude, e alla
-chiusura dell'emergenza. Il centro operativo chiede ancora la strada diretta a
-OSRM se il percorso manca o se evita qualcosa, per disegnare i puntini grigi.
+chiusura dell'emergenza. Se il percorso manca, o se evita qualcosa e
+servono i puntini grigi, lo calcola il browser del centro operativo.
 
-`npm run test:percorsi` prova geometria, formato, scarico da un Overpass
+`public/js/percorso-calcolo.js` è lo stesso calcolo dell'app (`CalcoloPercorso`,
+`GrafoStrade` e `Zona`) senza le tappe di Google e senza il verso di marcia: una
+regola cambiata da una parte va cambiata anche dall'altra, altrimenti sala e
+telefoni vedono strade diverse. Gira in un worker (`percorso-lavoro.js`), che
+scarica `/api/mappa/strade/file` la prima volta e tiene le strade in memoria
+finché l'impronta non cambia. `percorso-sala.js` lo interroga e dopo 20 secondi
+rinuncia. A OSRM si chiede solo se la sala non può calcolare: percorsi spenti,
+strade assenti o illeggibili, punto fuori territorio.
+
+Nell'app coordinatori e amministratori, a emergenza aperta, aprono l'intervento
+dalla vista della sala (`RottaSala`): il percorso si manda anche da lì, se
+l'intervento è della propria squadra ed è ancora in viaggio.
+
+`npm run test:percorsi` prova geometria, formato, calcolo in sala, scarico da un Overpass
 finto, ripresa, caricamento a mano e percorso della squadra.
 
 ### Il bollettino di allerta
