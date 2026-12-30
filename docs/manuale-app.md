@@ -72,7 +72,7 @@ campanella apre le notifiche, con il numero di quelle da leggere. Le voci sono
 divise in tre gruppi, e ognuno vede solo quelle che gli spettano.
 
 **Adesso** c'è solo quando serve e raccoglie quello che conta in quel momento:
-la sala operativa, gli incarichi della propria funzione, la radio, il drone, la
+gli incarichi della propria funzione, la radio, il drone, la
 regia di una simulazione. **Per te** sono le cose personali, sempre al loro
 posto. **Gestione** raccoglie gli strumenti di chi organizza, divisi per area:
 Squadre e radio, Magazzino, Volontari. Chi ha una sola area trova i suoi
@@ -82,7 +82,6 @@ strumenti, e un'area con un solo strumento porta dritta lì.
 
 | Gruppo | Voce | Cosa contiene | Chi la vede |
 |---|---|---|---|
-| Adesso | Sala operativa | Segnalazioni, ritardi e squadre dell'emergenza | Coordinatori e amministratori fuori dalle squadre, a emergenza aperta |
 | Adesso | Le mie attività | Gli incarichi della propria funzione di supporto | Chi è in una funzione, durante l'emergenza |
 | Adesso | Radio | Orion Voice: canale di casa, stato, messaggi da ascoltare | Chi ha la radio, in emergenza o con i canali permanenti |
 | Adesso | Drone | Le riprese in diretta | Chi è in squadra o coordina, a emergenza aperta |
@@ -113,9 +112,9 @@ dove si sistema.
 
 ![La schermata principale durante un'emergenza](immagini/app/03-home-emergenza.png)
 
-L'emergenza compare solo a chi è in una squadra. In cima c'è la fascia rossa con
+L'emergenza compare a chi è in una squadra e a chi coordina. In cima c'è la fascia rossa con
 il codice; sotto, il riquadro dell'intervento della propria squadra, con
-"Apri".
+"Apri l'intervento".
 
 ![L'intervento](immagini/app/04-intervento.png)
 
@@ -193,8 +192,10 @@ Durante la guida in cima c'è la prossima svolta con la distanza e la via, e
 sotto il tempo, i chilometri che mancano e l'ora di arrivo. Le indicazioni si
 sentono anche con lo schermo spento o con un'altra schermata aperta: la
 notifica resta finché la guida è accesa e una fascia in alto riporta alla mappa.
-Il pulsante dell'altoparlante toglie e rimette la voce. **Google Maps** passa
-al navigatore di Google da dove si è, **Ferma** chiude la guida.
+Il pulsante dell'altoparlante toglie e rimette la voce, sul telefono e in auto. La
+scelta resta anche per i percorsi successivi, finché non lo si tocca di nuovo; con
+la voce spenta anche gli avvisi della guida si leggono solo a schermo. **Google
+Maps** passa al navigatore di Google da dove si è, **Ferma** chiude la guida.
 
 Se si sbaglia strada ORION ricalcola da solo, senza rete. Se la sala chiude una
 strada che si ha davanti lo dice a voce, cerca un altro percorso e la testata
@@ -227,9 +228,15 @@ possono silenziare, ma in emergenza conviene di no.
 ![La sala dal telefono](immagini/app/19-sala.png)
 
 **Chi è in sala** (squadra Sala operativa) e chi apre le emergenze (coordinatore e
-amministratore, anche fuori dalla sala: nella schermata principale c'è la voce
-**Sala operativa**) vede dal telefono tutte le segnalazioni aperte, le apre,
-legge il diario e scrive note. In cima tre numeri: le aperte, quelle da
+amministratore, anche fuori dalla sala) trova nel riquadro dell'emergenza, nella
+schermata principale, il pulsante **Sala operativa**, anche in simulazione. Se
+la sua squadra ha un intervento assegnato, sopra c'è anche **Apri il mio
+intervento**, che porta alla schermata della squadra con stato, foto e
+posizione. Gli avvisi della sala aprono la sala, quelli sull'intervento aprono
+il proprio intervento. Gli altri volontari il pulsante della sala non lo hanno.
+
+Dalla sala si vedono tutte le segnalazioni aperte, si aprono, si legge il
+diario e si scrivono note. In cima tre numeri: le aperte, quelle da
 assegnare e quelle senza squadra da più dei minuti critici della sala. Sotto
 l'elenco ci sono le squadre con il loro impegno e lo stato (partita, sul
 posto...); toccando una squadra impegnata si apre la sua segnalazione. Le
@@ -324,7 +331,29 @@ tutti. La lente accanto a
 "MESSAGGI DI BRAVO" apre la ricerca nei testi e nei nomi. I messaggi stanno nell'ordine in cui sono stati
 detti, anche quelli registrati senza rete e arrivati dopo. Anche i propri si
 riascoltano con un tocco, e dicono a che punto sono: in invio, consegnato,
-sentito dalla sala, ricevuto da chi ha confermato. In fondo alle altre
+sentito dalla sala, ricevuto da chi ha confermato.
+
+Sotto i messaggi detti in diretta c'è anche quanto ci hanno messo ad arrivare.
+Sotto i propri compare per esempio "arrivato a 4 su 6 · in 0,5 s": toccandolo si
+apre l'elenco di chi è nel canale, con un pallino verde per chi l'ha sentito
+(in diretta o dopo, con l'ora dei riascolti), arancione per chi l'ha ricevuto ma
+non l'ha ancora ascoltato e grigio per chi non l'ha avuto, con il motivo (Non
+disturbare, Assente, non collegato). Sotto i messaggi degli altri compare "ti è
+arrivato in 0,4 s", in verde, o in arancione quando è lento; toccandolo il tempo
+si divide in due tratti, da chi ha parlato al server e dal server al proprio
+telefono, ognuno con il suo valore solito, così si vede subito se la rete lenta
+è la propria o quella dell'altro. La frase che lo dice compare solo quando un
+tratto è lento, cioè oltre un secondo e mezzo o molto oltre il solito di quella
+persona. Nell'elenco del canale, accanto a chi riceve in diretta, c'è il suo
+tempo solito ("di solito 0,3 s"). I tempi li misura il server, l'unico orologio
+comune a tutti i telefoni: il tratto di chi parla è metà del suo ping più il
+ritardo con cui è arrivata la fine del parlato, quello verso chi ascolta è metà
+del giro fra il primo pacchetto mandato e la conferma del telefono. Valgono solo
+per i messaggi andati in diretta fino alla fine. Chi non li vuole vedere spegne
+**Statistiche di ricezione** nelle impostazioni di Orion Voice; il telefono
+continua comunque a confermare quello che riceve, perché serve a chi parla.
+
+In fondo alle altre
 schermate dell'app compare una barra con il canale selezionato, chi sta
 parlando e un PARLA piccolo; toccando il nome si apre Orion Voice. Orion Voice
 si apre anche dalla voce **Radio** della schermata principale, che dice il

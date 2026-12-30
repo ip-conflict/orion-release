@@ -336,3 +336,15 @@ body.voce-fissa #pannello-eventi { right: var(--occupa-voce); }
 .voce-barra-ascolto { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .voce-avanzamento { flex: 1; min-width: 0; accent-color: var(--primary-color, currentColor); }
 .voce-tempo { font-size: 0.75rem; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0.8; }
+.voce-tempi { display: block; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 0.78rem; text-align: left; cursor: pointer; text-decoration: underline dotted; }
+.voce-tempi.lento, .voce-tempi-lento { color: var(--warning-text); }
+.voce-finestra-tempi { max-width: 420px; background: var(--modal-bg); color: var(--text-color); border: 1px solid var(--border-color); border-radius: 12px; }
+.voce-finestra-tempi::backdrop { background: var(--modal-overlay-bg); }
+.voce-finestra-tempi p { margin: 6px 0; }
+.voce-tempi-nota { color: var(--text-muted); font-size: 0.8rem; }
+.voce-chi-ha-sentito { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 10px; }
+.voce-chi-ha-sentito li { display: flex; gap: 10px; align-items: flex-start; }
+.voce-chi-ha-sentito li > div > div { color: var(--text-muted); font-size: 0.85rem; }
+.voce-pallino { flex: none; width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; background: var(--status-muted-color); }
+.voce-pallino.sentito { background: var(--success-color); }
+.voce-pallino.arrivato { background: var(--warning-text); }

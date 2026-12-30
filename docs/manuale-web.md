@@ -496,6 +496,15 @@ diventa ⏸: lo mette in pausa e poi lo fa ripartire da dove era; ■ lo ferma.
 Sotto il messaggio che suona, o che è in pausa, c'è una barra: trascinandola
 si riascolta da quel punto.
 
+**I tempi di arrivo.** Sotto un messaggio detto in diretta la cronologia dice in
+quanto è arrivato, come nell'app: per i propri a quanti e in quanto ("arrivato a
+4 su 6 · in 0,5 s"), per quelli degli altri "ti è arrivato in 0,4 s", in
+arancione se è lento. Un clic sui propri apre chi l'ha ricevuto e chi l'ha
+sentito; sugli altri divide il tempo fra il tratto di chi ha parlato e quello
+verso questa postazione. La casella **Tempi** accanto alla ricerca, e la voce
+"Mostra i tempi di arrivo" nelle impostazioni della sala radio, li nascondono su
+quella postazione.
+
 **L'SOS.** Chi è in una squadra manda un SOS dall'app tenendo premuto due
 secondi il pulsante rosso, che trova in ogni schermata; funziona anche senza
 Orion Voice e senza un'emergenza aperta. L'SOS apre una fascia rossa in cima a

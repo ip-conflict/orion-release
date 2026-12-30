@@ -2,10 +2,8 @@
 
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
 import logger from './logger.js';
-import { appDistribuita } from './appMobile.js';
+import { canaleApp } from './appMobile.js';
 import { registraAudit } from './audit.js';
 import { COSTO_BCRYPT, chiudiSessioni, emettiSessione, permessiDellaPersona } from './autenticazione.js';
 import { tokenAvvisiDa, utenteDaTokenAvvisi } from './avvisi.js';
@@ -164,7 +162,7 @@ async function associazione() {
 
 async function apkPresente(cartellaApk) {
     try {
-        return await appDistribuita(pool) && fs.existsSync(path.join(cartellaApk, 'orion.apk'));
+        return await canaleApp(pool, cartellaApk) !== null;
     } catch {
         return false;
     }

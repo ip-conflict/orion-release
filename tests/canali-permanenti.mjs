@@ -138,6 +138,41 @@ try {
     await attesa(500);
     verifica('su un canale che non è suo non risponde', !A.ricevuti.some(m => m.t === 'chi_ascolta'));
 
+    // Il telefono conferma il primo pacchetto di ogni messaggio in diretta: così si misurano i tempi.
+    const confermati = new Set();
+    B.ws.on('message', (d, binario) => {
+        if (!binario || d.length < 7) return;
+        const id = d.readUInt32BE(0);
+        if (confermati.has(id)) return;
+        confermati.add(id);
+        B.manda({ t: 'arrivato', id, seq: d.readUInt16BE(4) });
+    });
+    const mt = await parla(A, canale);
+    const tempiA = await A.aspetta(m => m.t === 'tempi' && m.messaggi.some(x => x.id === mt.id && x.arrivati === 1));
+    const mioA = tempiA?.messaggi.find(x => x.id === mt.id);
+    verifica('chi parla sa a quanti è arrivato e in quanto', mioA?.mio === true && Number.isInteger(mioA.ms) && Number.isInteger(mioA.mittente_ms), tempiA);
+    const tempiB = await B.aspetta(m => m.t === 'tempi' && m.messaggi.some(x => x.id === mt.id));
+    const mioB = tempiB?.messaggi.find(x => x.id === mt.id);
+    verifica('chi ascolta sa in quanto gli è arrivato, diviso nei due tratti', Number.isInteger(mioB?.mio_ms) && mioB.ms === mioB.mittente_ms + mioB.mio_ms
+        && mioB.mio !== true && mioB.arrivati === undefined, tempiB);
+    B.manda({ t: 'ascoltato', id: mt.id, in_diretta: true });
+    await attesa(400);
+    A.manda({ t: 'tempi_dettaglio', id: mt.id });
+    const dettaglio = await A.aspetta(m => m.t === 'tempi_dettaglio' && m.id === mt.id);
+    const brunoNelDettaglio = dettaglio?.persone?.find(p => p.id === bruno.id);
+    verifica('chi parla vede chi l\'ha ricevuto e chi l\'ha sentito', Number.isInteger(brunoNelDettaglio?.destinatario_ms) && !!brunoNelDettaglio.ascoltato_il
+        && !dettaglio.persone.some(p => p.id === anna.id), dettaglio);
+    B.ricevuti.length = 0;
+    B.manda({ t: 'tempi_dettaglio', id: mt.id });
+    B.manda({ t: 'tempi', ids: [mt.id, 2147483000] });
+    await attesa(500);
+    verifica('chi ascolta non vede l\'elenco di un messaggio non suo', !B.ricevuti.some(m => m.t === 'tempi_dettaglio'));
+    verifica('e dei tempi solo quelli del messaggio arrivato a lui', B.ricevuti.filter(m => m.t === 'tempi').every(m => m.messaggi.every(x => x.id === mt.id)));
+    A.ricevuti.length = 0;
+    A.manda({ t: 'chi_ascolta', canale });
+    const conMedia = await A.aspetta(m => m.t === 'chi_ascolta');
+    verifica('nell\'elenco del canale c\'è il tempo solito di ognuno', Number.isInteger(conMedia?.persone?.find(p => p.id === bruno.id)?.solito_ms), conMedia);
+
     const m1 = await parla(A, canale);
     verifica('nel canale si parla e l\'altro membro sente in diretta', !!(await B.aspetta(m => m.t === 'inizio' && m.messaggio.id === m1.id)), m1.risposta);
     const riga = (await pool.query('SELECT emergency_id, canale_permanente_id, file FROM voce_messaggi WHERE id = $1', [m1.id])).rows[0];

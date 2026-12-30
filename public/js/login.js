@@ -510,7 +510,7 @@ async function proponiApp(token, continua) {
     }
     if (!offerta?.disponibile || !offerta.scarica) return false;
 
-    const chiave = `orion.appProposta.${offerta.codice ?? offerta.versione ?? ''}`;
+    const chiave = `orion.appProposta.${offerta.play ? 'play' : offerta.codice ?? offerta.versione ?? ''}`;
     try {
         if (localStorage.getItem(chiave) === 'no') return false;
     } catch (e) { /* senza localStorage la si propone ogni volta */ }
@@ -530,22 +530,18 @@ async function proponiApp(token, continua) {
 
     const testo = document.createElement('p');
     testo.textContent = "Sul telefono c'è l'app: notifiche, tesserino e intervento della squadra, anche quando manca il campo. Si installa così:";
-    const passi = typeof passiInstallaApp === 'function' ? passiInstallaApp('accedi') : null;
+    const passi = typeof passiInstallaApp === 'function' ? passiInstallaApp('accedi', offerta.play) : null;
 
     const versione = document.createElement('p');
     versione.className = 'proposta-app-versione';
-    versione.textContent = offerta.versione ? `Versione ${offerta.versione}` : '';
+    versione.textContent = offerta.versione && !offerta.play ? `Versione ${offerta.versione}` : '';
 
     // Android accetta poi gli aggiornamenti solo con la stessa firma.
     const certificato = document.createElement('p');
     certificato.className = 'proposta-app-certificato';
     if (offerta.certificato_sha256) certificato.textContent = `Impronta del certificato (SHA-256): ${offerta.certificato_sha256}`;
 
-    const scarica = document.createElement('a');
-    scarica.className = 'button-style proposta-app-scarica';
-    scarica.href = offerta.scarica;
-    scarica.setAttribute('download', 'orion.apk');
-    scarica.textContent = "Scarica l'app";
+    const scarica = pulsanteInstallaApp(offerta, 'button-style proposta-app-scarica', "Scarica l'app");
 
     const web = document.createElement('button');
     web.type = 'button';
@@ -557,9 +553,9 @@ async function proponiApp(token, continua) {
     });
 
     scarica.addEventListener('click', () => {
-        testo.textContent = 'Download avviato. Ora:';
-        passi?.querySelectorAll('li').forEach((li, i) => li.classList.toggle('ora', i === 1));
-        scarica.textContent = 'Scarica di nuovo';
+        testo.textContent = offerta.play ? 'Quando torni qui dal Play Store:' : 'Download avviato. Ora:';
+        passi?.querySelectorAll('li').forEach((li, i) => li.classList.toggle('ora', i === (offerta.play ? 2 : 1)));
+        if (!offerta.play) scarica.textContent = 'Scarica di nuovo';
         scarica.classList.add('button-secondary');
     });
 

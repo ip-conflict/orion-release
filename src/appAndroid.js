@@ -9,9 +9,28 @@ async function leggiVersione(cartella) {
     }
 }
 
+// L'APK si mette da parte, non si cancella: tornando a una versione di prima, la sua immagine rimette il proprio
+// solo se orion.apk non c'è, e un APK messo a mano si può recuperare.
+async function passaAlPlayStore(origine, destinazione, nuova) {
+    const apk = path.join(destinazione, 'orion.apk');
+    try {
+        const attuale = await leggiVersione(destinazione);
+        const conApk = fs.existsSync(apk);
+        if (!conApk && attuale && JSON.stringify(attuale) === JSON.stringify(nuova)) return { esito: 'uguale', nuova };
+        await fs.promises.mkdir(destinazione, { recursive: true });
+        await fs.promises.copyFile(path.join(origine, 'versione.json'), path.join(destinazione, 'versione.json'));
+        await fs.promises.chmod(path.join(destinazione, 'versione.json'), 0o644).catch(() => {});
+        if (conApk) await fs.promises.rename(apk, path.join(destinazione, 'orion-precedente.apk'));
+        return { esito: 'play', nuova };
+    } catch (e) {
+        return { esito: 'errore', nuova, errore: e.message };
+    }
+}
+
 // Un APK messo a mano non si perde: quello nuovo entra solo se più recente e firmato con la stessa chiave.
 export async function portaAppAndroid(origine, destinazione) {
     const nuova = await leggiVersione(origine);
+    if (nuova?.canale === 'play') return passaAlPlayStore(origine, destinazione, nuova);
     if (!Number.isInteger(nuova?.codice) || !fs.existsSync(path.join(origine, 'orion.apk'))) return { esito: 'assente' };
     const attuale = await leggiVersione(destinazione);
     if (attuale && fs.existsSync(path.join(destinazione, 'orion.apk'))) {

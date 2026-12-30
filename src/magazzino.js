@@ -2131,7 +2131,7 @@ export function registraRotteMagazzino(app, ctx) {
             registraAudit(req, 'magazzino.verbale.confermato', {
                 tipo: 'verbale', id, dettagli: { confermato_da: chi, canale, confermato_il: confermato.confermato_il, impronta }
             });
-            if (typeof scadiNotifiche === 'function') scadiNotifiche({ tipo: 'dpi_da_confermare', riferimento: { tipo: 'verbale', id } });
+            if (typeof scadiNotifiche === 'function') await scadiNotifiche({ tipo: 'dpi_da_confermare', riferimento: { tipo: 'verbale', id } }, client);
             if (typeof avvisaClienti === 'function') avvisaClienti('reload_magazzino');
             res.json({ message: 'Consegna confermata.', confermato_da: chi, confermato_il: confermato.confermato_il, impronta });
         } catch (e) {
@@ -2192,7 +2192,7 @@ export function registraRotteMagazzino(app, ctx) {
                 [id, req.file.filename, chiOpera(req)]);
             const vecchio = prima.rows[0].scansione_file;
             if (vecchio && cartellaVerbali) fs.unlink(path.join(cartellaVerbali, path.basename(vecchio)), () => {});
-            if (typeof scadiNotifiche === 'function') scadiNotifiche({ tipo: 'dpi_da_confermare', riferimento: { tipo: 'verbale', id } });
+            if (typeof scadiNotifiche === 'function') await scadiNotifiche({ tipo: 'dpi_da_confermare', riferimento: { tipo: 'verbale', id } });
             registraAudit(req, 'magazzino.verbale.firmato', {
                 tipo: 'verbale', id, dettagli: { sostituito: !!vecchio, formato: req.file.mimetype }
             });

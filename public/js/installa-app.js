@@ -1,21 +1,25 @@
 // I passi dicono le scritte esatte che compaiono sul telefono (Android 8 e successivi, Chrome).
+// Con play l'app si prende dal Play Store, altrimenti dal server.
 
 (function () {
-    function passiInstallaApp(ultimo) {
+    function passiInstallaApp(ultimo, play = false) {
         const server = window.location.host;
-        const passi = [
+        const passi = play ? [
+            "Tocca il pulsante qui sotto: si apre la pagina di ORION sul Play Store.",
+            "Tocca «Installa», o «Aggiorna» se l'app c'è già, e aspetta che finisca.",
+        ] : [
             "Tocca il pulsante qui sotto per scaricarla. Se Chrome avvisa che il file potrebbe essere dannoso, tocca «Scarica comunque»: è l'app della tua associazione, solo che non passa dal Play Store.",
             "Apri il file orion.apk dalla notifica del download (o dall'app File, cartella Download).",
             "La prima volta Android dice che per sicurezza non può installare app da questa fonte: tocca «Impostazioni», attiva «Consenti da questa fonte» e torna indietro.",
-            "Tocca «Installa». Se Play Protect dice che non conosce l'app, tocca «Installa comunque» (oppure «Altri dettagli» e poi «Installa comunque»).",
-            ultimo === 'codice'
-                ? "Torna in questa pagina e tocca «Apri nell'app»: entri senza password."
-                : ultimo === 'attiva'
-                    ? "Torna in questa pagina e tocca «Continua nell'app»."
-                    : ultimo === 'indirizzo'
-                        ? "Torna in questa pagina e tocca «Apri in Orion Mobile»: l'indirizzo si scrive da solo, poi accedi con il tuo nome utente e la tua password."
-                        : `Apri Orion Mobile, scrivi l'indirizzo del server, ${server}, e accedi con il tuo nome utente e la tua password.`
+            "Tocca «Installa». Se Play Protect dice che non conosce l'app, tocca «Installa comunque» (oppure «Altri dettagli» e poi «Installa comunque»)."
         ];
+        passi.push(ultimo === 'codice'
+            ? "Torna in questa pagina e tocca «Apri nell'app»: entri senza password."
+            : ultimo === 'attiva'
+                ? "Torna in questa pagina e tocca «Continua nell'app»."
+                : ultimo === 'indirizzo'
+                    ? "Torna in questa pagina e tocca «Apri in Orion Mobile»: l'indirizzo si scrive da solo, poi accedi con il tuo nome utente e la tua password."
+                    : `Apri Orion Mobile, scrivi l'indirizzo del server, ${server}, e accedi con il tuo nome utente e la tua password.`);
         const ol = document.createElement('ol');
         ol.className = 'passi-installa-app';
         passi.forEach(t => {
@@ -24,6 +28,16 @@
             ol.appendChild(li);
         });
         return ol;
+    }
+
+    function pulsanteInstallaApp(canale, classe, testoApk) {
+        const a = document.createElement('a');
+        a.className = classe;
+        a.href = canale.scarica;
+        a.rel = 'noreferrer';
+        if (!canale.play) a.setAttribute('download', 'orion.apk');
+        a.textContent = canale.play ? 'Apri il Play Store' : testoApk;
+        return a;
     }
 
     if (!document.getElementById('stile-installa-app')) {
@@ -37,4 +51,5 @@
     }
 
     window.passiInstallaApp = passiInstallaApp;
+    window.pulsanteInstallaApp = pulsanteInstallaApp;
 })();

@@ -36,7 +36,7 @@ function ascolta(token, app) {
 console.log("\nL'emergenza nell'app solo a chi è in squadra");
 const admin = (await accediConFetch(BASE, process.env.ORION_ADMIN_USER || 'admin', process.env.ORION_ADMIN_PASSWORD)).token;
 const suffisso = Date.now().toString().slice(-5);
-let emergenzaAperta = false, persona = null, squadra = null, nomeRadio = null, pronto = null, squadraPronta = null;
+let emergenzaAperta = false, persona = null, compagno = null, squadra = null, nomeRadio = null, pronto = null, squadraPronta = null;
 const connessioni = [];
 const nomiLiberi = async () => {
     const usati = new Set(((await chiama('/api/squadre', { token: admin })).corpo || []).map(s => s.nome_radio));
@@ -113,6 +113,7 @@ try {
     verifica("in squadra l'app ha l'emergenza", dentro.capacita.includes('emergenza') && dentro.squadra?.id === squadra && !!dentro.emergenza, { c: dentro.capacita, s: dentro.squadra });
 
     verifica("e l'SOS", dentro.capacita.includes('sos') && !fuori.capacita.includes('sos'), dentro.capacita);
+    compagno = await nuovoVolontario('Compagno');
     const uuid = crypto.randomUUID();
     const mandaSos = (id) => chiama('/api/sos', { method: 'POST', token: io, body: { uuid: id, lat: 45.1, lon: 11.2 } });
     const mieiSos = async () => (await chiama('/api/sos', { token: io })).corpo?.sos?.filter(x => x.mio) || [];
@@ -124,6 +125,12 @@ try {
     verifica("annullato resta aperto finché la sala non lo chiude, senza più posizione", !!annullato?.annullato_il && !annullato.chiuso_il && annullato.posizione === null, annullato);
     verifica('premuto di nuovo si riapre lo stesso', (await mandaSos(crypto.randomUUID())).corpo?.id === primo.corpo?.id && (await mieiSos())[0]?.annullato_il === null);
     await chiama(`/api/sos/${primo.corpo?.id}/annulla`, { method: 'POST', token: io, body: {} });
+    await chiama(`/api/squadre/${squadra}`, { method: 'PUT', token: admin, body: { nome_radio: nomeRadio, nome: 'Prova app', membri: [{ username: n.username }, { username: compagno.username }] } });
+    const avvisiSos = async () => ((await chiama('/api/notifiche', { token: compagno.token })).corpo?.notifiche || []).filter(x => x.tipo === 'sos');
+    const primaDiRiaprire = (await avvisiSos()).length;
+    const riaperto = await chiama(`/api/sos/${primo.corpo?.id}/riapri`, { method: 'POST', token: admin, body: {} });
+    verifica("la sala riapre l'SOS annullato e lo prende in carico", riaperto.stato === 200 && !!(await mieiSos())[0]?.presa, riaperto);
+    verifica('e la squadra è avvisata di nuovo', (await avvisiSos()).length === primaDiRiaprire + 1, { primaDiRiaprire });
     verifica('la sala lo chiude', (await chiama(`/api/sos/${primo.corpo?.id}/chiudi`, { method: 'POST', token: admin, body: {} })).stato === 200);
 
     await chiama(`/api/squadre/${squadra}`, { method: 'PUT', token: admin, body: { nome_radio: nomeRadio, nome: 'Prova app', membri: [] } });
@@ -138,6 +145,7 @@ try {
     if (squadraPronta) await chiama(`/api/squadre/${squadraPronta.id}`, { method: 'DELETE', token: admin });
     if (pronto) await chiama(`/api/users/${pronto.id}`, { method: 'DELETE', token: admin, body: { beni: [] } });
     if (emergenzaAperta) await chiama('/api/emergencies/close', { method: 'POST', token: admin, body: {} });
+    if (compagno) await chiama(`/api/users/${compagno.id}`, { method: 'DELETE', token: admin, body: { beni: [] } });
     if (persona) await chiama(`/api/users/${persona}`, { method: 'DELETE', token: admin, body: { beni: [] } });
 }
 console.log(falliti === 0 ? '\nTutto a posto.\n' : `\n${falliti} verifiche fallite.\n`);

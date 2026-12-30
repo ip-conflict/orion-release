@@ -30,6 +30,25 @@ firmato con la stessa chiave.
 `GET /api/app/contesto` (campo `app`), e l'app propone di aggiornarsi quando
 è più vecchia di `codice`, o si ferma quando è più vecchia di `minima`.
 
+## Quando l'app si prende dal Play Store
+
+Quando ORION è pubblica nel Play Store, qui resta il solo `versione.json`, con
+`canale`:
+
+```json
+{ "canale": "play", "codice": 10701, "nome": "1.7.1", "minima": 10300, "certificato_sha256": "AB:CD:…" }
+```
+
+Il web manda allo Store al posto di dare l'APK, il vecchio `/app/orion.apk`
+porta alla stessa pagina e il contesto dice all'app `play: true`, senza niente
+da scaricare. Nelle istanze l'APK installato prima diventa
+`orion-precedente.apk` al primo avvio: tornando a una versione di prima del
+server, la sua immagine rimette il proprio. `minima` non deve mai superare la
+versione già disponibile per tutti nello Store. `certificato_sha256` qui è la
+chiave con cui Google firma l'app (Play Console, firma dell'app, "Certificato
+della chiave di firma dell'app"): se è quella degli APK si passa allo Store
+senza disinstallare, e l'app lo dice; se manca, l'app spiega tutti e due i casi.
+
 Se la cartella è vuota il contesto riporta `app: null` e tutto il resto
 funziona lo stesso.
 

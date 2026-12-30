@@ -499,7 +499,7 @@ queste cartelle. In `strade/` c'è il file delle strade per i percorsi, con
 accanto `strade.json`. Accanto a `protected_uploads` stanno `loghi/` (i loghi
 caricati; quelli di serie vengono dall'immagine) e `app-android/`, dove a ogni
 avvio arriva l'APK dell'immagine se è più recente e firmato con la stessa
-chiave.
+chiave, o il solo `versione.json` quando l'app si prende dal Play Store.
 
 I registri del programma stanno in `dati/logs/` e si leggono anche con
 `sudo docker compose -f /srv/orion/<nome>/compose.yaml logs app`; vanno
@@ -895,7 +895,9 @@ sviluppatore) e si porta l'APK nel server con `scripts/pubblica.sh
 app/build/outputs/apk/release/app-release.apk ../Orion/app-android`; il terzo
 argomento, facoltativo, alza la versione minima accettata e va usato solo
 quando il server nuovo non funziona più con le app vecchie. I due file di
-`app-android` si mettono nel commit del server.
+`app-android` si mettono nel commit del server. Con l'app nel Play Store si carica
+invece il pacchetto `bundlePlayRelease`, e in `versione.json` si aggiornano a mano
+`codice` e `nome` quando la versione è disponibile per tutti.
 
 Poi si provano server e app (capitolo 11) e si porta il numero di versione al
 nuovo valore con `npm version 1.2.3 --no-git-tag-version`, che cambia anche
@@ -1766,10 +1768,9 @@ verifica in due passaggi restano quelli di sempre. Inquadrata con la
 fotocamera, `app.html` è una pagina pubblica che su Android propone "Apri in
 Orion Mobile" con `intent://server?u=<origine>#Intent;scheme=orionmobile;package=it.orion.app;...;end`
 e, come riserva, la stessa pagina con `installa=1` e lo scaricamento
-dell'APK, se il server lo distribuisce. Quando l'app sarà su Google Play la
-riserva potrà diventare la scheda del Play Store con l'indirizzo nel
-parametro `referrer`, letto dall'app al primo avvio: lì passa per Google,
-quindi va bene per l'indirizzo e mai per un codice d'accesso.
+dell'APK o il collegamento al Play Store, secondo `GET /api/pubblico/app`. Dopo
+l'installazione si torna sulla pagina e si tocca di nuovo "Apri in Orion Mobile",
+che scrive l'indirizzo.
 
 L'app legge nome, nome utente e cosa serve con `GET /api/attivazione` e le
 condizioni con `/api/pubblico/informativa`; poi manda tutto in una richiesta
@@ -1785,7 +1786,8 @@ fattore.
 
 Dall'app, chi gestisce l'anagrafica iscrive una persona con `POST /api/users`
 e mostra il link d'attivazione come QR, da inquadrare con il telefono di chi
-viene iscritto. `npm run test:telefoni` prova tutto con un telefono finto.
+viene iscritto. `npm run test:telefoni` prova tutto con un telefono finto, e
+`npm run test:app-play` il passaggio dell'app al Play Store.
 
 
 ### Le misure del centro operativo
@@ -2484,6 +2486,10 @@ messaggio (4 byte), il numero del pacchetto (2 byte) e il pacchetto.
 | `ciao` (`ultimo`) | `persi` | i messaggi arrivati mentre il client era scollegato |
 | `cuffie` (`canali`) | | i canali che una postazione di sala ascolta, per "nessuna postazione ascolta" |
 | `telefono` (`muto`) | | solo dall'app: il telefono è in Non disturbare o in silenzioso; parte all'apertura e a ogni cambio |
+| `chi_ascolta` (`canale`) | `chi_ascolta` | i membri del canale con il loro stato e il tempo solito di arrivo; solo per chi ha il canale |
+| `arrivato` (`id`, `seq`) | | il primo pacchetto di un messaggio in diretta è arrivato; il server ne ricava il tratto verso quel client |
+| `tempi` (`ids`) | `tempi` | per i messaggi propri quanti li hanno avuti e in quanto, per gli altri i due tratti; fino a 200 numeri |
+| `tempi_dettaglio` (`id`) | `tempi_dettaglio` | chi ha ricevuto e chi ha sentito un messaggio, solo per chi l'ha mandato e solo se ha ancora il canale |
 
 Dal server arrivano anche `stato` all'apertura, `canali` quando cambiano,
 `parola` con chi sta parlando, `inizio` e `fine` di un messaggio in diretta,
@@ -2493,6 +2499,21 @@ accesa e quante postazioni lo ascoltano), `presa_in_carico` quando la sala
 prende un'emergenza e `chiuso` prima di uno scollegamento voluto. Un messaggio
 di emergenza può portare `posizione` (`lat`, `lon`); senza, la sala vede
 l'ultima posizione della squadra.
+
+I tempi si misurano solo con l'orologio del server. Il server manda un ping al
+collegamento di chi parla appena gli dà la parola, oltre a quello ogni 25
+secondi, e tiene l'ultimo giro misurato. Il tratto di chi parla
+(`voce_messaggi.mittente_ms`) è metà di quel giro più quanto la fine del
+parlato è arrivata dopo l'ora attesa (ultimo pacchetto meno richiesta della
+parola meno durata). Il tratto verso chi ascolta (`voce_arrivi.destinatario_ms`)
+è metà del tempo fra l'inoltro del pacchetto confermato con `arrivato` e la
+conferma. Si misurano solo i messaggi rimasti in diretta fino alla fine; le
+conferme che arrivano entro trenta secondi dalla fine valgono ancora. I valori
+soliti sono la media degli ultimi venti. Un tratto è lento oltre 1,5 secondi, o
+oltre 0,8 secondi e tre volte il solito. Il server manda `tempi` da solo alla
+fine del messaggio a chi l'ha mandato e a chi l'ha confermato, e di nuovo
+all'autore quando qualcuno lo ascolta; i client li chiedono per lo storico che
+caricano. I riascolti aggiornano `voce_ascolti.riascoltato_il`.
 
 Il messaggio è identificato dall'`uuid` che sceglie il telefono, così un invio
 ripetuto dopo una caduta non lo duplica. Se la rete cade a metà frase il
@@ -2525,9 +2546,7 @@ Le rotte HTTP: `GET /api/voce/stato` (canali e ruolo di chi chiede),
 archiviata solo con `emergenze.archivio`, e l'ascolto finisce nel registro
 delle operazioni), `POST /api/voce/messaggi/:id/ascolto` e `/ricevuto`,
 `POST /api/voce/diretti` (con `user_id` o `username`) e
-`DELETE /api/voce/diretti/:persona`, `GET /api/voce/emergenze` (le emergenze
-non ancora prese in carico, con il telefono se la Segreteria è accesa, la
-stessa regola dei membri delle squadre), `POST /api/voce/messaggi/:id/presa-in-carico`,
+`DELETE /api/voce/diretti/:persona`,
 `POST /api/voce/messaggi/:id/segnalazione` (sposta un messaggio su un'altra
 segnalazione: le note non si cambiano, se ne scrive una in tutte e due),
 `GET /api/voce/archivio/:emergenza` (con `emergenze.archivio`) e
@@ -3134,7 +3153,18 @@ copia di sicurezza. Una sola chiave firma l'app di tutte le associazioni: se
 si perde, tutti devono reinstallare. I dati della chiave stanno in
 `keystore.properties`, nella radice del progetto, che git ignora.
 
-L'app non passa dal Play Store. L'APK firmato si mette nella cartella
+L'app ha due canali, e quale vale lo dice `versione.json` nella cartella
+`app-android` del server. Con `"canale": "play"` si prende dal Play Store: il
+web e il QR del profilo mandano lì, `/app/orion.apk` reindirizza alla scheda
+dello Store e nel contesto il campo `app` ha `play: true` e `scarica` vuoto, perché le
+app fino alla 1.7.0 scaricherebbero qualunque indirizzo come se fosse un APK. L'app
+installata dall'APK, dalla versione che conosce il campo, smette di aggiornarsi
+dal server e propone di passare allo Store; confronta la propria firma con
+`certificato_sha256` per dire se basta aggiornare o se va prima disinstallata.
+Le app più vecchie continuano a funzionare ma non dicono niente. Al primo avvio con
+un'immagine così l'APK dell'istanza diventa `orion-precedente.apk`.
+
+Senza quel campo l'app la distribuisce il server. L'APK firmato si mette nella cartella
 `app-android` del server insieme a `versione.json`, con lo script
 `scripts/pubblica.sh` del repository dell'app, che controlla la firma e
 scrive l'impronta del certificato. Il server lo offre a `/app/orion.apk`, e
@@ -3237,7 +3267,7 @@ non lo ha. I tasti multimediali arrivano comunque dalla `MediaSession`.
 L'interfaccia è in `ui/voce`: `BarraVoce` in fondo a tutte le schermate,
 `SchermataVoce` con la cronologia, `TastoParla` con i gesti (tenere premuto,
 scorrere in su per bloccare, trascinare fuori per annullare, oppure "tocca e
-ritocca"), `TastoEmergenza` da tenere due secondi e `PrimoAvvioVoce`. I test
+ritocca"), il pulsante dell'SOS da tenere due secondi (`ui/sos`) e `PrimoAvvioVoce`. I test
 su JVM sono `VoceTest` (codifica, protocollo, motore contro un server finto),
 `VoceSchermataTest` (gesti e schermate) e `VoceServerVeroTest`, che prova due
 telefoni contro un server vero preparato con `tests/voce-app-prepara.mjs` e
@@ -3348,9 +3378,7 @@ delle squadre guardino le stesse visite e gli stessi corsi.
 prova su `127.0.0.1:3099` (`tests/bollettino-finto.mjs`), quindi il server va
 avviato con `ORION_ALLERTA_URL=http://127.0.0.1:3099/latest_all.zip`; apre e
 chiude un'emergenza sua e rimette le impostazioni com'erano.
-Il resoconto dell'ultima verifica generale (matrice delle rotte per ruolo,
-caricamenti truccati, pulsanti del web, simulazione d'uso) è in
-`docs/verifica-generale.md`. `npm run test:scenari` la biblioteca degli scenari: copione, Excel, copia,
+`npm run test:scenari` la biblioteca degli scenari: copione, Excel, copia,
 duplicazione, pianificazione e apertura al volo (apre e chiude una
 simulazione sua, quindi vuole un'istanza senza emergenze in corso). Chi
 entra nelle prove accetta le condizioni d'uso come farebbe una persona:

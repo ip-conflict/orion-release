@@ -76,8 +76,7 @@ const scadiNotifiche = (id) => notifiche.scadi({ tipo: 'sos', riferimento: { tip
 // L'ora fa ripartire le notifiche di un SOS annullato e rimandato, ma tiene uguale la chiave di un avviso riprovato.
 const chiaveAvvisi = (sos) => `sos-${sos.id}-${new Date(sos.creato_il).getTime()}`;
 
-async function avvisaCompagni(sos) {
-    const chiave = chiaveAvvisi(sos);
+async function avvisaCompagni(sos, chiave = chiaveAvvisi(sos)) {
     const riferimento = { tipo: 'sos', id: sos.id };
     const quando = `Ha chiesto aiuto alle ${oraItaliana(sos.creato_il)}.`;
     const compagni = await compagniDiSquadra(sos);
@@ -394,8 +393,10 @@ export function registraRotteSos(app) {
         if (!sos) return rispostaMancata(res, id, () => 'L\'SOS è già aperto.');
         await scriviInSala(sos, `${profilo.nome} riapre l'SOS di ${chiE(sos)}, che era stato annullato`, profilo);
         registraAudit(req, 'sos.riaperto', { tipo: 'sos', id });
+        // Con la chiave del primo avviso, già scaduto con l'annullo, la squadra non riceverebbe niente.
+        await avvisaCompagni(sos, `${chiaveAvvisi(sos)}-riaperto-${new Date(sos.presa_il).getTime()}`)
+            .catch(e => logger.error(`[SOS] Compagni non avvisati della riapertura dell'SOS ${id}:`, e));
         annuncia(sos);
-        await avvisa(sos);
         quandoPreso.forEach(f => f(sos, profilo));
         res.json({ ok: true });
     }));

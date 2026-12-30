@@ -7,7 +7,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import logger from './logger.js';
 import path from 'path';
-import { appDistribuita } from './appMobile.js';
+import { canaleApp } from './appMobile.js';
 import { COSTO_BCRYPT, authenticateToken, chiudiSessioni, emettiSessione, permessiDellaPersona, ruoliDi, tokenSuperato, vociRevoca } from './autenticazione.js';
 import { verifyJwtToken } from './authHelper.js';
 import { LOGO2_FILE_PATH, LOGO2_URL_PATH, LOGO_FILE_PATH, LOGO_URL_PATH, inviaFoto, logoDelGruppoCaricato } from './caricamenti.js';
@@ -490,9 +490,21 @@ export function registraRottePubbliche(app) {
             res.status(500).json({ message: "Errore interno del server." });
         }
     });
+    app.get('/api/pubblico/app', apiLimiter, async (req, res) => {
+        try {
+            const canale = await canaleApp(pool, CARTELLA_APK);
+            res.json(canale ? { disponibile: true, ...canale } : { disponibile: false });
+        } catch (e) {
+            logger.error('Errore GET /api/pubblico/app:', e);
+            res.status(500).json({ message: 'Errore interno del server.' });
+        }
+    });
     app.get('/app/orion.apk', apiLimiter, async (req, res) => {
         try {
-            if (!await appDistribuita(pool)) return res.status(404).json({ message: "L'app non è disponibile su questo server." });
+            const canale = await canaleApp(pool, CARTELLA_APK);
+            // Chi ha tenuto il vecchio collegamento arriva allo Store; l'app no, si aspetta un APK.
+            if (canale?.play && req.get('x-orion-client') !== 'app') return res.redirect(302, canale.scarica);
+            if (!canale || canale.play) return res.status(404).json({ message: "L'app non è disponibile su questo server." });
         } catch (e) {
             logger.error("Errore lettura dell'impostazione app_android_enabled:", e);
             return res.status(500).json({ message: 'Errore interno del server.' });

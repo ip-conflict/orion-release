@@ -411,6 +411,7 @@ app.use((err, req, res, next) => {
         if (datiSeparati) {
             const apk = await portaAppAndroid(path.join(RADICE_APP, 'app-android'), CARTELLA_APK);
             if (apk.esito === 'copiata') logger.info(`[App Android] Portata la versione ${apk.nuova.nome || apk.nuova.codice} dall'immagine.`);
+            else if (apk.esito === 'play') logger.info('[App Android] L\'app si prende dal Play Store: il server non distribuisce più l\'APK.');
             else if (apk.esito === 'altra-chiave') logger.warn('[App Android] L\'APK dell\'immagine è firmato con un\'altra chiave: resta quello installato.');
             else if (apk.esito === 'errore') logger.error(`[App Android] Copia dall'immagine non riuscita: ${apk.errore}`);
         }

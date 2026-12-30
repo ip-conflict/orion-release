@@ -408,15 +408,18 @@ try {
     await ancora.aspetta(m => m.t === 'stato');
     const oltre = await parla(ancora, canaleSquadra, 0, { differito: true, eta_ms: 1000 });
     verifica('i messaggi rimasti a metà hanno un tetto per persona', oltre.risposta?.t === 'negato' && oltre.risposta.motivo === 'frequenza', oltre.risposta);
-    const sosDopo = async (chi, canale, extra) => {
-        const inviato = await parla(chi, canale, 10, { priorita: 'emergenza', ...extra });
-        const fine = inviato.id ? await finisci(chi, inviato.uuid, 10) : null;
-        const segnale = await sosDi(carla, inviato.id);
+    const chiudiSosDi = async (messaggioId) => {
+        const segnale = await sosDi(carla, messaggioId);
         if (segnale) {
             await chiama(`/api/sos/${segnale.id}/presa-in-carico`, { method: 'POST', token: carla.token });
             await chiama(`/api/sos/${segnale.id}/chiudi`, { method: 'POST', token: carla.token, body: {} });
         }
-        return { ...inviato, fine, segnale };
+        return segnale;
+    };
+    const sosDopo = async (chi, canale, extra) => {
+        const inviato = await parla(chi, canale, 10, { priorita: 'emergenza', ...extra });
+        const fine = inviato.id ? await finisci(chi, inviato.uuid, 10) : null;
+        return { ...inviato, fine, segnale: await chiudiSosDi(inviato.id) };
     };
     const conCoda = await sosDopo(ancora, canaleSquadra, { differito: true, eta_ms: 1000 });
     verifica('la voce di un SOS passa anche con altri messaggi a metà', conCoda.fine?.t === 'salvato' && !!conCoda.segnale, conCoda);
@@ -467,6 +470,7 @@ try {
     verifica('due SOS insieme: anche la voce del secondo si salva', primoSos.risposta?.t === 'parla_ok' && secondoSos.fine?.t === 'salvato', { primoSos, secondoSos });
     verifica('e chi ascolta la riceve appena finita, senza coprire la prima', !!(await C.aspetta(m => m.messaggio?.uuid === secondoSos.uuid || m.id === secondoSos.id)), C.ricevuti);
     verifica('mentre il primo continua', (await finisci(annaWeb, primoSos.uuid, 10))?.t === 'salvato');
+    await chiudiSosDi(primoSos.id);
     let raffica;
     for (let i = 0; i < 95 && raffica?.risposta?.t !== 'negato'; i++) {
         raffica = await parla(B3, canaleSquadra, 0);

@@ -16,6 +16,7 @@ const ATTESA_SALVATO_MS = 15_000;
 const CHIAVE_CUFFIE = 'orion.voce.cuffie-spente';
 // Il testo trascritto si può nascondere su questa postazione; il responsabile di un canale permanente lo spegne per tutti.
 const CHIAVE_TRASCRIZIONI = 'orion.voce.trascrizioni';
+const CHIAVE_STATISTICHE = 'orion.voce.statistiche';
 const CHIAVE_VOLUME = 'orion.voce.volume';
 const CHIAVE_ATTIVATA = 'orion.voce.attivata';
 const CHIAVE_RIPIEGATO = 'orion.voce.ripiegato';
@@ -34,6 +35,7 @@ const stato = {
     presenze: {},
     selezionato: null,
     messaggi: new Map(),
+    tempi: new Map(),
     vive: new Map(),
     tx: null,
     ultimoAscoltato: null,
@@ -55,6 +57,14 @@ stato.trascrizioni = leggi(CHIAVE_TRASCRIZIONI, true) !== false;
 function mostraTrascrizioni(si) {
     stato.trascrizioni = !!si;
     scrivi(CHIAVE_TRASCRIZIONI, stato.trascrizioni);
+    stato.versione++;
+    disegna();
+}
+// Le statistiche si nascondono solo su questa postazione: le conferme al server partono lo stesso, servono agli altri.
+stato.statistiche = leggi(CHIAVE_STATISTICHE, true) !== false;
+function mostraStatistiche(si) {
+    stato.statistiche = !!si;
+    scrivi(CHIAVE_STATISTICHE, stato.statistiche);
     stato.versione++;
     disegna();
 }
@@ -181,7 +191,12 @@ function collega() {
         }
         const vista = new DataView(e.data);
         const voce = stato.vive.get(vista.getUint32(0));
-        if (voce) motore.pacchetto(voce, new Uint8Array(e.data, 6));
+        if (!voce) return;
+        if (!voce.confermato) {
+            voce.confermato = true;
+            invia({ t: 'arrivato', id: voce.id, seq: vista.getUint16(4) });
+        }
+        motore.pacchetto(voce, new Uint8Array(e.data, 6));
     };
     ws.onclose = (e) => {
         if (stato.ws === ws) stato.ws = null;
@@ -226,7 +241,11 @@ function ricordaMessaggio(m) {
 }
 
 // La cronologia si ridisegna solo quando cambia la versione: un evento che la tocca e manca qui non si vede.
-const COMANDI_DELLA_STORIA = new Set(['fine', 'annullato', 'riprodotto', 'ricevuto', 'trascritto', 'stato', 'canali']);
+const COMANDI_DELLA_STORIA = new Set(['fine', 'annullato', 'riprodotto', 'ricevuto', 'trascritto', 'stato', 'canali', 'tempi']);
+
+function chiediTempi(ids) {
+    if (ids.length) invia({ t: 'tempi', ids: ids.slice(-200) });
+}
 
 function gestisci(m) {
     if (COMANDI_DELLA_STORIA.has(m.t)) stato.versione++;
@@ -251,6 +270,7 @@ function gestisci(m) {
                 ricordaMessaggio(meta);
                 if (nuovo && Date.now() - new Date(meta.registrato_il).getTime() < RECENTE_MS) ascoltaDaFile(meta);
             }
+            chiediTempi(m.messaggi.map(x => x.id));
             break;
         case 'parola':
             if (m.da) stato.parola[m.canale] = m.da;
@@ -307,6 +327,12 @@ function gestisci(m) {
             break;
         case 'presenze':
             stato.presenze = m.canali;
+            break;
+        case 'tempi':
+            for (const x of m.messaggi) stato.tempi.set(x.id, x);
+            break;
+        case 'tempi_dettaglio':
+            if (stato.statistiche) finestraChiHaSentito(m);
             break;
         case 'parla_ok':
             if (m.uuid === stato.tx?.uuid) concessa();
@@ -897,9 +923,11 @@ function cronologia() {
     });
     const testo = el('label', { class: 'voce-mostra-testo', title: 'Il testo è una trascrizione automatica: può contenere errori' },
         el('input', { type: 'checkbox', checked: stato.trascrizioni, onchange: (e) => mostraTrascrizioni(e.target.checked) }), ' Testo');
+    const tempi = el('label', { class: 'voce-mostra-testo', title: 'In quanto arrivano i messaggi, misurato dal server' },
+        el('input', { type: 'checkbox', checked: stato.statistiche, onchange: (e) => mostraStatistiche(e.target.checked) }), ' Tempi');
     return [
         el('div', { class: 'voce-filtri' }, filtroCanale, filtroPersona),
-        el('div', { class: 'voce-filtri' }, ricerca, testo),
+        el('div', { class: 'voce-filtri' }, ricerca, testo, tempi),
         el('ul', { class: 'voce-storia' }, scelti.length ? scelti.slice(0, 200).map(rigaStoria) : el('li', { class: 'evento-vuoto', testo: 'Nessun messaggio.' }))
     ];
 }
@@ -927,8 +955,74 @@ function rigaStoria(m) {
         el('div', { class: 'voce-autore' }, el('strong', { testo: m.autore?.nome || 'Sconosciuto' }), m.autore?.squadra && !m.da_sala ? ` · ${m.autore.squadra}` : (m.da_sala ? ' · sala' : '')),
         testoDi(m) ? el('div', { class: 'voce-trascrizione', title: 'Trascrizione automatica: può contenere errori', testo: testoDi(m) }) : null,
         barraAscolto(m),
+        rigaTempi(m),
         el('div', { class: 'voce-segni' }, segni),
         el('div', { class: 'voce-azioni' }, azioni));
+}
+
+const inSecondi = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+const diSolito = (ms) => (ms != null ? ` (di solito ${inSecondi(ms)})` : '');
+
+function rigaTempi(m) {
+    const x = stato.statistiche ? stato.tempi.get(m.id) : null;
+    if (!x) return null;
+    const testo = x.mio
+        ? [`arrivato a ${x.arrivati}${x.attesi >= x.arrivati && x.attesi > 0 ? ` su ${x.attesi}` : ''}`, x.ms != null ? `in ${inSecondi(x.ms)}` : null].filter(Boolean).join(' · ')
+        : `ti è arrivato in ${inSecondi(x.ms)}`;
+    return el('button', { type: 'button', class: `voce-tempi${x.lento ? ' lento' : ''}`, title: x.mio ? 'Chi l\'ha ricevuto e chi l\'ha sentito' : 'Da dove viene il ritardo',
+        onclick: () => (x.mio ? invia({ t: 'tempi_dettaglio', id: m.id }) : finestraDiagnosi(m, x)) }, testo);
+}
+
+function finestraTempi(titolo, ...corpo) {
+    document.querySelector('.voce-finestra-tempi')?.remove();
+    const finestra = el('dialog', { class: 'voce-finestra-tempi' },
+        el('h3', { testo: titolo }), ...corpo,
+        el('p', { class: 'voce-tempi-nota', testo: 'Tempi misurati dal server Orion, l\'unico orologio comune a tutti.' }),
+        el('form', { method: 'dialog' }, el('button', { class: 'button-style button-secondary', testo: 'Chiudi' })));
+    finestra.addEventListener('close', () => finestra.remove());
+    document.body.append(finestra);
+    finestra.showModal();
+}
+
+function finestraDiagnosi(m, x) {
+    const chi = x.mittente_nome || m.autore?.nome || 'chi parla';
+    finestraTempi(`Ti è arrivato in ${inSecondi(x.ms)}`,
+        el('p', { testo: `Messaggio di ${chi} delle ${ora(m.registrato_il)}` }),
+        el('p', { class: x.lento === 'mittente' ? 'voce-tempi-lento' : '', testo: `Da ${chi} a Orion: ${inSecondi(x.mittente_ms)}${diSolito(x.mittente_solito_ms)}` }),
+        el('p', { class: x.lento === 'mio' ? 'voce-tempi-lento' : '', testo: `Da Orion a te: ${inSecondi(x.mio_ms)}${diSolito(x.mio_solito_ms)}` }),
+        x.lento ? el('p', { class: 'voce-tempi-lento', testo: x.lento === 'mittente' ? `Il ritardo viene dalla rete di ${chi}.` : 'Il ritardo è sulla tua rete.' }) : null);
+}
+
+const STATI_SENZA_ARRIVO = {
+    riceve: 'Non ancora arrivato', non_disturbare: 'Non disturbare: gli arriva quando torna in ascolto', assente: 'Assente',
+    in_pausa: 'In squadra nell\'emergenza: canale in pausa', non_riceve: 'Collegato, ma non sente questo canale', non_collegato: 'Non collegato'
+};
+
+function descriviChiHaSentito(p) {
+    const arrivo = p.arrivo_ms != null ? `arrivato in ${inSecondi(p.arrivo_ms)}` : null;
+    if (p.ascoltato_il) {
+        return [p.in_diretta ? 'Sentito in diretta' : `Sentito alle ${ora(p.ascoltato_il)}`, arrivo,
+            p.riascoltato_il ? `riascoltato alle ${ora(p.riascoltato_il)}` : null].filter(Boolean).join(' · ');
+    }
+    if (p.destinatario_ms != null) return `${arrivo ? arrivo[0].toUpperCase() + arrivo.slice(1) : 'Arrivato'} · non ancora ascoltato`;
+    return STATI_SENZA_ARRIVO[p.stato] || 'Non ancora arrivato';
+}
+
+function finestraChiHaSentito(d) {
+    const m = stato.messaggi.get(d.id);
+    const sentito = d.persone.filter(p => p.ascoltato_il).length;
+    const arrivati = d.persone.filter(p => p.ascoltato_il || p.destinatario_ms != null).length;
+    finestraTempi(testoDi(m) ? `«${testoDi(m)}»` : `Il tuo messaggio delle ${ora(m?.registrato_il)}`,
+        el('p', { testo: `Arrivato a ${arrivati} su ${d.persone.length}, sentito da ${sentito}` }),
+        d.mittente_ms != null ? el('p', { class: d.mittente_lento ? 'voce-tempi-lento' : '', testo: `Da te a Orion: ${inSecondi(d.mittente_ms)}${d.mittente_lento ? diSolito(d.mittente_solito_ms) : ''}` }) : null,
+        d.mittente_lento ? el('p', { class: 'voce-tempi-lento', testo: 'Il ritardo è sulla tua rete.' }) : null,
+        el('ul', { class: 'voce-chi-ha-sentito' }, d.persone.map(p => el('li', {},
+            el('span', { class: `voce-pallino ${p.ascoltato_il ? 'sentito' : p.destinatario_ms != null ? 'arrivato' : ''}` }),
+            el('div', {},
+                el('strong', { testo: p.nome }),
+                el('div', { testo: descriviChiHaSentito(p) }),
+                p.lento ? el('div', { class: 'voce-tempi-lento', testo: `Da Orion a ${p.nome.split(' ')[0]}: ${inSecondi(p.destinatario_ms)}${diSolito(p.solito_ms)}. Il ritardo è sulla sua rete.` }) : null)))),
+        el('p', { class: 'voce-tempi-nota', testo: 'Verde: l\'ha sentito. Arancione: il messaggio gli è arrivato, ma non l\'ha ancora ascoltato.' }));
 }
 
 async function spostaMessaggio(m, ancora) {
@@ -960,6 +1054,7 @@ async function caricaCronologia() {
     try {
         const { messaggi } = await fetchApi('/api/voce/messaggi?limite=200');
         for (const m of messaggi) ricordaMessaggio(m);
+        chiediTempi(messaggi.map(m => m.id));
     } catch (e) {
         console.warn('[Voce] Cronologia non caricata:', e.message);
     }
@@ -1081,4 +1176,4 @@ export function usaVista(v) {
     if (stato.disponibile) preparaPannello();
 }
 
-export { barraAscolto, iconaAscolto, titoloAscolto, mostraTrascrizioni, testoDi, stato, motore, tasti, el, icona, ora, secondi, nomeCanale, ricordaMessaggio, iniziaTrasmissione, rilascia, riascolta, attivaVoce, confermaRicevuto, chiudiDiretto, disegna };
+export { barraAscolto, iconaAscolto, titoloAscolto, mostraTrascrizioni, mostraStatistiche, rigaTempi, chiediTempi, testoDi, stato, motore, tasti, el, icona, ora, secondi, nomeCanale, ricordaMessaggio, iniziaTrasmissione, rilascia, riascolta, attivaVoce, confermaRicevuto, chiudiDiretto, disegna };

@@ -11,7 +11,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             fetch('/api/branding').then(r => r.json()),
             fetch('/api/branding/settings').then(r => r.json())
         ]);
-        if (marchio.logoUrl) { $('logo').src = `${marchio.logoUrl}?v=${marchio.logoVersion}`; $('logo').hidden = false; }
+        if (marchio.marchioUrl) { $('logo').src = `${marchio.marchioUrl}?v=${marchio.marchioVersion}`; $('logo').hidden = false; }
         impostazioni = valori || {};
     } catch { /* senza logo e nome la pagina serve lo stesso */ }
     if (impostazioni.association_name) $('titolo').textContent = `Orion Mobile per ${impostazioni.association_name}`;
@@ -37,23 +37,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('apri').href = `intent://${dentro}#Intent;scheme=orionmobile;package=it.orion.app;S.browser_fallback_url=${encodeURIComponent(riserva)};end`;
     $('apri').hidden = false;
 
-    let apk = false;
-    if (String(impostazioni.app_android_enabled) !== 'false') {
-        try {
-            apk = (await fetch('/app/orion.apk', { method: 'HEAD' })).ok;
-        } catch { /* senza APK resta solo il pulsante per aprire l'app */ }
-    }
-    if (!apk) return;
+    let canale = null;
+    try {
+        const r = await fetch('/api/pubblico/app');
+        if (r.ok) canale = await r.json();
+    } catch { /* senza risposta resta solo il pulsante per aprire l'app */ }
+    if (!canale?.disponibile) return;
     const installa = $('installa');
     const titolo = document.createElement('strong');
     titolo.textContent = daInstallare ? "L'app non c'è ancora su questo telefono" : "Non hai ancora l'app?";
     installa.appendChild(titolo);
-    if (typeof passiInstallaApp === 'function') installa.appendChild(passiInstallaApp('indirizzo'));
-    const scarica = document.createElement('a');
-    scarica.className = 'pulsante secondario';
-    scarica.href = '/app/orion.apk';
-    scarica.setAttribute('download', 'orion.apk');
-    scarica.textContent = 'Scarica Orion Mobile';
-    installa.appendChild(scarica);
+    if (typeof passiInstallaApp === 'function') installa.appendChild(passiInstallaApp('indirizzo', canale.play));
+    installa.appendChild(pulsanteInstallaApp(canale, 'pulsante secondario', 'Scarica Orion Mobile'));
     installa.hidden = false;
 });

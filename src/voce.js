@@ -60,11 +60,17 @@ const GIORNI_TOKEN_SENZA_USO = 30;
 // Un messaggio rimasto a metà tiene il suo audio in memoria fino a dieci minuti: senza tetto si
 // accumulerebbero riaprendo il collegamento. Chi perde la rete ne lascia uno, che poi riprende.
 const MAX_APERTI_PER_PERSONA = 3;
+// Un tratto è lento oltre un secondo e mezzo, o quando è molto peggio del solito per quella persona.
+const SOGLIA_LENTO_MS = 1500;
+const MESSAGGI_PER_LA_MEDIA = 20;
+// La conferma di un messaggio corto può arrivare dopo la fine, su una rete lenta.
+const ARRIVI_DOPO_LA_FINE_MS = 30_000;
 const CHIUSURA = { spenta: 4000, altroTelefono: 4001, emergenzaChiusa: 4002, sessione: 4003 };
 
 const wssVoce = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 });
 const parola = creaParola();
 const trasmissioni = new Map();
+const finiteDiRecente = new Map();
 const inviiRecenti = new Map();
 const richiesteRecenti = new Map();
 let ultimoStatoModulo = { valore: false, letto: 0 };
@@ -253,7 +259,7 @@ const durataPacchetti = (pacchetti) => Math.round(pacchetti.reduce((n, p) => n +
 
 const coordinata = (v, limite) => (Number.isFinite(Number(v)) && Math.abs(Number(v)) <= limite ? Number(v) : null);
 
-async function nuovaTrasmissione(ws, { uuid, canale, priorita, differito, etaMs, posizione, diretta = !differito }) {
+async function nuovaTrasmissione(ws, { uuid, canale, priorita, differito, etaMs, posizione, diretta = !differito, richiestaIl = null }) {
     const profilo = ws.voce.profilo;
     const emergenza = activeEmergency;
     const tipo = tipoCanale(canale);
@@ -278,13 +284,14 @@ async function nuovaTrasmissione(ws, { uuid, canale, priorita, differito, etaMs,
             posizione: m.latitudine != null && m.longitudine != null ? { lat: m.latitudine, lon: m.longitudine, il: new Date(quando) } : null });
     }
     const t = { uuid, id: m.id, canale, riga: m, pacchetti: [], ws, userId: profilo.id, diretta, chiusa: false, timer: null,
-        inizio: Date.now(), ultimo: Date.now(), ripreso: differito };
+        inizio: Date.now(), ultimo: Date.now(), ripreso: differito, richiestaIl, arrivi: [], arrivati: new Set() };
     trasmissioni.set(uuid, t);
     ws.voce.trasmissione = t;
     return t;
 }
 
 async function chiedeLaParola(ws, richiesta) {
+    const richiestaIl = Date.now();
     const { uuid } = richiesta;
     let { canale } = richiesta;
     const priorita = ['normale', 'alta', 'emergenza'].includes(richiesta.priorita) ? richiesta.priorita : (canale === AVVISI ? 'alta' : 'normale');
@@ -351,12 +358,13 @@ async function chiedeLaParola(ws, richiesta) {
     }
     let t;
     try {
-        t = await nuovaTrasmissione(ws, { uuid, canale, priorita, differito: false, etaMs: 0, posizione: richiesta.posizione });
+        t = await nuovaTrasmissione(ws, { uuid, canale, priorita, differito: false, etaMs: 0, posizione: richiesta.posizione, richiestaIl });
     } catch (e) {
         parola.rilascia(canale, uuid);
         throw e;
     }
     inviaJson(ws, { t: 'parla_ok', uuid, id: t.id, ricevuti: 0 });
+    pingaOra(ws);
     t.annunciato = true;
     rispondiAChiAscolta(canale, { t: 'inizio', messaggio: metaMessaggio(t.riga) }, ws, t.riga.priorita);
     annunciaParola(canale);
@@ -380,6 +388,7 @@ function riceviPacchetto(ws, dati) {
         return;
     }
     if (t.diretta) {
+        t.arrivi[seq] = t.ultimo;
         const trama = Buffer.alloc(6 + pacchetto.length);
         trama.writeUInt32BE(t.id, 0);
         trama.writeUInt16BE(seq, 4);
@@ -473,6 +482,11 @@ async function chiudiTrasmissione(t, stato, { parolaGiaPresa = false } = {}) {
     t.chiusa = true;
     clearTimeout(t.timer);
     trasmissioni.delete(t.uuid);
+    if (t.diretta && !t.ripreso) {
+        // Senza l'audio: per le conferme che arrivano durante il salvataggio o dopo bastano gli orari dei pacchetti.
+        finiteDiRecente.set(t.id, { id: t.id, userId: t.userId, canale: t.canale, arrivi: t.arrivi, arrivati: t.arrivati });
+        setTimeout(() => finiteDiRecente.delete(t.id), ARRIVI_DOPO_LA_FINE_MS).unref?.();
+    }
     if (t.ws?.voce?.trasmissione === t) t.ws.voce.trasmissione = null;
     if (!parolaGiaPresa && parola.rilascia(t.canale, t.uuid)) annunciaParola(t.canale);
     const durata = durataPacchetti(t.pacchetti);
@@ -487,13 +501,20 @@ async function chiudiTrasmissione(t, stato, { parolaGiaPresa = false } = {}) {
     const file = await scriviAudio(t);
     // Quanto è arrivato dopo il parlato: vicino a zero se la rete regge. I differiti si contano a parte.
     const ritardo = t.ripreso ? null : Math.max(0, t.ultimo - t.inizio - durata);
+    const mittenteMs = trattoDelMittente(t, durata);
     const { rows: [m] } = await pool.query(
-        `UPDATE voce_messaggi SET stato = $2, durata_ms = $3, file = $4, arrivato_il = NOW(), ritardo_ms = $5 WHERE id = $1 RETURNING *`,
-        [t.id, stato, durata, file, ritardo]);
+        `UPDATE voce_messaggi SET stato = $2, durata_ms = $3, file = $4, arrivato_il = NOW(), ritardo_ms = $5, mittente_ms = $6 WHERE id = $1 RETURNING *`,
+        [t.id, stato, durata, file, ritardo, mittenteMs]);
     // Chi parla non riceve né l'inizio né il messaggio degli altri: con i dati qui, lo vede subito nel suo storico.
     inviaJson(t.ws, { t: 'salvato', uuid: t.uuid, id: m.id, stato, messaggio: metaMessaggio(m) });
     if (t.diretta) rispondiAChiAscolta(t.canale, { t: 'fine', id: m.id, durata_ms: durata, stato }, t.ws, m.priorita);
     else rispondiAChiAscolta(t.canale, { t: 'messaggio', messaggio: metaMessaggio(m) }, t.ws, m.priorita);
+    if (mittenteMs != null) {
+        for (const ws of collegati()) {
+            const chi = ws.voce.profilo.id;
+            if (chi === t.userId || t.arrivati.has(chi)) mandaTempi(ws, [m.id]).catch(e => logger.warn(`[Voce] Tempi del messaggio ${m.id} non mandati: ${e.message}`));
+        }
+    }
     scriviNeiDiari(m).catch(e => logger.error(`[Voce] Messaggio ${m.id} non scritto nel diario:`, e));
     accodaTrascrizione(m.id).catch(e => logger.error(`[Voce] Messaggio ${m.id} non messo in coda per la trascrizione:`, e));
 }
@@ -565,10 +586,12 @@ async function segnaAscolto(userId, messaggioId, inDiretta, daSala) {
                 EXISTS (SELECT 1 FROM voce_ascolti a WHERE a.messaggio_id = m.id AND a.da_sala) AS gia_in_sala
            FROM voce_messaggi m WHERE m.id = $1`, [messaggioId]);
     if (!m) return null;
-    const r = await pool.query(
+    const { rows: [r] } = await pool.query(
         `INSERT INTO voce_ascolti (messaggio_id, user_id, in_diretta, da_sala) VALUES ($1, $2, $3, $4)
-         ON CONFLICT DO NOTHING`, [messaggioId, userId, inDiretta === true, daSala]);
-    if (r.rowCount && daSala && !m.gia_in_sala) {
+         ON CONFLICT (messaggio_id, user_id) DO UPDATE SET riascoltato_il = NOW()
+         RETURNING (xmax = 0) AS primo`, [messaggioId, userId, inDiretta === true, daSala]);
+    if (m.autore_id !== userId) avvisaAutoreDeiTempi(m.id, m.autore_id);
+    if (r.primo && daSala && !m.gia_in_sala) {
         for (const ws of collegati()) {
             if (ws.voce.profilo.id === m.autore_id) inviaJson(ws, { t: 'riprodotto', id: m.id, uuid: m.uuid });
             else if (diSala(ws) && ws.voce.canali.has(m.canale)) inviaJson(ws, { t: 'riprodotto', id: m.id });
@@ -624,6 +647,12 @@ async function comando(ws, testo) {
             return;
         }
         case 'chi_ascolta': return chiAscoltaCanale(ws, String(c.canale ?? ''));
+        case 'arrivato': return registraArrivo(ws, Number(c.id), Number(c.seq));
+        case 'tempi': {
+            const ids = Array.isArray(c.ids) ? c.ids.map(Number).filter(id => Number.isInteger(id) && id > 0).slice(0, 200) : [];
+            return ids.length ? mandaTempi(ws, ids) : undefined;
+        }
+        case 'tempi_dettaglio': return dettaglioTempi(ws, Number(c.id));
         case 'cuffie': {
             if (!Array.isArray(c.canali)) return;
             ws.voce.cuffie = new Set(c.canali.map(String).filter(id => ws.voce.canali.has(id)));
@@ -689,9 +718,7 @@ function inFila(ws, lavoro) {
 
 // Chi riceve davvero in diretta su un canale: lo chiede il telefono di un membro, per sapere chi lo sente.
 // Fuori dal collegamento si dice solo lo stato scelto dalla persona e se è collegata: niente sul telefono.
-async function chiAscoltaCanale(ws, canale) {
-    if (!ws.voce.canali.has(canale)) return;
-    const io = ws.voce.profilo.id;
+async function membriDelCanale(canale, io) {
     const persone = new Map();
     for (const altro of collegati()) {
         const p = altro.voce.profilo;
@@ -720,8 +747,154 @@ async function chiAscoltaCanale(ws, canale) {
         const stato = statoVoceDi(u);
         persone.set(u.id, { id: u.id, nome: u.nome, stato: stato === 'in_ascolto' ? 'non_collegato' : stato });
     }
-    const elenco = [...persone.values()].sort((a, b) => (a.stato === 'riceve' ? 0 : 1) - (b.stato === 'riceve' ? 0 : 1) || a.nome.localeCompare(b.nome, 'it'));
-    inviaJson(ws, { t: 'chi_ascolta', canale, persone: elenco });
+    return [...persone.values()];
+}
+
+async function chiAscoltaCanale(ws, canale) {
+    if (!ws.voce.canali.has(canale)) return;
+    const elenco = (await membriDelCanale(canale, ws.voce.profilo.id))
+        .sort((a, b) => (a.stato === 'riceve' ? 0 : 1) - (b.stato === 'riceve' ? 0 : 1) || a.nome.localeCompare(b.nome, 'it'));
+    const solito = await mediaArrivi(elenco.map(p => p.id));
+    inviaJson(ws, { t: 'chi_ascolta', canale, persone: elenco.map(p => ({ ...p, solito_ms: solito.get(p.id) ?? null })) });
+}
+
+// I tempi si misurano solo con l'orologio del server: quelli dei telefoni non coincidono. Il tratto da chi parla
+// è metà del suo ping più quanto la fine del parlato è arrivata in ritardo; quello verso chi ascolta è metà del
+// giro fra il pacchetto mandato e la sua conferma.
+function pingaOra(ws) {
+    if (ws.voce.pingIl) return;
+    ws.voce.pingIl = Date.now();
+    try { ws.ping(); } catch { ws.voce.pingIl = null; }
+}
+
+function pongArrivato(ws) {
+    if (!ws.voce.pingIl) return;
+    ws.voce.rtt = Date.now() - ws.voce.pingIl;
+    ws.voce.pingIl = null;
+}
+
+function trattoDelMittente(t, durata) {
+    const rtt = t.ws?.voce?.rtt;
+    if (!t.diretta || t.ripreso || !t.richiestaIl || rtt == null) return null;
+    return Math.round(rtt / 2 + Math.max(0, t.ultimo - t.richiestaIl - durata));
+}
+
+const lento = (ms, solito) => ms != null && (ms > SOGLIA_LENTO_MS || (solito != null && ms > 800 && ms > solito * 3));
+
+async function mediaArrivi(ids) {
+    if (!ids.length) return new Map();
+    const { rows } = await pool.query(
+        `SELECT user_id AS id, round(avg(destinatario_ms))::int AS ms FROM (
+            SELECT user_id, destinatario_ms, row_number() OVER (PARTITION BY user_id ORDER BY arrivato_il DESC) AS n
+              FROM voce_arrivi WHERE user_id = ANY($1::int[])) x
+          WHERE n <= $2 GROUP BY user_id`, [ids, MESSAGGI_PER_LA_MEDIA]);
+    return new Map(rows.map(r => [r.id, r.ms]));
+}
+
+async function mediaInvii(ids) {
+    if (!ids.length) return new Map();
+    const { rows } = await pool.query(
+        `SELECT autore_id AS id, round(avg(mittente_ms))::int AS ms FROM (
+            SELECT autore_id, mittente_ms, row_number() OVER (PARTITION BY autore_id ORDER BY id DESC) AS n
+              FROM voce_messaggi WHERE autore_id = ANY($1::int[]) AND mittente_ms IS NOT NULL) x
+          WHERE n <= $2 GROUP BY autore_id`, [ids, MESSAGGI_PER_LA_MEDIA]);
+    return new Map(rows.map(r => [r.id, r.ms]));
+}
+
+async function registraArrivo(ws, id, seq) {
+    if (!Number.isInteger(id) || !Number.isInteger(seq)) return;
+    const io = ws.voce.profilo.id;
+    const t = [...trasmissioni.values()].find(x => x.id === id && x.diretta) ?? finiteDiRecente.get(id);
+    const partito = t?.arrivi[seq];
+    if (!partito || io === t.userId || !ws.voce.canali.has(t.canale) || t.arrivati.has(io)) return;
+    t.arrivati.add(io);
+    // Un messaggio troppo corto si cancella mentre la conferma è in viaggio.
+    await pool.query(`INSERT INTO voce_arrivi (messaggio_id, user_id, destinatario_ms)
+                      SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM voce_messaggi WHERE id = $1) ON CONFLICT DO NOTHING`,
+        [id, io, Math.round((Date.now() - partito) / 2)]);
+    if (finiteDiRecente.get(id) === t) {
+        await mandaTempi(ws, [id]);
+        avvisaAutoreDeiTempi(id, t.userId);
+    }
+}
+
+function avvisaAutoreDeiTempi(id, autoreId) {
+    for (const ws of collegati()) {
+        if (ws.voce.profilo.id === autoreId) mandaTempi(ws, [id]).catch(e => logger.warn(`[Voce] Tempi del messaggio ${id} non mandati: ${e.message}`));
+    }
+}
+
+// Ognuno vede i tempi dei suoi messaggi e quelli con cui i messaggi degli altri sono arrivati a lui, niente di più.
+async function tempiDi(io, ids) {
+    const { rows } = await pool.query(
+        `SELECT m.id, m.uuid, m.autore_id, m.autore_nome, m.canale, m.mittente_ms, a.destinatario_ms AS mio_ms,
+                (SELECT count(*) FROM (SELECT user_id FROM voce_arrivi WHERE messaggio_id = m.id
+                                       UNION SELECT user_id FROM voce_ascolti WHERE messaggio_id = m.id) x
+                  WHERE x.user_id IS DISTINCT FROM m.autore_id)::int AS arrivati,
+                (SELECT round(avg(destinatario_ms))::int FROM voce_arrivi WHERE messaggio_id = m.id) AS destinatari_ms
+           FROM voce_messaggi m LEFT JOIN voce_arrivi a ON a.messaggio_id = m.id AND a.user_id = $2
+          WHERE m.id = ANY($1::int[]) AND m.mittente_ms IS NOT NULL AND (m.autore_id = $2 OR a.user_id IS NOT NULL)`, [ids, io]);
+    if (!rows.length) return [];
+    const mittenti = await mediaInvii([...new Set(rows.map(r => r.autore_id).filter(Boolean))]);
+    const mio = (await mediaArrivi([io])).get(io) ?? null;
+    const attesi = new Map();
+    const risultato = [];
+    for (const r of rows) {
+        const solitoMittente = mittenti.get(r.autore_id) ?? null;
+        if (r.autore_id === io) {
+            if (!attesi.has(r.canale)) attesi.set(r.canale, (await membriDelCanale(r.canale, io)).length);
+            risultato.push({ id: r.id, uuid: r.uuid, mio: true, arrivati: r.arrivati, attesi: attesi.get(r.canale),
+                ms: r.destinatari_ms != null ? r.mittente_ms + r.destinatari_ms : null, mittente_ms: r.mittente_ms,
+                lento: lento(r.mittente_ms, solitoMittente) ? 'mittente' : null });
+        } else {
+            risultato.push({ id: r.id, ms: r.mittente_ms + r.mio_ms, mittente_nome: r.autore_nome, mittente_ms: r.mittente_ms,
+                mittente_solito_ms: solitoMittente, mio_ms: r.mio_ms, mio_solito_ms: mio,
+                lento: lento(r.mittente_ms, solitoMittente) ? 'mittente' : lento(r.mio_ms, mio) ? 'mio' : null });
+        }
+    }
+    return risultato;
+}
+
+async function mandaTempi(ws, ids) {
+    const messaggi = await tempiDi(ws.voce.profilo.id, ids);
+    if (messaggi.length) inviaJson(ws, { t: 'tempi', messaggi });
+}
+
+// Chi ha ricevuto e chi ha sentito un messaggio: solo per chi l'ha mandato, e solo finché è nel canale.
+async function dettaglioTempi(ws, id) {
+    if (!Number.isInteger(id) || id <= 0) return;
+    const io = ws.voce.profilo.id;
+    const { rows: [m] } = await pool.query('SELECT id, autore_id, canale, mittente_ms FROM voce_messaggi WHERE id = $1', [id]);
+    if (!m || m.autore_id !== io || !ws.voce.canali.has(m.canale)) return;
+    const [membri, arrivi, ascolti] = await Promise.all([
+        membriDelCanale(m.canale, io),
+        pool.query('SELECT user_id, destinatario_ms FROM voce_arrivi WHERE messaggio_id = $1', [id]),
+        pool.query('SELECT user_id, ascoltato_il, riascoltato_il, in_diretta FROM voce_ascolti WHERE messaggio_id = $1 AND user_id <> $2', [id, io])
+    ]);
+    const persone = new Map(membri.map(p => [p.id, { id: p.id, nome: p.nome, stato: p.stato }]));
+    const fuori = [...arrivi.rows, ...ascolti.rows].map(r => r.user_id).filter(u => !persone.has(u));
+    if (fuori.length) {
+        const { rows } = await pool.query(`SELECT id, TRIM(CONCAT(nome, ' ', cognome)) AS nome FROM users WHERE id = ANY($1::int[])`, [fuori]);
+        for (const u of rows) persone.set(u.id, { id: u.id, nome: u.nome, stato: 'non_collegato' });
+    }
+    const solito = await mediaArrivi([...persone.keys()]);
+    for (const a of arrivi.rows) {
+        const p = persone.get(a.user_id);
+        if (!p) continue;
+        p.destinatario_ms = a.destinatario_ms;
+        p.arrivo_ms = m.mittente_ms != null ? m.mittente_ms + a.destinatario_ms : null;
+        p.lento = lento(a.destinatario_ms, solito.get(a.user_id));
+    }
+    for (const a of ascolti.rows) {
+        const p = persone.get(a.user_id);
+        if (p) Object.assign(p, { ascoltato_il: a.ascoltato_il, riascoltato_il: a.riascoltato_il, in_diretta: a.in_diretta });
+    }
+    const ordine = (p) => (p.ascoltato_il ? 0 : p.destinatario_ms != null ? 1 : 2);
+    const elenco = [...persone.values()].map(p => ({ ...p, solito_ms: solito.get(p.id) ?? null }))
+        .sort((a, b) => ordine(a) - ordine(b) || a.nome.localeCompare(b.nome, 'it'));
+    const mittenteSolito = (await mediaInvii([io])).get(io) ?? null;
+    inviaJson(ws, { t: 'tempi_dettaglio', id, mittente_ms: m.mittente_ms, mittente_solito_ms: mittenteSolito,
+        mittente_lento: lento(m.mittente_ms, mittenteSolito), persone: elenco });
 }
 
 // Solo chi è in una squadra operativa: per gli altri la sala non si aspetta di trovarli.
@@ -741,7 +914,10 @@ async function collegato(ws) {
     ws.vivo = true;
     let pronto;
     ws.voce.fila = new Promise(r => { pronto = r; });
-    ws.on('pong', () => { ws.vivo = true; });
+    ws.on('pong', () => {
+        ws.vivo = true;
+        pongArrivato(ws);
+    });
     ws.on('message', (dati, binario) => {
         inFila(ws, () => binario ? riceviPacchetto(ws, dati) : comando(ws, dati.toString('utf8')));
     });
@@ -985,6 +1161,7 @@ export function avviaVoce() {
                 continue;
             }
             ws.vivo = false;
+            if (ws.voce) ws.voce.pingIl ??= Date.now();
             try { ws.ping(); } catch { /* chiusa nel frattempo */ }
         }
     }, PING_MS).unref();

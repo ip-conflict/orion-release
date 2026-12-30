@@ -90,15 +90,14 @@ async function proponiApp(token, userId, form) {
     document.getElementById('continua-app-apri').href =
         `intent://${dentro}#Intent;scheme=orionmobile;package=it.orion.app;S.browser_fallback_url=${encodeURIComponent(riserva)};end`;
     if (daInstallare && typeof passiInstallaApp === 'function') {
-        const installa = document.getElementById('continua-app-installa');
-        const scarica = document.createElement('a');
-        scarica.className = 'button-style';
-        scarica.href = '/app/orion.apk';
-        scarica.setAttribute('download', 'orion.apk');
-        scarica.style.cssText = 'display: block; text-decoration: none; margin-top: 8px;';
-        scarica.textContent = "Scarica l'app";
-        installa.append(passiInstallaApp('attiva'), scarica);
-        installa.hidden = false;
+        const canale = await fetch('/api/pubblico/app').then(r => r.ok ? r.json() : null).catch(() => null);
+        if (canale?.disponibile) {
+            const installa = document.getElementById('continua-app-installa');
+            const scarica = pulsanteInstallaApp(canale, 'button-style', "Scarica l'app");
+            scarica.style.cssText = 'display: block; text-decoration: none; margin-top: 8px;';
+            installa.append(passiInstallaApp('attiva', canale.play), scarica);
+            installa.hidden = false;
+        }
     }
     document.getElementById('continua-app-browser').addEventListener('click', () => {
         blocco.hidden = true;

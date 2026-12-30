@@ -2,6 +2,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import logger from './logger.js';
 import { diServizio } from './autenticazione.js';
 import { haPermesso } from './permessi.js';
 import { droneConfigurato } from './drone.js';
@@ -97,9 +98,9 @@ export function creaNotifiche({ pool, logger, avvisaUtente, svegliaTelefoni = nu
         return n;
     }
 
-    async function scadi({ tipo = null, categoria = null, riferimento = null, userId = null, prefissoChiave = null } = {}) {
+    async function scadi({ tipo = null, categoria = null, riferimento = null, userId = null, prefissoChiave = null } = {}, esecutore = pool) {
         try {
-            const r = await pool.query(
+            const r = await esecutore.query(
                 `UPDATE notifiche SET scade_il = NOW()
                  WHERE ${VALIDA}
                    AND ($1::text IS NULL OR tipo = $1)
@@ -148,24 +149,35 @@ export async function leggiNotifiche(pool, userId, dopo = null) {
     return { notifiche: elenco.rows, non_lette: nonLette.rows[0].n };
 }
 
+export const SCHEDA_PLAY = 'https://play.google.com/store/apps/details?id=it.orion.app';
+
 export function leggiVersioneApp(cartella, logger) {
     try {
         const grezzo = fs.readFileSync(path.join(cartella, 'versione.json'), 'utf8');
         const v = JSON.parse(grezzo);
         const codice = Number.isInteger(v.codice) ? v.codice : null;
+        const play = v.canale === 'play';
         return {
             codice,
+            play,
             nome: typeof v.nome === 'string' ? v.nome : null,
             minima: Number.isInteger(v.minima) ? v.minima : codice,
 
             certificato: typeof v.certificato_sha256 === 'string' && /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(v.certificato_sha256)
                 ? v.certificato_sha256 : null,
-            presente: fs.existsSync(path.join(cartella, 'orion.apk'))
+            presente: play || fs.existsSync(path.join(cartella, 'orion.apk'))
         };
     } catch (e) {
         if (e.code !== 'ENOENT') logger.warn('[App] versione.json illeggibile:', { error: e.message });
         return null;
     }
+}
+
+// Da dove si prende l'app: null se il server non ne propone nessuna.
+export async function canaleApp(pool, cartella) {
+    if (!await appDistribuita(pool)) return null;
+    if (leggiVersioneApp(cartella, logger)?.play) return { play: true, scarica: SCHEDA_PLAY };
+    return fs.existsSync(path.join(cartella, 'orion.apk')) ? { play: false, scarica: '/app/orion.apk' } : null;
 }
 
 export async function appDistribuita(pool) {
@@ -229,7 +241,8 @@ export function registraRotteApp(app, ctx) {
             const versione = leggiVersioneApp(cartellaApk, logger);
             const disponibile = !!versione?.presente && await appDistribuita(pool);
             res.json(disponibile
-                ? { disponibile: true, versione: versione.nome, codice: versione.codice, scarica: '/app/orion.apk', certificato_sha256: versione.certificato }
+                ? { disponibile: true, versione: versione.nome, codice: versione.codice, play: versione.play,
+                    scarica: versione.play ? SCHEDA_PLAY : '/app/orion.apk', certificato_sha256: versione.play ? null : versione.certificato }
                 : { disponibile: false });
         } catch (e) {
             logger.error('Errore GET /api/app/offerta:', e);
@@ -316,7 +329,10 @@ export function registraRotteApp(app, ctx) {
                     ultima: versioneApp.codice,
                     ultima_nome: versioneApp.nome,
                     minima: versioneApp.minima,
-                    scarica: versioneApp.presente ? '/app/orion.apk' : null
+                    // Mai l'indirizzo del Play Store: le app fino alla 1.7.0 lo scaricherebbero come fosse un APK.
+                    scarica: versioneApp.presente && !versioneApp.play ? '/app/orion.apk' : null,
+                    play: versioneApp.play,
+                    certificato_sha256: versioneApp.certificato
                 } : null,
                 utente: {
                     id: req.user.id,

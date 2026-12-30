@@ -81,12 +81,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     perche.className = 'piccolo';
     perche.textContent = 'Se sei in una squadra, il centro operativo ti vede sulla mappa anche con il telefono in tasca, e ricevi gli interventi.';
     app.appendChild(perche);
-    if (typeof passiInstallaApp === 'function') app.appendChild(passiInstallaApp('codice'));
-    const scarica = document.createElement('a');
-    scarica.className = 'pulsante secondario';
-    scarica.href = offerta.scarica;
-    scarica.textContent = `Scarica Orion Mobile${offerta.versione ? ` ${offerta.versione}` : ''}`;
-    app.appendChild(scarica);
+    if (typeof passiInstallaApp === 'function') app.appendChild(passiInstallaApp('codice', offerta.play));
+    app.appendChild(pulsanteInstallaApp(offerta, 'pulsante secondario', `Scarica Orion Mobile${offerta.versione ? ` ${offerta.versione}` : ''}`));
     const apri = document.createElement('a');
     apri.className = 'pulsante';
     apri.href = `orionmobile://accesso?server=${encodeURIComponent(window.location.origin)}&c=${encodeURIComponent(codice)}`;

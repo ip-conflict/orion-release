@@ -2,7 +2,7 @@
 // sono quelli di voce-co.js; qui c'è solo la vista. Il disegno è spiegato nel piano L8.2.
 
 import {
-    apriCanaleDiretto, barraAscolto, chiudiDiretto, iconaAscolto, titoloAscolto, mostraTrascrizioni, testoDi, confermaRicevuto, disegna, el, icona, iniziaTrasmissione, motore,
+    apriCanaleDiretto, barraAscolto, chiudiDiretto, iconaAscolto, titoloAscolto, mostraTrascrizioni, mostraStatistiche, rigaTempi, chiediTempi, testoDi, confermaRicevuto, disegna, el, icona, iniziaTrasmissione, motore,
     nomeCanale, ora, riascolta, ricordaMessaggio, rilascia, sala, secondi, stato, usaVista
 } from '/js/voce-co.js';
 import { sosAperti, sosDaPrendere } from '/js/sos.js';
@@ -115,6 +115,7 @@ async function caricaStorico(canale) {
     try {
         const { messaggi } = await fetchApi(`/api/voce/messaggi?canale=${encodeURIComponent(canale)}&limite=${STORICO_MOSTRATO}`);
         for (const m of messaggi) ricordaMessaggio(m);
+        chiediTempi(messaggi.map(m => m.id));
         disegna();
     } catch (e) {
         console.warn('[Sala radio] Storico non caricato:', e.message);
@@ -412,7 +413,8 @@ function rigaStorico(m) {
             el('span', { class: 'sr-tenue', testo: m.durata_ms ? secondi(m.durata_ms) : '' }),
             segni, el('span', { class: 'sr-azioni' }, azioni)),
         testoDi(m) ? el('p', { class: 'sr-trascrizione', title: 'Trascrizione automatica: può contenere errori', testo: testoDi(m) }) : null,
-        barraAscolto(m));
+        barraAscolto(m),
+        rigaTempi(m));
 }
 
 function disegnaStorico() {
@@ -613,6 +615,7 @@ function preparaComandi() {
         $('sr-livello').value = String(impostazioni.livello);
         $('sr-volume').value = String(impostazioni.volume);
         $('sr-trascrizioni').checked = stato.trascrizioni;
+        $('sr-statistiche').checked = stato.statistiche;
         dialogo.showModal();
     });
     dialogo.addEventListener('change', (e) => {
@@ -624,6 +627,7 @@ function preparaComandi() {
         }
         if (t.id === 'sr-lato') impostazioni.lato = Number(t.value);
         if (t.id === 'sr-trascrizioni') return mostraTrascrizioni(t.checked);
+        if (t.id === 'sr-statistiche') return mostraStatistiche(t.checked);
         salva();
         applicaSuono();
     });
