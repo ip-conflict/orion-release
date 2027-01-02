@@ -28,7 +28,7 @@ const LIMITI_MAPPA = {
 // (porta "abc", un nome di 5000 caratteri, una configurazione della Segreteria rotta) portava ORION
 // in uno stato da cui alcune pagine rispondevano 500.
 const SI_NO = new Set(['primi_passi_nascosti', 'drone_enabled', 'magazzino_enabled', 'funzioni_enabled', 'attivita_enabled', 'voce_enabled', 'voce_canali_enabled', 'voce_canali_squadra', 'badge_qr_enabled',
-    'badge_qr_always_on', 'badge_cf_barcode', 'app_android_enabled', 'percorsi_enabled', 'guida_enabled', 'smtp_secure']);
+    'badge_qr_always_on', 'badge_cf_barcode', 'app_android_enabled', 'percorsi_enabled', 'guida_enabled', 'corsi_enabled', 'smtp_secure']);
 const TESTI = { association_name: 120, card_district_label: 150, card_regional_entity_name: 150, smtp_user: 254, smtp_pass: 512 };
 const TASTI_VOCE = new Set(['F9', 'F2', 'F4', 'F8', 'Pause', 'ScrollLock', 'Insert']);
 const CONTROLLATE_ALTROVE = new Set(['badge_modello', 'allerta_regione', 'allerta_comune', 'allerta_avvisa_da']);

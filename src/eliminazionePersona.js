@@ -51,7 +51,7 @@ export async function pseudonimizza(client, id) {
           WHERE left_at IS NULL AND username = (SELECT username FROM users WHERE id = $1)`, [id]);
     await client.query(
         `UPDATE users SET
-            password = NULL, email = NULL, reset_token = NULL, reset_token_expires = NULL,
+            password = NULL, email = NULL, reset_token = NULL, reset_token_expires = NULL, invito_impronta = NULL,
             codice_fiscale = NULL, telefono = NULL, indirizzo = NULL, citta = NULL, cap = NULL,
             photo_url = NULL, public_token = gen_random_uuid(), ente = NULL,
             mfa_attiva = false, mfa_segreto = NULL, mfa_attivata_il = NULL, mfa_ultimo_passo = NULL,

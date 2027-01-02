@@ -71,6 +71,10 @@ try {
     const contesto = (await chiama('/api/app/contesto', conAccesso)).corpo?.app;
     verifica('il contesto non dà alle app vecchie niente da scaricare', contesto?.play === true && contesto.scarica === null
         && contesto.certificato_sha256 === PLAY.certificato_sha256 && contesto.ultima === PLAY.codice, contesto);
+    fs.writeFileSync(primaVersione, JSON.stringify({ canale: 'play', minima: 10300, certificato_sha256: PLAY.certificato_sha256 }));
+    const senzaVersione = (await chiama('/api/app/contesto', conAccesso)).corpo?.app;
+    verifica('senza numero di versione non annuncia aggiornamenti e tiene la minima', senzaVersione?.play === true && senzaVersione.ultima === null
+        && senzaVersione.minima === 10300 && senzaVersione.scarica === null, senzaVersione);
     await interruttore('false');
     const spenta = [await chiama('/api/pubblico/app'), await chiama('/app/orion.apk')];
     verifica('con l\'app tolta al personale non si propone neanche lo Store', spenta[0].corpo?.disponibile === false && spenta[1].stato === 404, spenta);

@@ -135,6 +135,8 @@ try {
     const respinto = (await chiama('/api/drone/dirette', { token: vol })).corpo?.respinto;
     verifica('la sala sa chi è stato respinto e perché', respinto?.nome === 'Mavic – Luca' && respinto?.massimo === 1, respinto);
     verifica('un secondo collegamento con la chiave già in onda viene respinto', await finto.trasmetti(percorso) === 401 && finto.inOnda(percorso));
+    for (let i = 0; i < 20; i++) { finto.ricevuti(percorso, 2e6 + i * 1000); await attendi(100); }
+    verifica('chi trasmette davvero non viene staccato da chi arriva con la sua chiave', finto.inOnda(percorso));
     const tentativi = Object.fromEntries(((await chiama('/api/drone/dirette', { token: vol })).corpo?.chiavi || []).map(k => [k.nome, k.tentativo?.esito]));
     verifica('ogni chiave dice com\'è finito il suo ultimo collegamento', tentativi['Matrice 4E – Marco'] === 'doppione' && tentativi['Mavic – Luca'] === 'massimo', tentativi);
     await chiama('/api/branding/settings', { method: 'PUT', token: admin, body: { drone_max_dirette: '2' } });
@@ -183,8 +185,12 @@ try {
     const richiestaHls = finto.richieste.find(r => r.url === `/${percorso}/index.m3u8`);
     verifica('la playlist HLS passa da ORION', playlist.stato === 200 && String(playlist.corpo).startsWith('#EXTM3U') && !String(playlist.corpo).includes(chiave), { stato: playlist.stato });
     verifica('verso MediaMTX con le credenziali di ORION', richiestaHls?.autorizzazione === `Basic ${Buffer.from(`orion:${SEGRETO}`).toString('base64')}`, richiestaHls);
-    const pezzo = await chiama(`/api/drone/dirette/${idDrone}/hls/prova_seg1.mp4?_HLS_msn=3&user=orion&pass=x&jwt=y`, { token: vol, app: true });
-    verifica('anche i pezzi del video, con la loro domanda', pezzo.stato === 200 && pezzo.corpo.length === 4096 && finto.richieste.some(r => r.url === `/${percorso}/prova_seg1.mp4?_HLS_msn=3`));
+    const diretta = String(playlist.corpo).split('\n').find(r => r.startsWith('prova_stream.m3u8'));
+    const sessioneHls = new URL(diretta || '', 'http://x').searchParams.get('session');
+    verifica('la playlist del video si apre con la sessione data da MediaMTX', (await chiama(`/api/drone/dirette/${idDrone}/hls/${diretta}`, { token: vol, app: true })).stato === 200);
+    verifica('la sessione di MediaMTX da sola non apre niente, serve l\'accesso a ORION', (await chiama(`/api/drone/dirette/${idDrone}/hls/${diretta}`)).stato === 401);
+    const pezzo = await chiama(`/api/drone/dirette/${idDrone}/hls/prova_seg1.mp4?session=${sessioneHls}&_HLS_msn=3&user=orion&pass=x&jwt=y`, { token: vol, app: true });
+    verifica('anche i pezzi del video, con la loro domanda', pezzo.stato === 200 && pezzo.corpo.length === 4096 && finto.richieste.some(r => r.url === `/${percorso}/prova_seg1.mp4?session=${sessioneHls}&_HLS_msn=3`));
     verifica('a MediaMTX non arrivano credenziali messe nella query', !finto.richieste.some(r => /user=|pass=|jwt=/.test(r.url)));
     verifica('un nome di file storto -> 400', (await chiama(`/api/drone/dirette/${idDrone}/hls/..%2F..%2Fv3%2Fpaths%2Flist`, { token: vol, app: true })).stato === 400);
     verifica("dall'app chi è in un'altra squadra non lo vede", !(await vedeInApp(altro.token)));
@@ -305,6 +311,10 @@ try {
     verifica('la nuova ha lo stesso nome e lo stesso pilota, la vecchia resta con le sue riprese', dopoRigenera.find(k => k.id === nuovaFissa.corpo?.id)?.pilota?.id === altro.id
         && dopoRigenera.find(k => k.id === fissa.corpo?.id)?.revocata_il && nuovaFissa.corpo.nome === fissa.corpo?.nome, dopoRigenera);
     verifica('la nuova va in onda', await finto.trasmetti(`drone/${nuovaFissa.corpo?.chiave}`) === 200);
+    const fermo = `drone/${nuovaFissa.corpo?.chiave}`;
+    verifica('caduta la rete, il primo ritorno del pilota è respinto', await finto.trasmetti(fermo) === 401);
+    for (let i = 0; i < 40 && finto.inOnda(fermo); i++) await attendi(100);
+    verifica('ma il collegamento che non riceve più niente viene staccato, e il secondo passa', !finto.inOnda(fermo) && await finto.trasmetti(fermo) === 200);
     await chiama('/api/emergencies/close', { method: 'POST', token: admin, body: {} });
     aperta = null;
     verifica('alla chiusura chi trasmette con la chiave fissa viene staccato', !finto.inOnda(`drone/${nuovaFissa.corpo?.chiave}`));

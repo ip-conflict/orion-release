@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ORION - Magazzino</title>
+    <title>Magazzino - ORION</title>
     <link rel="stylesheet" href="/css/theme.css">
     <link rel="stylesheet" href="/css/componenti.css">
     <link rel="stylesheet" href="/css/admin-styles.css">
@@ -133,7 +133,7 @@
         <section class="pannello-scheda" id="pannello-chi-ha-cosa" hidden>
             <div class="barra-inventario">
                 <input type="search" id="cerca-detentori" class="campo-grande" placeholder="Cerca persona, squadra o oggetto...">
-                <select id="filtro-categoria-detentori" aria-label="Categoria">
+                <select id="filtro-categoria-detentori" class="solo-avanzata" aria-label="Categoria">
                     <option value="">Tutte le categorie</option>
                 </select>
             </div>
@@ -143,6 +143,8 @@
         <section class="pannello-scheda" id="pannello-scadenze" hidden>
             <h2 class="titolo-blocco">Scadenze</h2>
             <div id="elenco-scadenze" class="elenco-avvisi"></div>
+            <h2 class="titolo-blocco">Sta finendo</h2>
+            <div id="elenco-scorte" class="elenco-avvisi"></div>
             <h2 class="titolo-blocco">Fuori da tempo</h2>
             <p class="nota">Materiale uscito e non ancora rientrato, dal più vecchio.</p>
             <div id="elenco-da-recuperare" class="elenco-avvisi"></div>
@@ -157,10 +159,11 @@
                     <option value="attrezzatura">Attrezzature</option>
                     <option value="veicolo">Veicoli</option>
                 </select>
-                <select id="filtro-categoria" aria-label="Categoria">
+                <select id="filtro-categoria" class="solo-avanzata" aria-label="Categoria">
                     <option value="">Tutte le categorie</option>
                 </select>
-                <a id="btn-etichette" class="bottone-contorno" href="/magazzino-etichette.html">
+                <select id="filtro-ubicazione" aria-label="Ubicazione" hidden></select>
+                <a id="btn-etichette" class="bottone-contorno solo-avanzata" href="/magazzino-etichette.html">
                     Etichette
                 </a>
                 <button id="btn-nuovo-bene" class="bottone-nuovo">
@@ -174,7 +177,8 @@
                     <button id="btn-nuovo-modello" class="bottone-contorno" type="button">Nuovo DPI a taglie</button>
                 </div>
             </div>
-            <p class="nota">Guanti, scarpe, divise: un DPI con le sue taglie. «Carica» registra una fornitura intera (per esempio 4 L e 5 XL); ogni taglia ha la sua etichetta e si consegna come sempre. ORION propone all'installazione i DPI più comuni: quelli che l'associazione non usa si mettono da parte con «Non lo usiamo», nella scheda del modello, e spariscono dagli elenchi senza perdere lo storico.</p>
+            <p class="nota solo-semplice">Guanti, scarpe, divise, taglia per taglia. Qui ci sono quelli che usate: per cominciare con un altro, spunta «Mostra tutti i DPI proposti» e premi «Carica».</p>
+            <p class="nota solo-avanzata">Guanti, scarpe, divise: un DPI con le sue taglie. «Carica» registra una fornitura intera (per esempio 4 L e 5 XL); ogni taglia ha la sua etichetta e si consegna come sempre. ORION propone all'installazione i DPI più comuni: quelli che l'associazione non usa si mettono da parte con «Non lo usiamo», nella scheda del modello, e spariscono dagli elenchi senza perdere lo storico.</p>
             <div id="elenco-modelli" class="elenco-modelli"></div>
 
             <h2 class="titolo-blocco">Tutti gli altri beni</h2>
@@ -221,6 +225,19 @@
         </section>
 
         <section class="pannello-scheda" id="pannello-impostazioni" hidden>
+            <h2 class="titolo-blocco">Semplice o avanzato</h2>
+            <p class="nota">Vale per tutta l'associazione. Si cambia quando si vuole: la modalità nasconde le funzioni in più, non cancella niente.</p>
+            <div class="scelta-modalita" role="radiogroup" aria-label="Modalità del magazzino">
+                <label>
+                    <input type="radio" name="modalita-magazzino" value="semplice">
+                    <span><strong>Semplice</strong>Consegne, rientri, verbali, scadenze e scorte: quello che serve tutti i giorni.</span>
+                </label>
+                <label>
+                    <input type="radio" name="modalita-magazzino" value="avanzata">
+                    <span><strong>Avanzata</strong>In più manutenzioni e tagliandi con i costi, libretti, categorie ed etichette QR.</span>
+                </label>
+            </div>
+
             <h2 class="titolo-blocco">Impostazioni del magazzino</h2>
             <div class="impostazioni">
                 <label>
@@ -263,6 +280,7 @@
                 </div>
             </div>
 
+            <div class="solo-avanzata">
             <h2 class="titolo-blocco">Categorie</h2>
             <p class="nota">
                 Servono a raggruppare e cercare i beni. Una categoria si elimina solo quando
@@ -278,6 +296,7 @@
                 <button type="submit" class="button-style bottone-azione">Aggiungi</button>
             </form>
             <div id="elenco-categorie" class="elenco-cataloghi"></div>
+            </div>
 
             <h2 class="titolo-blocco">Ubicazioni</h2>
             <p class="nota">
@@ -343,7 +362,7 @@
                 <label class="campo-largo">Nome <span class="obbligatorio">*</span>
                     <input type="text" id="modello-nome" maxlength="150" placeholder="es. Divisa estiva" required>
                 </label>
-                <label>Categoria
+                <label class="solo-avanzata">Categoria
                     <select id="modello-categoria"></select>
                 </label>
                 <label>Si conta a
@@ -353,7 +372,10 @@
                         <option value="kit">kit</option>
                     </select>
                 </label>
-                <label class="campo-largo">Taglia come
+                <label>Scorta minima per taglia
+                    <input type="number" id="modello-scorta" min="0" step="1" placeholder="nessuna">
+                </label>
+                <label class="campo-largo solo-avanzata">Taglia come
                     <select id="modello-gruppo">
                         <option value="">Nessun gruppo: la taglia non si propone dagli altri DPI</option>
                         <option value="busto">Busto: giacche, polo, gilet, giubbotti</option>
@@ -413,7 +435,7 @@
                 <label class="campo-largo">Denominazione <span class="obbligatorio">*</span>
                     <input type="text" id="bene-denominazione" required maxlength="150">
                 </label>
-                <label>Categoria
+                <label class="solo-avanzata">Categoria
                     <select id="bene-categoria"></select>
                 </label>
                 <label>Ubicazione
@@ -431,13 +453,16 @@
                 <label id="campo-unita" hidden>Unità di misura
                     <input type="text" id="bene-unita" maxlength="20" value="pezzi">
                 </label>
-                <label id="campo-km" hidden>Chilometri
+                <label id="campo-scorta" hidden>Scorta minima
+                    <input type="number" id="bene-scorta" min="0" step="1" placeholder="nessuna">
+                </label>
+                <label id="campo-km" class="solo-avanzata" hidden>Chilometri
                     <input type="number" id="bene-km" min="0">
                 </label>
-                <label id="campo-patente" hidden>Patente richiesta
+                <label id="campo-patente" class="solo-avanzata" hidden>Patente richiesta
                     <input type="text" id="bene-patente" maxlength="20" placeholder="B, C, ...">
                 </label>
-                <label>Codice etichetta
+                <label class="solo-avanzata">Codice etichetta
                     <input type="text" id="bene-etichetta" maxlength="50">
                 </label>
                 <label class="campo-largo">Note
@@ -460,10 +485,13 @@
                 <button type="button" class="azione-consegna" id="btn-consegna-bene" hidden>
                     Consegna questo
                 </button>
+                <button type="button" class="azione-consegna" id="btn-rientro-bene" hidden>
+                    Registra il rientro
+                </button>
                 <button type="button" class="azione-movimento" data-movimento="carico">
                     Carica
                 </button>
-                <button type="button" class="azione-movimento" data-movimento="manutenzione">
+                <button type="button" class="azione-movimento solo-avanzata" data-movimento="manutenzione">
                     Manda in manutenzione
                 </button>
                 <button type="button" class="azione-movimento" data-movimento="smarrimento">
@@ -475,7 +503,7 @@
                 <button type="button" class="azione-movimento" data-movimento="rettifica">
                     Correggi la giacenza
                 </button>
-                <a class="azione-etichetta" id="link-etichetta-bene" href="/magazzino-etichette.html" target="_blank" rel="noopener">
+                <a class="azione-etichetta solo-avanzata" id="link-etichetta-bene" href="/magazzino-etichette.html" target="_blank" rel="noopener">
                     Stampa l'etichetta
                 </a>
             </div>
@@ -499,7 +527,7 @@
             </form>
         </div>
 
-        <div id="manutenzioni-bene" hidden>
+        <div id="manutenzioni-bene" class="solo-avanzata" hidden>
             <h3>Manutenzioni</h3>
             <button type="button" id="btn-nuovo-intervento" class="bottone-contorno">
                 Registra un intervento
@@ -545,7 +573,7 @@
             <div id="elenco-interventi" class="elenco-storia"></div>
         </div>
 
-        <div id="documenti-bene" hidden>
+        <div id="documenti-bene" class="solo-avanzata" hidden>
             <h3>Libretti e documenti</h3>
             <ul id="elenco-documenti-bene" class="elenco-documenti-bene"></ul>
             <p id="documenti-bene-vuoto" class="nota" hidden>Nessun documento collegato: il libretto d'uso e manutenzione si carica qui sotto, e finisce anche in <a href="/documenti.html">Documenti del gruppo</a>.</p>

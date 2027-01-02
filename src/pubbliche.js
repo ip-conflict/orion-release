@@ -21,6 +21,7 @@ import { activeEmergency } from './statoEmergenza.js';
 import { body, validationResult } from 'express-validator';
 import { fileURLToPath } from 'url';
 import { RADICE_DATI } from './percorsi.js';
+import { puoComporreSquadre } from './permessoSquadre.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -281,7 +282,7 @@ export function registraRottePubbliche(app) {
 
             const newPasswordHash = await bcrypt.hash(newPassword, COSTO_BCRYPT);
             await pool.query(
-                'UPDATE users SET password = $1, reset_token = NULL, reset_token_expires = NULL WHERE id = $2',
+                'UPDATE users SET password = $1, reset_token = NULL, reset_token_expires = NULL, invito_impronta = NULL WHERE id = $2',
                 [newPasswordHash, id]
             );
             await chiudiSessioni(id, pool, { tieniTelefoniChiave: true });
@@ -333,7 +334,7 @@ export function registraRottePubbliche(app) {
 
         const resetToken = crypto.randomBytes(32).toString('hex');
         const tokenHash = await bcrypt.hash(resetToken, 10);
-        await pool.query('UPDATE users SET reset_token = $1, reset_token_expires = $2 WHERE id = $3',
+        await pool.query('UPDATE users SET reset_token = $1, reset_token_expires = $2, invito_impronta = NULL WHERE id = $3',
             [tokenHash, new Date(Date.now() + 3600000), user.id]);
         const resetLink = `https://${domainName}/reset-password.html?token=${resetToken}&id=${user.id}`;
         const emailResult = await sendEmailUtility(
@@ -450,7 +451,7 @@ export function registraRottePubbliche(app) {
     });
 
 
-    app.get('/api/me/status', authenticateToken, (req, res) => {
+    app.get('/api/me/status', authenticateToken, async (req, res) => {
         const authHeader = req.headers['authorization'];
         const token = authHeader?.split(' ')[1];
         res.status(200).json({ 
@@ -460,6 +461,7 @@ export function registraRottePubbliche(app) {
             role: req.user.role,
             ruoli: ruoliDi(req.user),
             permessi: req.user.permessi || [],
+            compone_squadre: await puoComporreSquadre(req).catch(() => false),
             token: token
         });
     });

@@ -14,7 +14,7 @@
         }
     }
 
-    // persone: [{ nome, cognome, username, link }]
+    // persone: [{ nome, cognome, username, link, codice, indirizzo }]
     window.stampaFogliAttivazione = function (persone, { associazione = '' } = {}) {
         const conLink = (persone || []).filter(p => p.link);
         if (!conLink.length) return;
@@ -33,7 +33,8 @@
                         <li>Da quel momento entri con il nome utente <strong>${testo(p.username)}</strong> e la tua password. Su Android ORION ti propone l'app Orion Mobile: installala.</li>
                     </ol>
                 </div>
-                <p class="nota">Il QR vale fino al ${scade} e una volta sola: non darlo ad altri. Se scade, chiedi un foglio nuovo a chi gestisce ORION.</p>
+                ${p.codice ? `<p class="app">Hai già l'app Orion Mobile? Tocca «È la prima volta?» e scrivi l'indirizzo <strong>${testo(p.indirizzo)}</strong> e il codice <strong class="codice">${testo(p.codice)}</strong>.</p>` : ''}
+                <p class="nota">Il QR${p.codice ? ' e il codice valgono' : ' vale'} fino al ${scade} e una volta sola: non ${p.codice ? 'darli' : 'darlo'} ad altri. Se scade, chiedi un foglio nuovo a chi gestisce ORION.</p>
                 <p class="link">${testo(p.link)}</p>
             </section>`).join('');
         finestra.document.write(`<!doctype html><html lang="it"><head><meta charset="utf-8">
@@ -49,6 +50,8 @@
                 .corpo img { width: 150px; height: 150px; flex: none; }
                 ol { margin: 0; padding-left: 20px; }
                 li { margin-bottom: 6px; }
+                .app { margin: 12px 0 0; }
+                .codice { font-family: monospace; font-size: 1.1rem; white-space: nowrap; }
                 .nota { font-size: 0.85rem; color: #444; margin: 12px 0 4px; }
                 .link { font: 0.7rem monospace; color: #666; word-break: break-all; margin: 0; }
             </style></head><body>${fogli}</body></html>`);

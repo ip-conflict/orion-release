@@ -38,7 +38,7 @@ else
 fi
 DURATA=(); [ -z "$MINUTI" ] || DURATA=(-t "$((MINUTI * 60))")
 # Un fotogramma chiave ogni due secondi: chi apre la diretta in sala aspetta al massimo quello. Di serie niente
-# B-frame, che il WebRTC del browser non mostra; 3 Mbit/s come il Matrice 4E in 720p. H.265 e B-frame li converte il server.
+# B-frame, che il WebRTC del browser non mostra; 3 Mbit/s, meno del Matrice 4E (fino a 14), per provare anche da linee lente. H.265 e B-frame li converte il server.
 case $CODIFICA in
     h264) VIDEO=(-c:v libx264 -preset veryfast -tune zerolatency -bf 0) ;;
     bframe) VIDEO=(-c:v libx264 -preset veryfast -bf 2) ;;

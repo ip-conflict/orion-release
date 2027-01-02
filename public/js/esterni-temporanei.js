@@ -150,7 +150,8 @@
             el('div', { class: 'et-riga' },
                 el('label', { class: 'et-campo' }, 'Ente', ente, enti),
                 el('label', { class: 'et-campo' }, 'Qualifica (la squadra nuova la prende)', qualifica)),
-            el('label', { class: 'et-campo' }, 'Squadra', squadra),
+            puoComporreSquadre() ? el('label', { class: 'et-campo' }, 'Squadra', squadra)
+                : el('p', { class: 'et-nota', testo: 'In una squadra lo mette chi può comporle, dopo aver creato l\'accesso.' }),
             bloccoNuova,
             campoVoce,
             campoFunzione,

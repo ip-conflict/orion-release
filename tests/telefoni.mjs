@@ -46,7 +46,7 @@ async function iscrivi(nome, role = 'volontario') {
     const r = await chiama('/api/users', { method: 'POST', token: tokenAdmin, body: { nome: `${nome}${suffisso}`, cognome: `Prova${suffisso}`, role } });
     creati.push(r.corpo.id);
     const p = new URL(r.corpo.magicLink).searchParams;
-    return { id: Number(p.get('id')), token: p.get('token'), username: r.corpo.username, userId: r.corpo.id };
+    return { id: Number(p.get('id')), token: p.get('token'), codice: r.corpo.codiceInvito, username: r.corpo.username, userId: r.corpo.id };
 }
 
 try {
@@ -214,6 +214,46 @@ try {
     verifica("e la attiva collegando il telefono dall'app", r.stato === 200 && !!r.corpo?.token && r.corpo?.codici_riserva?.length === 10, r.corpo);
     r = await chiama('/api/notifiche', { token: r.corpo?.token });
     verifica('e riceve l\'avviso del telefono nuovo', (r.corpo?.notifiche || r.corpo || []).some?.(n => n.tipo === 'telefono_collegato'), r.corpo);
+
+    const conCodice = (codice, resto) => chiama('/api/attivazione', { method: 'POST', body: { codice, password, condizioni: versione, ...resto } });
+    const leggiCodice = (codice) => chiama('/api/attivazione/codice', { method: 'POST', body: { codice } });
+    const invitata = await iscrivi('Codice');
+    verifica("l'iscrizione dà anche il codice d'invito", /^[2-9A-HJKMNP-Z]{5}-[2-9A-HJKMNP-Z]{5}$/.test(invitata.codice || ''), invitata);
+    r = await leggiCodice(`  ${invitata.codice.toLowerCase().replace('-', ' ')} `);
+    verifica('il codice si legge anche in minuscolo e con gli spazi, e non si consuma', r.stato === 200 && r.corpo?.username === invitata.username, r.corpo);
+    r = await leggiCodice('22222-22222');
+    verifica('un codice sbagliato non dice niente', r.stato === 400 && !r.corpo?.username, r.corpo);
+    for (const strano of [null, 12, {}, ['A'], 'A'.repeat(5000)]) {
+        r = await leggiCodice(strano);
+        if (r.stato !== 400) break;
+    }
+    verifica('un codice che non è un testo è rifiutato', r.stato === 400, r);
+    r = await chiama('/api/attivazione', { method: 'POST', body: { codice: 'AAAAA', id: invitata.id, token: invitata.token, password, condizioni: versione } });
+    verifica('col codice sbagliato il link nella stessa richiesta non conta', r.stato === 400, r.corpo);
+    for (let i = 0; i < 25; i++) r = await conCodice(invitata.codice, { password: 'debole' });
+    verifica('tante password deboli non bloccano la rete di chi ha il codice giusto', r.stato === 400 && r.corpo?.campo === 'password', r);
+    const suo = nuovoTelefono('Telefono del codice');
+    r = await conCodice(invitata.codice, { telefono: suo.perCollegare() });
+    verifica('con il codice si attiva tutto: sessione, telefono, codici di riserva', r.stato === 200 && !!r.corpo?.token && Number.isInteger(r.corpo?.telefono) && r.corpo?.codici_riserva?.length === 10, r.corpo);
+    r = await conCodice(invitata.codice);
+    verifica('il codice non vale una seconda volta', r.stato === 400, r.corpo);
+    r = await chiama(`/api/attivazione?id=${invitata.id}&token=${invitata.token}`);
+    verifica('usato il codice, anche il link è chiuso', r.stato === 400, r.corpo);
+
+    const perLink = await iscrivi('Link');
+    r = await chiama('/api/auth/reset-password', { method: 'POST', body: { token: perLink.token, id: perLink.id, newPassword: password } });
+    r = await leggiCodice(perLink.codice);
+    verifica('usato il link dal web, anche il codice è chiuso', r.stato === 400, r.corpo);
+
+    const rifatta = await iscrivi('Rifatta');
+    r = await chiama(`/api/admin/users/${rifatta.userId}/reset-password`, { method: 'POST', token: tokenAdmin });
+    const nuovoCodice = r.corpo?.codiceInvito;
+    verifica('un invito nuovo spegne il codice di prima', (await leggiCodice(rifatta.codice)).stato === 400 && (await leggiCodice(nuovoCodice)).stato === 200, r.corpo);
+
+    for (let i = 0; i < 25; i++) r = await leggiCodice('22222-22222');
+    verifica('a forza di codici sbagliati la rete si ferma', r.stato === 429, r.stato);
+    r = await chiama(`/api/attivazione?id=${rifatta.userId}&token=${new URL((await chiama(`/api/admin/users/${rifatta.userId}/reset-password`, { method: 'POST', token: tokenAdmin })).corpo.magicLink).searchParams.get('token')}`);
+    verifica('ma chi ha il link entra lo stesso', r.stato === 200, r.corpo);
 } finally {
     for (const id of creati) await chiama(`/api/users/${id}`, { method: 'DELETE', token: tokenAdmin });
 }

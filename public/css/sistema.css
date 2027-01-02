@@ -29,38 +29,6 @@
     margin-top: 20px;
 }
 
-.griglia-stato {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 14px;
-    margin-top: 16px;
-}
-
-.voce-stato {
-    background: var(--bg-color);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    padding: 14px 16px;
-}
-
-.voce-stato .etichetta {
-    display: block;
-    font-size: 0.78rem;
-    text-transform: none;
-    color: var(--text-muted);
-    margin-bottom: 4px;
-}
-
-.voce-stato .valore {
-    font-size: 1.05rem;
-    font-weight: 600;
-    color: var(--text-color);
-    overflow-wrap: anywhere;
-}
-
-.voce-stato .valore.allarme { color: var(--danger-text); }
-.voce-stato .valore.attenzione { color: var(--warning-text); }
-
 .passi {
     list-style: none;
     margin: 16px 0 0 0;
@@ -352,16 +320,6 @@
 #esito-recupero.ko { color: var(--danger-text); font-weight: 600; }
 #esito-recupero.ok { color: var(--success-text); font-weight: 600; }
 
-.guida-pannello {
-    margin-top: 16px; border: 1px solid var(--border-color); border-radius: 8px;
-    padding: 10px 14px; background: var(--bg-color); font-size: 0.9rem; line-height: 1.55;
-}
-.guida-pannello summary { cursor: pointer; font-weight: 600; color: var(--text-color); }
-.guida-pannello ol { margin: 10px 0 2px; padding-left: 20px; }
-.guida-pannello li { margin-bottom: 6px; }
-.campi-firebase { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 16px; }
-.campi-firebase .campo span { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; }
-.campi-firebase .campo input { width: 100%; box-sizing: border-box; font-size: 0.85rem; color: var(--text-color); }
 #esito-firebase.ok, #esito-drive.ok { color: var(--success-text, #15803d); font-weight: 600; }
 #esito-firebase.ko, #esito-drive.ko { color: var(--danger-text); font-weight: 600; }
 #ritorno-drive { word-break: break-all; user-select: all; }

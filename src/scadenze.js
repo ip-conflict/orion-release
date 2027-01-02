@@ -60,12 +60,14 @@ async function accodaRiepiloghi(segreteriaAttiva) {
             }
         }
         const m = await magazzino.riepilogoNotifica();
-        if (m && (m.scadenze || m.fuori)) {
+        const daGuardare = m ? m.scadenze + m.fuori + m.scorte : 0;
+        if (daGuardare) {
             const parti = [];
             if (m.scadenze) parti.push(`${m.scadenze} ${m.scadenze === 1 ? 'scadenza' : 'scadenze'} entro un mese`);
             if (m.fuori) parti.push(`${m.fuori} ${m.fuori === 1 ? 'oggetto fuori' : 'oggetti fuori'} da troppo tempo`);
+            if (m.scorte) parti.push(`${m.scorte} ${m.scorte === 1 ? 'scorta' : 'scorte'} sotto il minimo`);
             await accoda('magazzino.gestione', 'magazzino_riepilogo',
-                `Magazzino: ${m.scadenze + m.fuori} ${m.scadenze + m.fuori === 1 ? 'cosa' : 'cose'} da guardare`,
+                `Magazzino: ${daGuardare} ${daGuardare === 1 ? 'cosa' : 'cose'} da guardare`,
                 `${parti.join(', ')}.`, { tipo: 'magazzino', id: null });
         } else if (m) {
             await notifiche.scadi({ tipo: 'magazzino_riepilogo' });

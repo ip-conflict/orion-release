@@ -10,6 +10,7 @@ import { leggiFile } from './cifratura.js';
 import { pool } from './db.js';
 import { RADICE_DATI } from './percorsi.js';
 import { oggInWav } from './voceOgg.js';
+import { pulisciTesto, secondiDiVoce, VOCE_MINIMA_S } from './voceTrascrizioneFiltri.js';
 
 // Le impronte sono quelle pubblicate da whisper.cpp (models/README.md): un file diverso non si usa.
 export const MODELLI = {
@@ -141,13 +142,6 @@ export async function eliminaModello(id) {
     scaricamenti.delete(id);
 }
 
-// Quello che whisper scrive quando non sente parole.
-const SENZA_PAROLE = /^\s*[[(][^\])]*[\])]\s*$/;
-
-export function pulisciTesto(uscita) {
-    return uscita.split('\n').map(r => r.trim()).filter(r => r && !SENZA_PAROLE.test(r)).join(' ').replace(/\s+/g, ' ').trim();
-}
-
 function esegui(args, limiteMs) {
     return new Promise((ok, ko) => {
         const figlio = spawn(WHISPER, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LD_LIBRARY_PATH: path.dirname(WHISPER) } });
@@ -196,12 +190,17 @@ async function trascrivi(id, modello) {
     const audio = path.join(os.tmpdir(), `orion-voce-${crypto.randomUUID()}.wav`);
     const inizio = Date.now();
     try {
-        await fs.promises.writeFile(audio, await oggInWav(await leggiFile(percorso)), { mode: 0o600 });
-        const testo = pulisciTesto(await esegui(
-            ['-m', percorsoModello(modello), '-l', 'it', '-nt', '-np', '-t', String(THREAD), '--prompt', await suggerimento(), '-f', audio],
-            Math.max(ATTESA_MINIMA_MS, (m.durata_ms || 0) * 15)));
+        const wav = await oggInWav(await leggiFile(percorso));
+        let testo = '';
+        const conVoce = secondiDiVoce(wav) >= VOCE_MINIMA_S;
+        if (conVoce) {
+            await fs.promises.writeFile(audio, wav, { mode: 0o600 });
+            testo = pulisciTesto(await esegui(
+                ['-m', percorsoModello(modello), '-l', 'it', '-nt', '-np', '-sns', '-t', String(THREAD), '--prompt', await suggerimento(), '-f', audio],
+                Math.max(ATTESA_MINIMA_MS, (m.durata_ms || 0) * 15)));
+        }
         const ms = Date.now() - inizio;
-        tempi.push({ ms, durata: m.durata_ms || 1 });
+        if (conVoce) tempi.push({ ms, durata: m.durata_ms || 1 });
         if (tempi.length > 50) tempi.shift();
         ultimoErrore = null;
         // Spenta mentre whisper lavorava: il testo appena fatto non si salva.

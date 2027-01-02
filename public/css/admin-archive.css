@@ -58,18 +58,25 @@
     font-weight: 600;
 }
 
-.ar-scelta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.ar-scelta select { flex: 1 1 320px; max-width: 560px; margin: 0; padding: 10px 12px; border-radius: 8px; }
+.ar-cerca { width: 100%; max-width: 360px; box-sizing: border-box; margin-bottom: 12px; padding: 9px 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-color); color: var(--text-color); }
+.ar-elenco { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 10px; }
+.ar-elenco li + li { border-top: 1px solid var(--border-color); }
+.ar-vuoto { padding: 16px; color: var(--text-muted); }
+.ar-riga { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; width: 100%; padding: 11px 14px; border: 0; border-left: 4px solid transparent; background: none; color: var(--text-color); font-size: 0.95rem; text-align: left; cursor: pointer; }
+.ar-riga span { color: var(--text-muted); font-size: 0.88rem; }
+.ar-riga:hover { background: var(--list-item-hover-bg); }
+.ar-riga.scelta { border-left-color: var(--primary-color); background: var(--info-soft-bg); }
+.ar-scheda { margin-bottom: 30px; padding: 20px 25px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--surface-color); scroll-margin: 16px; }
+.ar-scheda h2 { margin: 0; font-size: 1.3rem; }
+.ar-scheda .ar-dettagli { margin: 4px 0 14px; }
 .ar-azioni { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.ar-azioni[hidden] { display: none; }
-.ar-azioni .btn-pericolo { margin-left: 8px; }
+.ar-elimina { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 40px; padding: 16px 20px; border: 1px solid var(--danger-text); border-radius: 12px; }
+.ar-elimina p { margin: 0; flex: 1 1 280px; color: var(--text-muted); font-size: 0.9rem; }
 .ar-dettagli { margin: 10px 0 0; color: var(--text-muted); font-size: 0.9rem; }
 .ar-dettagli:empty { display: none; }
 
 #archived-report-table td.action-buttons .button-style { min-height: 30px; padding: 4px 10px; }
 .ar-filtro { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-
-#closed-emergency-select { max-width: 100%; min-width: 0; }
 
 .ar-voce-elenco { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
 .ar-voce-elenco li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border-color); font-size: 0.88rem; }

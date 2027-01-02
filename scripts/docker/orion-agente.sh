@@ -370,7 +370,7 @@ esegui_drone() {
         fine_passo fatto
         battito
         rtmp=$(leggi_env ORION_DRONE_PORTA_RTMP); webrtc=$(leggi_env ORION_DRONE_PORTA_WEBRTC); srt=$(leggi_env ORION_DRONE_PORTA_SRT)
-        fatto "Drone installato. Se il server sta dietro un router, inoltra al server le porte $rtmp/TCP, $webrtc/UDP e $srt/UDP. Ricarica la pagina e accendi il modulo."
+        fatto "Drone installato. Le porte $rtmp/TCP, $webrtc/UDP e $srt/UDP vanno inoltrate dal router al server, o aperte nelle regole di rete del cloud (su AWS il Security Group). Ricarica la pagina e accendi il modulo."
         return
     fi
     rm -rf "$sorgente"

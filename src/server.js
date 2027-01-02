@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 import logger from './logger.js';
 import { registraRotteApp } from './appMobile.js';
 import { avviaAllerta, registraRotteAllerta } from './allerta.js';
+import { avviaCorsiAcqua, registraRotteCorsiAcqua } from './corsiAcqua.js';
 import { registraAudit } from './audit.js';
 import { creaIdempotenza } from './middleware/idempotenza.js';
 import { mandaPaginaNegata } from './paginaNegata.js';
@@ -69,7 +70,7 @@ import { registraRotteSituazione } from './situazione.js';
 import { registraRotteDocumenti } from './documenti.js';
 import { registraRotteAttivita } from './attivita.js';
 import { registraRottePresenze } from './presenze.js';
-import { registraRotteChiamate } from './chiamate.js';
+import { avviaRichiamiAutomatici, registraRotteChiamate, registraRotteChiamateTelefono } from './chiamate.js';
 import { registraRotteCopione } from './copione.js';
 import { registraRotteScenari } from './scenari.js';
 import { annotaRegistroSquadre, nomiRadioBloccati, registraRotteSquadre } from './squadre.js';
@@ -240,6 +241,7 @@ registraWebhookTelegram(app);
 app.use('/api/', limitePerRete);
 registraRotteAvvisiTelefono(app);
 registraRotteFirebaseTelefono(app);
+registraRotteChiamateTelefono(app);
 registraRotteConfermeTelefono(app, { notifiche });
 registraRotteDispositiviPubbliche(app);
 registraRotteServizioPubbliche(app);
@@ -296,6 +298,7 @@ registraRotteCartografia(app, { logger, registraAudit });
 registraRotteStrade(app);
 registraRottePercorsiSquadre(app);
 registraRotteAllerta(app);
+registraRotteCorsiAcqua(app);
 
 registraRotteFunzioni(app, {
     pool, logger, haRuolo, ruoliDi, registraAudit, nomeUtente, avvisaClienti, checkAdminRole,
@@ -437,7 +440,9 @@ app.use((err, req, res, next) => {
         setInterval(magazzino.pulisciIdempotenza, 24 * 3600000);
         backupDiRecupero();
         setInterval(backupDiRecupero, 6 * 3600000);
+        avviaRichiamiAutomatici();
         avviaAllerta();
+        avviaCorsiAcqua();
         avviaStrade();
         manutenzione.controlloAutomatico();
         setInterval(manutenzione.controlloAutomatico, 3600000);

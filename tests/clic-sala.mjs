@@ -126,8 +126,7 @@ async function emergenzaVera() {
     await chiudiDalPulsante();
     verifica('chiusa dal pulsante', !(await api('/api/emergencies/status')).corpo?.active);
     await p.goto(BASE + '/admin/archive.html'); await assesta(p, 2500);
-    const opzione = p.locator(`option[data-code="${codice}"]`).first();
-    await opzione.locator('xpath=..').selectOption(await opzione.getAttribute('value')); await assesta(opzione, 2500);
+    await p.locator(`.ar-riga[data-code="${codice}"]`).click(); await assesta(p, 2500);
     verifica('nell\'archivio ci sono "Foglio di calcolo" e "Mappa (GeoJSON)"', await p.isVisible('#esporta-csv-link') && await p.isVisible('#esporta-geojson-link'));
     if (await p.isVisible('#esporta-csv-link')) {
         const [scarico] = await Promise.all([p.waitForEvent('download'), p.click('#esporta-csv-link')]);
@@ -238,9 +237,134 @@ async function moduli() {
     }
 }
 
+async function menuDelleGrandezze() {
+    console.log('\nIl pulsante Menu e il suo pannello');
+    await api('/api/emergencies/open', { method: 'POST', body: { external_code: `MENU-${suf}` } });
+    const prima = p.viewportSize();
+    try {
+        for (const [nome, width, height] of [['telefono', 390, 844], ['portatile', 1366, 768], ['schermo medio', 1536, 864]]) {
+            await p.setViewportSize({ width, height });
+            await p.goto(BASE + '/centro-operativo.html'); await assesta(p, 3000);
+            const pulsante = await p.locator('#top-menu-btn').boundingBox();
+            if (width > 760) verifica(`${nome}: la testata sta tutta nello schermo`, await p.evaluate(() => { const h = document.querySelector('body > header'); return h.scrollWidth <= h.clientWidth; }));
+            await p.click('#top-menu-btn'); await assesta(p, 400);
+            const pannello = await p.locator('#menu-scorrevole').boundingBox();
+            verifica(`${nome}: il menu si apre dal lato del pulsante`, pannello.x <= pulsante.x && pulsante.x + pulsante.width <= pannello.x + pannello.width, [pulsante, pannello]);
+            verifica(`${nome}: il menu ha le sue voci`, await p.locator('#menu-scorrevole a[href="/profile.html"]').isVisible());
+            await p.keyboard.press('Escape');
+        }
+    } finally {
+        await p.setViewportSize(prima);
+        await chiudiSeAperta();
+    }
+}
+
+async function vistaDaComputer() {
+    console.log('\nLa vista da computer');
+    await api('/api/emergencies/open', { method: 'POST', body: { external_code: `VISTA-${suf}` } });
+    const grande = p.viewportSize();
+    try {
+        const descrizione = `Due persone in casa ${suf}`;
+        const r = (await api('/api/reports', { method: 'POST', body: { title: `Senza indirizzo ${suf}`, description: descrizione, latitude: 46.03, longitude: 11.92 } })).corpo;
+        const id = r.id ?? r.report?.id;
+        const chiusa = (await api('/api/reports', { method: 'POST', body: { title: `Finita ${suf}` } })).corpo;
+        await api(`/api/reports/${chiusa.id ?? chiusa.report?.id}`, { method: 'PUT', body: { status: 'Closed' } });
+        const sq = await squadra('Nome lungo della squadra', [(await persona('Vista')).username]);
+        await p.setViewportSize({ width: 1366, height: 768 });
+        await p.goto(BASE + '/centro-operativo.html'); await assesta(p, 3000);
+        const scheda = p.locator(`.inbox-card[data-report-id="${id}"]`);
+        const testo = await scheda.textContent();
+        verifica('con il punto e senza indirizzo dice "Punto sulla mappa"', /Punto sulla mappa/.test(testo), testo);
+        verifica('da assegnare non ripete "Nuova"', /DA ASSEGNARE/.test(testo) && await scheda.locator('.bollino').count() === 0);
+        const pastiglia = p.locator(`.team-status-item[data-team-id="${sq.id}"]`);
+        verifica('la squadra è in forma corta, il nome intero nel suggerimento', (await pastiglia.textContent()).replace(/\s+/g, ' ').trim() === `${sq.radio} libera` && /Nome lungo/.test(await pastiglia.getAttribute('title')), await pastiglia.textContent());
+
+        await p.click('#toggle-closed-reports-btn'); await assesta(p, 1500);
+        verifica('"Chiuse" mostra solo quelle chiuse', await p.locator('.inbox-card', { hasText: `Finita ${suf}` }).count() === 1 && await scheda.count() === 0);
+        await p.locator('.voce-riepilogo', { hasText: 'Aperte' }).click(); await assesta(p, 1500);
+        verifica('"Aperte" torna indietro', await scheda.count() === 1 && await p.locator('.inbox-card', { hasText: `Finita ${suf}` }).count() === 0);
+
+        await scheda.click(); await assesta(p, 1200);
+        verifica('nella scheda la descrizione si legge senza scorrere', await p.locator('.descrizione-segnalazione').evaluate((e, d) => { const q = e.getBoundingClientRect(); return e.textContent.includes(d) && e.contains(document.elementFromPoint(q.left + 20, q.top + 15)); }, descrizione));
+        verifica('"Gestisci" anche', await p.locator('#bottom-panel-assign-btn').evaluate(e => { const q = e.getBoundingClientRect(); return document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) === e; }));
+        verifica('i pulsanti hanno il nome', (await p.locator('#action-bar-icons > *').allTextContents()).map(t => t.trim()).join('|') === 'Mappa|Modifica|Foto|Stampa');
+        await p.click('#details-panel-update-coords-btn'); await assesta(p, 300);
+        verifica('scegliendo il punto il pulsante diventa "Annulla"', /Annulla/.test(await p.textContent('#details-panel-update-coords-btn')));
+        await p.click('#details-panel-update-coords-btn'); await assesta(p, 300);
+        await p.click('#toggle-docs-panel-btn'); await assesta(p, 600);
+        verifica('Documenti si apre al posto della scheda', await p.isVisible('#emergency-docs-management') && await p.locator('#report-detail-side-panel').evaluate(e => e.inert && e.getBoundingClientRect().right <= 2));
+        await p.click('#toggle-docs-panel-btn'); await assesta(p, 600);
+        verifica('e lo stesso pulsante torna alle segnalazioni', await scheda.isVisible());
+
+        await p.click('#createNewReportBtn'); await assesta(p, 400);
+        verifica('il modulo si apre con il cursore nel titolo', await p.evaluate(() => document.activeElement.id) === 'create-title');
+        await p.keyboard.press('Escape');
+        verifica('Esc chiude il modulo vuoto', await p.locator('#createReportModal').isHidden());
+        await p.click('#createNewReportBtn'); await p.keyboard.type('Scritto');
+        await p.keyboard.press('Escape');
+        verifica('ma non uno in cui si è scritto', await p.inputValue('#create-title') === 'Scritto' && await p.isVisible('#createReportModal'));
+        await p.click('#cancelCreateReportBtn');
+    } finally {
+        await p.setViewportSize(grande);
+        await chiudiSeAperta();
+    }
+}
+
+async function gestiDiFretta() {
+    console.log('\nChiusura annullata, squadre e radio sul telefono');
+    await api('/api/emergencies/open', { method: 'POST', body: { external_code: `FRETTA-${suf}` } });
+    const grande = p.viewportSize();
+    const vocePrima = (await api('/api/branding/settings')).corpo?.voce_enabled ?? 'false';
+    await api('/api/branding/settings', { method: 'PUT', body: { voce_enabled: 'true' } });
+    try {
+        const r = (await api('/api/reports', { method: 'POST', body: { title: `Da non chiudere ${suf}`, priority: 'High' } })).corpo;
+        const id = r.id ?? r.report?.id;
+        // Con una persona dentro: le squadre vuote il server le chiude da solo.
+        const [posto, attesaSq] = [await squadra('Sul posto', [(await persona('Posto')).username]), await squadra('In attesa', [(await persona('Attesa')).username])];
+        for (const s of [posto, attesaSq]) await api(`/api/reports/${id}/teams`, { method: 'POST', body: { teamId: s.id } });
+        const scheda = async () => (await api(`/api/reports/${id}`)).corpo;
+        const statoDi = (d, s) => d.report.assigned_teams.find(t => Number(t.id) === Number(s.id))?.stato;
+
+        for (const [nome, width, height] of [['telefono', 390, 844], ['portatile', 1366, 768]]) {
+            await p.setViewportSize({ width, height });
+            await p.goto(BASE + '/centro-operativo.html'); await assesta(p, 3000);
+            if (width < 761) {
+                verifica(`${nome}: la radio parte ripiegata`, await p.locator('#contenuto-voce.ripiegato').count() === 1);
+                verifica(`${nome}: il PARLA del generale si vede`, await p.locator('.voce-parla-compatto').evaluate(e => { const a = e.getBoundingClientRect(), m = document.getElementById('map-container').getBoundingClientRect(); return a.top >= m.top && a.bottom <= m.bottom; }));
+                await p.click('.voce-espandi'); await assesta(p, 400);
+                verifica(`${nome}: si apre con la freccia`, await p.locator('#contenuto-voce.ripiegato').count() === 0);
+                await p.reload(); await assesta(p, 3000);
+                verifica(`${nome}: riaprendo la pagina è di nuovo ripiegata`, await p.locator('#contenuto-voce.ripiegato').count() === 1);
+            }
+            await p.click(`.inbox-card[data-report-id="${id}"]`); await assesta(p, 1200);
+            await p.selectOption(`select.stato-squadra[data-team-id="${posto.id}"]`, 'sul_posto'); await assesta(p, 1000);
+            await p.click('#bottom-panel-assign-btn'); await assesta(p, 1000);
+            verifica(`${nome}: "Fatto" si vede senza scorrere`, await p.locator('#doneAssignTeamBtn').evaluate(e => { const q = e.getBoundingClientRect(); return e.textContent.trim() === 'Fatto' && document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) === e; }));
+            await p.click('#doneAssignTeamBtn'); await assesta(p, 1000);
+            await p.selectOption('#detail-status-select', 'Closed'); await assesta(p, 1500);
+            verifica(`${nome}: chiusa`, (await scheda()).report.status === 'Closed');
+            await p.locator('#contenitore-avvisi button', { hasText: /^Annulla$/ }).click(); await assesta(p, 1500);
+            const dopo = await scheda();
+            verifica(`${nome}: "Annulla" la riporta allo stato di prima`, dopo.report.status === 'InProgress', dopo.report.status);
+            verifica(`${nome}: le squadre restano com'erano`, statoDi(dopo, posto) === 'sul_posto' && statoDi(dopo, attesaSq) === 'assegnata', dopo.report.assigned_teams);
+            verifica(`${nome}: torna nell'elenco`, await p.locator(`.inbox-card[data-report-id="${id}"]`).count() === 1);
+        }
+        await api(`/api/reports/${id}`, { method: 'PUT', body: { status: 'Closed' } });
+        await api(`/api/reports/${id}`, { method: 'PUT', body: { status: 'InProgress' } });
+        verifica('la riapertura normale richiama le squadre', statoDi(await scheda(), posto) === 'assegnata');
+    } finally {
+        await p.setViewportSize(grande);
+        await api('/api/branding/settings', { method: 'PUT', body: { voce_enabled: vocePrima } });
+        await chiudiSeAperta();
+    }
+}
+
 console.log('\nLa sala con i clic');
 try {
     await chiudiSeAperta();
+    await menuDelleGrandezze();
+    await vistaDaComputer();
+    await gestiDiFretta();
     await emergenzaVera();
     await simulazioneInterrotta();
     await esterno();

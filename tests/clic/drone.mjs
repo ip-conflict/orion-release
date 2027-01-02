@@ -120,8 +120,7 @@ controlla('si apre con la barra di tutto il volo e "Ripeti"', await p.locator('.
 await p.screenshot({ path: `${OUT}/dr-rivedi.png` });
 await api(admin, '/api/emergencies/close', { method: 'POST', body: {} });
 await p.goto(BASE + '/admin/archive.html'); await assesta(p, 2500);
-const opzione = p.locator(`option[data-code="${codice}"]`).first();
-await opzione.locator('xpath=..').selectOption(await opzione.getAttribute('value')); await assesta(opzione, 2500);
+await p.locator(`.ar-riga[data-code="${codice}"]`).click(); await assesta(p, 2500);
 controlla('nell\'archivio la ripresa del drone', await p.isVisible('#archived-drone-section') && /Matrice 4E/.test(await p.textContent('#archived-drone-list')));
 await p.locator('#archived-drone-list button', { hasText: 'Rivedi' }).first().click(); await assesta(p, 1000);
 controlla('nell\'archivio il volo si rivede con lo stesso lettore, e i pezzi si scaricano', await p.locator('#archived-drone-lettore .dr-rivedi-barra').count() === 1

@@ -46,6 +46,9 @@ export async function utenteDaTokenAvvisi(token) {
     return riga;
 }
 
+const allaLettura = new Set();
+export function quandoIlTelefonoLegge(f) { allaLettura.add(f); }
+
 const collegati = new Map();
 
 export function telefonoCollegato(utente) {
@@ -91,7 +94,9 @@ export function registraRotteAvvisiTelefono(app) {
             const utente = await utenteDaTokenAvvisi(tokenAvvisiDa(req.headers.authorization));
             // Niente "sessione_terminata": la sessione dell'app è un'altra cosa.
             if (!utente) return res.status(401).json({ message: 'Token degli avvisi non valido.', avvisi_revocati: true });
-            res.json(await leggiNotifiche(pool, utente.id, dopo));
+            const coda = await leggiNotifiche(pool, utente.id, dopo);
+            res.json(coda);
+            allaLettura.forEach(f => Promise.resolve(f(utente.id, coda.notifiche)).catch(e => logger.warn(`[Avvisi] Lettura non segnata: ${e.message}`)));
         } catch (e) {
             logger.error('Errore GET /api/avvisi/notifiche:', e);
             res.status(500).json({ message: 'Errore nel leggere le notifiche.' });

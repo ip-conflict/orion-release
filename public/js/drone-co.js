@@ -225,7 +225,7 @@
 
     const ESITI = {
         in_onda: 'accettato',
-        doppione: 'respinto, la chiave era già in onda (un altro collegamento, o il drone finto ancora acceso)',
+        doppione: 'respinto, la chiave era già in onda (il pilota che si ricollega dopo una caduta di rete rientra da solo in pochi secondi)',
         massimo: 'respinto, c\'erano già il massimo di droni in onda',
         revocata: 'respinto, la chiave era stata tolta',
         altra_emergenza: 'respinto, la chiave è di un\'emergenza chiusa',
@@ -243,7 +243,7 @@
             if (!k.video.sala && daSecondi > 20) {
                 return { attenzione: true, testo: `Video ${codifica || 'in arrivo'}${banda ? `, ${banda}` : ''}: la conversione per la sala non è partita, e senza non si registra. Su un drone installato prima di questa versione va rilanciato attiva-drone.sh sul server.` };
             }
-            const sala = k.video.sala === 'conversione' ? ', convertito in H.264 per la sala' : '';
+            const sala = k.video.sala === 'conversione' ? (codifica === 'H.264' ? ', alleggerito per la sala' : ', convertito in H.264 per la sala') : '';
             return { testo: [codifica ? `Video ${codifica}${sala}` : null, banda].filter(Boolean).join(' · ') || null };
         }
         if (k.tentativo) {
@@ -267,13 +267,19 @@
         const parti = [el('div', { class: 'dr-testa' }, el('h2', { testo: 'Drone' }),
             el('button', { type: 'button', class: 'dr-chiudi', 'aria-label': 'Chiudi', testo: '×', suClick: chiudi }))];
         if (dati && dati.mediamtx === false) parti.push(el('p', { class: 'messaggio messaggio-errore', testo: 'Il server delle dirette (MediaMTX) non risponde: le chiavi restano valide, la diretta torna quando riparte.' }));
-        if (dati?.respinto) parti.push(el('p', { class: 'messaggio messaggio-avviso', testo: `Alle ${ora(dati.respinto.il)} ${dati.respinto.nome} ha provato a trasmettere, ma c'erano già ${dati.respinto.massimo} droni in onda, il massimo per questa istanza (si cambia in Impostazioni, Moduli, Drone).` }));
+        if (dati?.spazio) {
+            const gb = dati.spazio.libero_gb.toLocaleString('it-IT');
+            parti.push(el('p', { class: `messaggio ${dati.spazio.riprese_sospese ? 'messaggio-errore' : 'messaggio-avviso'}`, testo: dati.spazio.riprese_sospese
+                ? `Sul server restano ${gb} GB: la diretta si vede, ma le riprese non si salvano più finché non si libera spazio.`
+                : `Sul server restano ${gb} GB. Un'ora di volo ne occupa circa 2: quando lo spazio finisce la diretta continua, ma le riprese non si salvano.` }));
+        }
+        if (dati?.respinto) parti.push(el('p', { class: 'messaggio messaggio-avviso', testo: `Alle ${ora(dati.respinto.il)} ${dati.respinto.nome} ha provato a trasmettere, ma c'erano già ${dati.respinto.massimo} droni in onda, il massimo per questa istanza (si cambia in Impostazioni, Funzioni sperimentali, Drone).` }));
         if (dati?.chiusura) parti.push(el('p', { class: 'messaggio messaggio-avviso', testo: `Alle ${ora(dati.chiusura.il)} è arrivato un collegamento ${dati.chiusura.protocollo}${dati.chiusura.ip ? ` da ${dati.chiusura.ip}` : ''}, ma si è chiuso prima di andare in onda: ${dati.chiusura.spiegazione || 'vedi il motivo'} (MediaMTX: "${dati.chiusura.motivo}"). Il pilota può vedersi in diretta lo stesso: in RTMP l'app lo crede appena si collega.` }));
         if (dati?.sconosciuto) parti.push(el('p', { class: 'messaggio messaggio-avviso', testo: `Alle ${ora(dati.sconosciuto.il)} è arrivato un collegamento${dati.sconosciuto.ip ? ` da ${dati.sconosciuto.ip}` : ''} con una chiave che non esiste: la rete funziona, ma la chiave è sbagliata. Ricopiala dal QR o dall'indirizzo completo.` }));
         if (nelPannello.length) parti.push(el('div', { class: 'dr-griglia' }, nelPannello.map(riquadro)));
         else if (!inOnda.length) parti.push(el('p', { class: 'dr-nota', testo: chiavi.some(k => !k.revocata_il) ? 'Nessun drone sta trasmettendo adesso.' : 'Per trasmettere il pilota ha bisogno di una chiave per questa emergenza.' }));
         if (inFinestra) parti.push(el('p', { class: 'dr-nota', testo: inFinestra === 1 ? 'Una diretta è in una finestra a parte.' : `${inFinestra} dirette sono in finestre a parte.` }));
-        if (inOnda.length > 1 || visioni.size) parti.push(el('p', { class: 'dr-nota', testo: 'Ogni diretta guardata pesa sulla rete della sala, circa 3 Mbit/s l\'una.' }));
+        if (inOnda.length > 1 || visioni.size) parti.push(el('p', { class: 'dr-nota', testo: 'Ogni diretta guardata pesa sulla rete della sala, circa 4 Mbit/s l\'una.' }));
         for (const k of chiavi) {
             let statoTesto = k.revocata_il ? 'tolta' : k.in_onda ? `in onda dalle ${ora(k.in_onda_da)}` : k.ultima_diretta_il ? `ultima diretta alle ${ora(k.ultima_diretta_il)}` : 'mai trasmesso';
             const guardata = visioni.get(k.id);
@@ -376,7 +382,7 @@
         const copia = (testo) => navigator.clipboard?.writeText(testo).then(() => notifica('Copiato.', 'successo')).catch(() => {});
         return el('div', { class: 'dr-chiave' },
             el('strong', { testo: `Chiave per ${k.nome}` }),
-            el('p', { class: 'dr-nota', testo: 'Si vede solo adesso. In DJI Pilot 2: Diretta (Live Stream) › RTMP personalizzato, e si incolla l\'indirizzo completo, o lo si inquadra.' }),
+            el('p', { class: 'dr-nota', testo: 'Si vede solo adesso. In DJI Pilot 2: diretta (Live Stream o Cloud Service), protocollo RTMP, e si scrive o si incolla l\'indirizzo completo. Il QR serve a portarlo sul radiocomando o sul telefono senza ricopiarlo.' }),
             qr,
             el('span', { testo: 'Indirizzo completo' }), el('code', { testo: k.indirizzo }),
             el('button', { type: 'button', class: 'button-style button-secondary button-small', testo: 'Copia l\'indirizzo', suClick: () => copia(k.indirizzo) }),
@@ -384,7 +390,7 @@
             k.indirizzo_srt ? el('span', { testo: 'In SRT, per OBS, Larix e gli encoder (regge meglio la rete mobile)' }) : null,
             k.indirizzo_srt ? el('code', { testo: k.indirizzo_srt }) : null,
             k.indirizzo_srt ? el('button', { type: 'button', class: 'button-style button-secondary button-small', testo: 'Copia l\'indirizzo SRT', suClick: () => copia(k.indirizzo_srt) }) : null,
-            el('p', { class: 'dr-nota', testo: 'Nel drone: 720p o 1080p, 2-4 Mbit/s, meglio in H.264. Un video H.265 lo converte il server, che però ci mette un po\' di ritardo e di potenza.' }));
+            el('p', { class: 'dr-nota', testo: 'Nel drone: 720p e H.264. Il radiocomando deve avere internet (SIM, hotspot o Wi-Fi): un Matrice 4E può trasmettere fino a 14 Mbit/s, e quello che supera i 6 lo alleggerisce il server.' }));
     }
 
     document.addEventListener('DOMContentLoaded', () => setTimeout(aggiorna, 1200));

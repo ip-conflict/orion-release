@@ -9,24 +9,35 @@
 
     // [id, indirizzo, icona, testo, chi la vede]. Finché non si sa se il modulo è acceso, la voce
     // resta nascosta.
-    const VOCI = [
-        ['sidebar-centro', '/centro-operativo.html', 'fa-tachometer-alt', 'Centro Operativo', () => true],
-        ['sidebar-sala-radio', '/sala-radio.html', 'fa-headset', 'Sala radio', (m) => m.voce && !esterno() && puo('voce.sala', 'emergenze.apertura')],
-        ['sidebar-segreteria', '/admin-segreteria.html', 'fa-folder-open', 'Segreteria', (m) => m.segreteria && puo('volontari.sanitario', 'volontari.anagrafica')],
-        ['sidebar-magazzino', '/magazzino.html', 'fa-boxes-stacked', 'Magazzino', (m) => m.magazzino && !esterno()],
-        ['sidebar-teams', '/admin/squadre.html', 'fa-truck-pickup', 'Squadre', () => !esterno()],
-        ['sidebar-calendario', '/calendario.html', 'fa-calendar-days', 'Calendario', (m) => m.attivita && !esterno()],
-        ['sidebar-simulazioni', '/simulazioni.html', 'fa-clapperboard', 'Simulazioni', (m) => m.attivita && !esterno() && puo('gruppo.attivita')],
-        ['sidebar-canali-radio', '/canali-radio.html', 'fa-tower-broadcast', 'Canali radio', (m) => m.canaliRadio],
-        ['sidebar-dispositivi-radio', '/dispositivi-radio.html', 'fa-walkie-talkie', 'Dispositivi radio', (m) => m.voce && !esterno() && puo('voce.sala', 'emergenze.apertura')],
-        ['sidebar-documenti', '/documenti.html', 'fa-book', 'Documenti', () => true],
-        ['sidebar-users', '/admin/admin.html', 'fa-users', 'Utenti', () => puo('volontari.anagrafica')],
-        ['sidebar-archive', '/admin/archive.html', 'fa-archive', 'Archivio emergenze', () => puo('emergenze.archivio')],
-        ['sidebar-funzioni', '/admin/funzioni.html', 'fa-sitemap', 'Funzioni', () => puo('emergenze.funzioni')],
-        ['sidebar-settings', '/admin/dashboard-admin.html', 'fa-cogs', 'Impostazioni', () => admin()],
-        ['sidebar-sistema', '/admin/sistema.html', 'fa-shield-halved', 'Sistema', () => admin()],
-        ['sidebar-profilo', '/profile.html', 'fa-user-circle', 'Il mio profilo', () => true]
+    const GRUPPI = [
+        ['', [
+            ['sidebar-centro', '/centro-operativo.html', 'fa-tachometer-alt', 'Centro Operativo', () => true],
+            ['sidebar-sala-radio', '/sala-radio.html', 'fa-headset', 'Sala radio', (m) => m.voce && !esterno() && puo('voce.sala', 'emergenze.apertura')]
+        ]],
+        ['Gruppo', [
+            ['sidebar-calendario', '/calendario.html', 'fa-calendar-days', 'Calendario', (m) => m.attivita && !esterno()],
+            ['sidebar-teams', '/admin/squadre.html', 'fa-truck-pickup', 'Squadre', () => !esterno()],
+            ['sidebar-segreteria', '/admin-segreteria.html', 'fa-folder-open', 'Segreteria', (m) => m.segreteria && puo('volontari.sanitario', 'volontari.anagrafica')],
+            ['sidebar-magazzino', '/magazzino.html', 'fa-boxes-stacked', 'Magazzino', (m) => m.magazzino && !esterno()],
+            ['sidebar-documenti', '/documenti.html', 'fa-book', 'Documenti', () => true]
+        ]],
+        ['Radio', [
+            ['sidebar-canali-radio', '/canali-radio.html', 'fa-tower-broadcast', 'Canali radio', (m) => m.canaliRadio],
+            ['sidebar-dispositivi-radio', '/dispositivi-radio.html', 'fa-walkie-talkie', 'Dispositivi radio', (m) => m.voce && !esterno() && puo('voce.sala', 'emergenze.apertura')]
+        ]],
+        ['Esercitazioni e storico', [
+            ['sidebar-simulazioni', '/simulazioni.html', 'fa-clapperboard', 'Simulazioni', (m) => m.attivita && !esterno() && puo('gruppo.attivita')],
+            ['sidebar-archive', '/admin/archive.html', 'fa-archive', 'Archivio emergenze', () => puo('emergenze.archivio')]
+        ]],
+        ['Amministrazione', [
+            ['sidebar-users', '/admin/admin.html', 'fa-users', 'Utenti', () => puo('volontari.anagrafica')],
+            ['sidebar-funzioni', '/admin/funzioni.html', 'fa-sitemap', 'Funzioni', () => puo('emergenze.funzioni')],
+            ['sidebar-settings', '/admin/dashboard-admin.html', 'fa-cogs', 'Impostazioni', () => admin()],
+            ['sidebar-sistema', '/admin/sistema.html', 'fa-shield-halved', 'Sistema', () => admin()]
+        ]]
     ];
+    const PROFILO = ['sidebar-profilo', '/profile.html', 'fa-user-circle', 'Il mio profilo', () => true];
+    const VOCI = [...GRUPPI.flatMap(([, voci]) => voci), PROFILO];
     const indirizzi = new Set(VOCI.map(v => v[1]));
     const ids = new Set(VOCI.map(v => v[0]));
 
@@ -38,7 +49,7 @@
     menu.replaceChildren();
 
     const qui = window.location.pathname;
-    const voci = VOCI.map(([id, href, icona, testo, vede]) => {
+    function aggiungiVoce(elenco, [id, href, icona, testo, vede]) {
         const li = document.createElement('li');
         li.id = id;
         li.style.display = 'none';
@@ -53,17 +64,34 @@
         i.style.width = '20px';
         a.append(i, ` ${testo}`);
         li.appendChild(a);
-        menu.appendChild(li);
+        elenco.appendChild(li);
         return { li, vede };
-    });
+    }
+
+    function aggiungiTitolo(testo) {
+        const titolo = document.createElement('li');
+        titolo.className = 'titolo-menu';
+        titolo.textContent = testo;
+        menu.appendChild(titolo);
+        return titolo;
+    }
+
+    const gruppi = GRUPPI.map(([nome, elenco]) => ({
+        titolo: nome ? aggiungiTitolo(nome) : null,
+        voci: elenco.map(v => aggiungiVoce(menu, v))
+    }));
+    const voci = gruppi.flatMap(g => g.voci);
 
     if (proprie.length) {
-        const separatore = document.createElement('li');
-        separatore.className = 'separatore-menu';
-        separatore.setAttribute('role', 'separator');
-        menu.appendChild(separatore);
+        aggiungiTitolo('In questa pagina');
         proprie.forEach(li => menu.appendChild(li));
     }
+
+    // Fuori dall'elenco che scorre: l'uscita resta visibile anche su uno schermo basso.
+    const piede = document.createElement('ul');
+    piede.className = 'sidebar-menu menu-piede pronto';
+    menu.after(piede);
+    voci.push(aggiungiVoce(piede, PROFILO));
 
     const esci = document.createElement('li');
     esci.id = 'sidebar-esci';
@@ -77,19 +105,17 @@
     linkEsci.addEventListener('click', async (evento) => {
         evento.preventDefault();
         try { await fetchApi('/logout', { method: 'POST' }); } catch { /* si esce comunque */ }
-        ['userRole', 'userRuoli', 'userPermessi', 'username'].forEach(k => { try { localStorage.removeItem(k); } catch { /* niente */ } });
+        ['userRole', 'userRuoli', 'userPermessi', 'componeSquadre', 'username'].forEach(k => { try { localStorage.removeItem(k); } catch { /* niente */ } });
         window.location.href = '/';
     });
     esci.appendChild(linkEsci);
-    const separatoreEsci = document.createElement('li');
-    separatoreEsci.className = 'separatore-menu';
-    separatoreEsci.setAttribute('role', 'separator');
-    menu.append(separatoreEsci, esci);
+    piede.append(esci);
 
     let moduliAttuali = null;
     function mostra(moduli) {
         moduliAttuali = moduli;
         voci.forEach(({ li, vede }) => { li.style.display = vede(moduli) ? 'block' : 'none'; });
+        gruppi.forEach(({ titolo, voci: delGruppo }) => { if (titolo) titolo.hidden = delGruppo.every(({ li }) => li.style.display === 'none'); });
     }
     document.addEventListener('orion:permessi', () => { if (moduliAttuali) mostra(moduliAttuali); });
     window.permessiPronti?.then(() => { if (moduliAttuali) mostra(moduliAttuali); });

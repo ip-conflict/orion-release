@@ -94,7 +94,12 @@ quandoPronto(() => {
             });
             box.appendChild(b);
         }
+        const accesi = disponibili.filter(k => !spenti.has(k)).length;
+        $('apri-filtri').textContent = accesi === disponibili.length ? 'Filtri' : `Filtri: ${accesi} su ${disponibili.length}`;
     }
+    $('apri-filtri').addEventListener('click', () => {
+        $('apri-filtri').setAttribute('aria-expanded', String($('filtri').classList.toggle('aperti')));
+    });
 
     function vociDel(giorno) {
         const voci = [];
@@ -277,6 +282,12 @@ quandoPronto(() => {
             $('att-nota').value = a.mia_nota || '';
         }
 
+        $('att-nel-calendario').hidden = !a.nel_calendario;
+        if (a.nel_calendario) {
+            $('att-evento').href = `/api/attivita/${a.id}/evento.ics`;
+            $('att-evento-google').href = linkGoogle(a);
+        }
+
         disegnaSimulazione(a);
 
         const gestione = $('att-gestione');
@@ -292,6 +303,15 @@ quandoPronto(() => {
             disegnaPersone(a);
         }
         $('modale-attivita').hidden = false;
+    }
+
+    // Gli stessi dati di src/eventoCalendario.js: descrizione, responsabile e persone non escono da ORION.
+    function linkGoogle(a) {
+        const utc = (v) => data(v).toISOString().replace(/[-:]|\.\d{3}/g, '');
+        return `https://calendar.google.com/calendar/render?${new URLSearchParams({
+            action: 'TEMPLATE', text: a.titolo, dates: `${utc(a.inizio)}/${utc(a.fine)}`, location: a.luogo || '',
+            details: `Dettagli e risposta in ORION: ${location.origin}/calendario.html?attivita=${a.id}`
+        })}`;
     }
 
     function disegnaSimulazione(a) {
@@ -351,9 +371,11 @@ quandoPronto(() => {
     }
 
     async function rispondi(valore) {
+        const ciAndava = aperta.mia_risposta === 'si';
         try {
             await fetchApi(`/api/attivita/${aperta.id}/risposta`, { method: 'POST', body: JSON.stringify({ risposta: valore, nota: $('att-nota').value.trim() }) });
-            notifica(valore === 'si' ? 'Risposta mandata: ci sei.' : 'Risposta mandata: non puoi.', 'successo');
+            notifica(valore === 'si' ? 'Risposta mandata: ci sei.'
+                : `Risposta mandata: non puoi.${ciAndava ? " Se l'avevi aggiunta al tuo calendario, toglila anche da lì." : ''}`, 'successo');
             await apriAttivita(aperta.id);
             carica();
             caricaDaRispondere();
@@ -374,7 +396,7 @@ quandoPronto(() => {
     });
 
     $('att-elimina').addEventListener('click', async () => {
-        if (!confirm(`Eliminare "${aperta.titolo}"? Sparisce anche dal calendario di chi era convocato.`)) return;
+        if (!confirm(`Eliminare "${aperta.titolo}"? Sparisce dal calendario di ORION. Se è ancora in programma, chi è convocato riceve l'avviso.`)) return;
         try {
             await fetchApi(`/api/attivita/${aperta.id}`, { method: 'DELETE' });
             chiudi($('modale-attivita'));

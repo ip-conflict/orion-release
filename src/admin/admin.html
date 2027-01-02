@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestione Utenti - ORION</title>
+    <title>Utenti - ORION</title>
     <link rel="icon" href="/favicon.ico" type="image/x-icon">
     <link rel="stylesheet" href="/css/theme.css">
     <link rel="stylesheet" href="/css/componenti.css">
@@ -74,9 +74,9 @@
             <ul class="sidebar-menu">
                 <li><a href="/centro-operativo.html"><i class="fas fa-tachometer-alt" style="width: 20px;"></i> Centro Operativo</a></li>
                 <li><a href="/admin/dashboard-admin.html"><i class="fas fa-cogs" style="width: 20px;"></i> Impostazioni</a></li>
-                <li><a href="/admin/admin.html" class="active"><i class="fas fa-users" style="width: 20px;"></i> Gestione Utenti</a></li>
-                <li><a href="/admin/squadre.html"><i class="fas fa-truck-pickup" style="width: 20px;"></i> Gestione Squadre</a></li>
-                <li><a href="/admin/archive.html"><i class="fas fa-archive" style="width: 20px;"></i> Archivio Emergenze</a></li>
+                <li><a href="/admin/admin.html" class="active"><i class="fas fa-users" style="width: 20px;"></i> Utenti</a></li>
+                <li><a href="/admin/squadre.html"><i class="fas fa-truck-pickup" style="width: 20px;"></i> Squadre</a></li>
+                <li><a href="/admin/archive.html"><i class="fas fa-archive" style="width: 20px;"></i> Archivio emergenze</a></li>
                 <li><a href="/admin/sistema.html"><i class="fas fa-shield-halved" style="width: 20px;"></i> Sistema</a></li>
             
                 <li id="sidebar-magazzino" style="display: none;"><a href="/magazzino.html"><i class="fas fa-boxes-stacked" style="width: 20px;"></i> Magazzino</a></li>
@@ -84,9 +84,9 @@
         </nav>
 
         <main class="admin-content">
-            <header class="content-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+            <header class="content-header testata-con-azioni">
                 <div>
-                    <h1 style="margin: 0; font-size: 2rem;">Gestione Utenti</h1>
+                    <h1>Utenti</h1>
                     <p style="margin: 5px 0 0 0; color: var(--text-muted);">Aggiungi volontari, gestisci ruoli e credenziali</p>
                 </div>
                 <button id="add-user-btn" class="button-style">
@@ -126,12 +126,12 @@
 
             <section id="import-users-section" style="background: var(--surface-color); padding: 25px; border-radius: 12px; border: 1px solid var(--border-color); box-shadow: 0 4px 6px rgba(0,0,0,0.05); max-width: 800px;">
                 <h2 style="margin-top: 0; font-size: 1.2rem; display: flex; align-items: center; gap: 10px;">
-                    Importa Utenti da Excel
+                    Importa utenti da Excel
                 </h2>
                 <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 15px;">Carica un file <code>.xlsx</code> o <code>.csv</code> (anche quello dell'Excel italiano, con il punto e virgola) per inserire più volontari in una volta. Nella prima riga servono le colonne <strong>Nome</strong> e <strong>Cognome</strong>; se ci sono, si leggono anche <strong>Email</strong>, <strong>Telefono</strong> (o Cellulare) e <strong>Codice fiscale</strong>. Chi è già in ORION non viene creato di nuovo, quindi lo stesso foglio si può ricaricare.</p>
                 
-                <div class="import-container" style="display: flex; gap: 15px; align-items: center; background: var(--bg-color); padding: 15px; border-radius: 8px; border: 1px dashed var(--border-color);">
-                    <input type="file" id="import-file-input" aria-label="File Excel o CSV con i volontari" accept=".xlsx, .csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, text/csv" style="flex-grow: 1;">
+                <div class="import-container">
+                    <input type="file" id="import-file-input" aria-label="File Excel o CSV con i volontari" accept=".xlsx, .csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, text/csv">
                     <button id="import-users-btn" class="button-style button-secondary" style="white-space: nowrap">
                         Importa da file
                     </button>
@@ -311,6 +311,10 @@
                 <p style="margin: 5px 0; color: var(--text-muted); font-size: 0.85rem;"><strong>Collegamento per scegliere la password:</strong></p>
                 <div style="background: var(--surface-color); padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); word-break: break-all;">
                     <code id="new-user-password" style="user-select: all; font-family: monospace; font-size: 0.9rem; color: var(--info-text);"></code>
+                </div>
+                <div id="new-user-codice-box" hidden>
+                    <p style="margin: 15px 0 5px; color: var(--text-muted); font-size: 0.85rem;"><strong>Oppure dall'app, con «È la prima volta?»:</strong></p>
+                    <p style="margin: 0; color: var(--text-color);">Indirizzo <strong id="new-user-indirizzo"></strong>, codice <strong id="new-user-codice" style="font-family: monospace; font-size: 1.1rem; white-space: nowrap; user-select: all;"></strong></p>
                 </div>
             </div>
             

@@ -77,7 +77,7 @@ try {
     r = await chiama(`/api/squadre/${squadraId}/caposquadra`, { method: 'PUT', token: admin, body: { username: 'non-esiste' } });
     verifica('chi non è nella squadra non può esserlo', r.stato === 400, r);
     r = await chiama(`/api/squadre/${squadraId}/caposquadra`, { method: 'PUT', token: carla.token, body: { username: carla.username } });
-    verifica('un volontario può nominarlo (gestisce le squadre come prima)', r.stato === 200, r);
+    verifica('un volontario fuori dalla Sala operativa non lo nomina -> 403', r.stato === 403, r);
     await chiama(`/api/squadre/${squadraId}/caposquadra`, { method: 'PUT', token: admin, body: { username: bruno.username } });
     const notifica = (await chiama('/api/notifiche', { token: bruno.token })).corpo?.notifiche?.find(n => n.tipo === 'caposquadra');
     verifica('il caposquadra lo sa dalla notifica', !!notifica && notifica.titolo.includes(nomeRadio), notifica);

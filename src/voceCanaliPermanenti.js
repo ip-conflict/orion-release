@@ -236,7 +236,7 @@ export function registraRotteCanaliPermanenti(app) {
             await notifiche.notifica(userId, {
                 tipo: 'invito_canale', categoria: 'personale',
                 titolo: `Invito al canale radio «${c.nome}»`,
-                testo: 'Apri Orion Voice o la pagina Canali radio per accettare o rifiutare.',
+                testo: 'Apri la radio dell\'app o la pagina Canali radio per accettare o rifiutare.',
                 riferimento: { tipo: 'canale_voce', id }, chiave: `invito-canale-${invito.id}`
             });
             registraAudit(req, 'voce.canale_invito', { tipo: 'canale_voce', id, dettagli: { invitato: userId } });

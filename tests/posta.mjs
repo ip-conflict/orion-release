@@ -57,8 +57,10 @@ try {
     let visti = posta.messaggi().length;
     const suffisso = Date.now().toString().slice(-6);
     creato = (await chiama('/api/users', { method: 'POST', token: admin, body: { nome: 'Paola', cognome: `Posta${suffisso}`, email: `paola.posta${suffisso}@prova.example`, role: 'volontario' } })).corpo;
-    const attivazione = linkNelMessaggio(await nuovoMessaggio(visti));
+    const benvenuto = await nuovoMessaggio(visti);
+    const attivazione = linkNelMessaggio(benvenuto);
     verifica("l'email di attivazione arriva con il link della persona", attivazione?.[2] === String(creato?.id), attivazione?.[0]);
+    verifica("e con il codice per chi parte dall'app", !!creato?.codiceInvito && decodifica(benvenuto).includes(creato.codiceInvito));
     const attivato = await chiama('/api/auth/reset-password', { method: 'POST', body: { token: attivazione?.[1], id: Number(attivazione?.[2]), newPassword: PASSWORD_PROVA } });
     verifica('e il link attiva l\'account', attivato.stato === 200, attivato.corpo);
 
@@ -99,7 +101,7 @@ try {
             const tardi = await chiama(`/api/admin/users/${creato.id}/reset-password`, { method: 'POST', token: admin, body: {} });
             verifica('con un server che conferma tardi ORION non dice che l\'email non è partita', tardi.stato === 200 && tardi.corpo?.emailSent === false
                 && /ha ricevuto l'email ma non ha confermato/.test(tardi.corpo?.emailError || '') && !/connettersi/.test(tardi.corpo?.emailError || ''), tardi.corpo);
-            verifica('e infatti il messaggio è arrivato al server', lenta.messaggi().some(m => /Ripristino Password/.test(m)), lenta.messaggi().length);
+            verifica('e infatti il messaggio è arrivato al server', lenta.messaggi().some(m => /scegli la nuova password/.test(m)), lenta.messaggi().length);
         } finally {
             await lenta.chiudi();
         }

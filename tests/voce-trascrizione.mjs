@@ -4,6 +4,7 @@
 //   ORION_URL=http://localhost:3010 ORION_ADMIN_PASSWORD=... node tests/voce-trascrizione.mjs
 
 import 'dotenv/config';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import WebSocket from 'ws';
@@ -89,12 +90,12 @@ try {
     };
     const canale = `squadra:${squadraId}`;
     await aspetta(m => m.t === 'stato');
-    const parla = async () => {
+    const parla = async ({ muto = false } = {}) => {
         const uuid = crypto.randomUUID();
         ws.send(JSON.stringify({ t: 'parla', uuid, canale }));
         await aspetta(m => m.t === 'parla_ok' && m.uuid === uuid);
-        // Pacchetti di solo TOC (SILK, 60 ms): silenzio valido, quanto basta per il decodificatore.
-        for (let i = 0; i < 12; i++) ws.send(Buffer.from([i >> 8, i & 0xff, 11 << 3]));
+        // Un pacchetto SILK di solo TOC è silenzio valido; con byte a caso il decodificatore ne ricava un fruscio forte come una voce.
+        for (let i = 0; i < 12; i++) ws.send(Buffer.concat([Buffer.from([i >> 8, i & 0xff, 11 << 3]), muto ? Buffer.alloc(0) : crypto.randomBytes(110)]));
         ws.send(JSON.stringify({ t: 'fine', uuid, pacchetti: 12 }));
         return aspetta(m => m.t === 'salvato' && m.uuid === uuid);
     };
@@ -109,6 +110,11 @@ try {
     const trovati = async (testo) => ((await chiama(`/api/voce/messaggi?canale=${encodeURIComponent(canale)}&q=${encodeURIComponent(testo)}`, { token })).corpo?.messaggi || []).map(m => m.id);
     verifica('si cerca per parola, anche al plurale (motopompe)', (await trovati('motopompe')).includes(salvato?.id));
     verifica('e per pezzo di parola', (await trovati('motopom')).includes(salvato?.id));
+    const zitto = await parla({ muto: true });
+    await attesa(2500);
+    const vuoto = (await chiama(`/api/voce/messaggi?canale=${encodeURIComponent(canale)}`, { token })).corpo?.messaggi?.find(m => m.id === zitto?.id);
+    verifica('un messaggio senza voce non va a whisper, che si inventerebbe una frase', !ricevuti.some(m => m.t === 'trascritto' && m.id === zitto?.id)
+        && vuoto && !vuoto.trascrizione, vuoto);
     verifica('una parola che non c\'è non trova niente', !(await trovati('elicottero')).includes(salvato?.id));
 
     await attesa(1000);

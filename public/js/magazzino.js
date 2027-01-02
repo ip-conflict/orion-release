@@ -99,6 +99,11 @@ quandoPronto(() => {
         consumo: 'Consumo', smarrimento: 'Smarrimento',
         dismissione: 'Dismissione', rettifica: 'Rettifica'
     };
+    const SCADENZE_AVANZATE = {
+        veicolo: ['tagliando'],
+        attrezzatura: ['manutenzione', 'collaudo'],
+        dpi: ['verifica_periodica']
+    };
     const SCADENZE_PER_TIPO = {
         veicolo: ['revisione', 'assicurazione', 'bollo', 'tagliando'],
         attrezzatura: ['manutenzione', 'verifica_periodica', 'collaudo'],
@@ -131,6 +136,17 @@ quandoPronto(() => {
             try { stato.config = await fetchApi('/api/magazzino/config'); } catch { stato.config = {}; }
         }
         return stato.config;
+    }
+
+    const semplice = () => stato.config?.modalita === 'semplice';
+
+    function applicaModalita() {
+        document.body.classList.toggle('magazzino-semplice', semplice());
+        if (!semplice()) return;
+        // Un filtro nascosto che resta acceso farebbe sparire dei beni senza dire perché.
+        $('filtro-categoria').value = '';
+        $('filtro-categoria-detentori').value = '';
+        aggiornaLinkEtichette();
     }
 
     const sonoMagazziniere = haPermesso('magazzino.gestione');
@@ -206,6 +222,21 @@ quandoPronto(() => {
 
     function quantitaDisponibile(bene) {
         return bene.gestione === 'quantita' ? Number(bene.in_magazzino) : 1;
+    }
+
+    const sottoScorta = (bene) => bene.gestione === 'quantita' && bene.scorta_minima !== null
+        && Number(bene.in_magazzino) < Number(bene.scorta_minima);
+
+    function dove(bene) {
+        if (bene.gestione === 'quantita') {
+            const qui = Number(bene.in_magazzino);
+            const fuori = Number(bene.fuori);
+            return (qui > 0 ? `${qui} ${unitaDi(qui, bene.unita_misura)} in magazzino` : 'finito') + (fuori > 0 ? `, ${fuori} fuori` : '');
+        }
+        if (bene.disponibile) return 'in magazzino';
+        if (bene.destinatario_tipo === 'officina') return 'in officina';
+        if (bene.destinatario_tipo === 'perso') return 'smarrito';
+        return `presso ${bene.destinatario_nome || 'destinatario non indicato'}`;
     }
 
     const pannelli = {
@@ -363,7 +394,7 @@ quandoPronto(() => {
         contenitore.innerHTML = '';
 
         const disponibili = stato.beni.filter(b => b.disponibile && !b.dismesso_il).filter(b => {
-            const dove = `${b.denominazione} ${b.taglia || ''} ${b.matricola || ''} ${b.categoria || ''} ${b.codice_etichetta || ''}`.toLowerCase();
+            const dove = `${b.denominazione} ${b.taglia || ''} ${b.matricola || ''} ${b.categoria || ''} ${b.codice_etichetta || ''} ${b.ubicazione || ''}`.toLowerCase();
             return parole.every(p => dove.includes(p));
         });
 
@@ -475,10 +506,10 @@ quandoPronto(() => {
         const dettagli = document.createElement('div');
         dettagli.className = 'dettagli';
         const disponibile = quantitaDisponibile(bene);
-        const quanti = bene.gestione === 'quantita' ? ` — ${disponibile} ${unitaDi(disponibile, bene.unita_misura)} disponibili` : '';
+        const quanti = bene.gestione === 'quantita' ? `${disponibile} ${unitaDi(disponibile, bene.unita_misura)} disponibili` : '';
         dettagli.innerHTML = `<span class="nome-bene"></span><span class="sottotesto"></span>`;
         dettagli.querySelector('.nome-bene').textContent = bene.denominazione;
-        dettagli.querySelector('.sottotesto').textContent = `${descriviBene(bene)}${quanti}`;
+        dettagli.querySelector('.sottotesto').textContent = [descriviBene(bene), quanti, bene.ubicazione].filter(Boolean).join(' · ');
 
         const famiglia = document.createElement('span');
         famiglia.className = 'etichetta-famiglia';
@@ -666,6 +697,7 @@ quandoPronto(() => {
             if (bene.tipo_bene === 'veicolo') {
                 km = document.createElement('input');
                 km.type = 'number';
+                km.className = 'solo-avanzata';
                 km.min = '0';
                 km.placeholder = 'km';
                 km.setAttribute('aria-label', `Chilometri al rientro: ${bene.denominazione}`);
@@ -841,12 +873,30 @@ quandoPronto(() => {
         const boxScadenze = $('elenco-scadenze');
         const boxFuori = $('elenco-da-recuperare');
         boxScadenze.innerHTML = '<p class="vuoto">Carico...</p>';
+        const boxScorte = $('elenco-scorte');
         boxFuori.innerHTML = '';
+        boxScorte.innerHTML = '';
         try {
-            const [scadenze, fuori] = await Promise.all([
+            const [scadenze, fuori, scorte] = await Promise.all([
                 fetchApi('/api/magazzino/scadenze?giorni=30'),
-                fetchApi('/api/magazzino/da-recuperare')
+                fetchApi('/api/magazzino/da-recuperare'),
+                fetchApi('/api/magazzino/sotto-scorta')
             ]);
+
+            if (scorte.length === 0) {
+                boxScorte.innerHTML = '<p class="vuoto">Niente sotto la scorta minima.</p>';
+            }
+            scorte.forEach(b => {
+                const riga = document.createElement('div');
+                riga.className = 'riga-avviso ' + (Number(b.in_magazzino) > 0 ? 'vicino' : 'scaduto');
+                const testo = document.createElement('span');
+                testo.textContent = nomeConTaglia(b) + (b.ubicazione ? ` · ${b.ubicazione}` : '');
+                const quanti = document.createElement('span');
+                quanti.className = 'quando';
+                quanti.textContent = `${dove({ ...b, gestione: 'quantita' })} · minimo ${Number(b.scorta_minima)}`;
+                riga.append(testo, quanti);
+                boxScorte.appendChild(riga);
+            });
 
             boxScadenze.innerHTML = '';
             if (scadenze.length === 0) {
@@ -876,7 +926,8 @@ quandoPronto(() => {
                     const testo = document.createElement('span');
                     const matricola = f.matricola ? ` (${f.matricola})` : '';
                     const emergenza = f.emergenza_codice ? ` · uscito per ${f.emergenza_codice}` : '';
-                    testo.textContent = `${f.denominazione}${matricola} presso ${f.destinatario_nome || 'sconosciuto'}${emergenza}`;
+                    const quanti = f.gestione === 'quantita' ? `, ${Number(f.quantita)} ${unitaDi(Number(f.quantita), f.unita_misura)}` : '';
+                    testo.textContent = `${nomeConTaglia(f)}${matricola}${quanti} presso ${f.destinatario_nome || 'sconosciuto'}${emergenza}`;
                     const quando = document.createElement('span');
                     quando.className = 'quando';
                     quando.textContent = f.giorni_fuori === 0
@@ -893,8 +944,11 @@ quandoPronto(() => {
 
     async function segnalaScadenzeSullaScheda() {
         try {
-            const scadenze = await fetchApi('/api/magazzino/scadenze?giorni=15');
-            $('pallino-scadenze').hidden = scadenze.length === 0;
+            const [scadenze, scorte] = await Promise.all([
+                fetchApi('/api/magazzino/scadenze?giorni=15'),
+                fetchApi('/api/magazzino/sotto-scorta')
+            ]);
+            $('pallino-scadenze').hidden = scadenze.length === 0 && scorte.length === 0;
         } catch { /* un pallino mancante non è un motivo per disturbare */ }
     }
 
@@ -951,10 +1005,20 @@ quandoPronto(() => {
         try {
             await Promise.all([caricaCataloghi(), caricaModelli()]);
             riempiFiltroCategoria($('filtro-categoria'), stato.categorie || [], modelli, $('filtro-tipo').value);
+            riempiFiltroUbicazione();
             disegnaInventario();
+            disegnaModelli();
         } catch (e) {
             avvisa(e.message, 'errore');
         }
+    }
+
+    function riempiFiltroUbicazione() {
+        const select = $('filtro-ubicazione');
+        const prima = select.value;
+        select.replaceChildren(new Option('Tutte le ubicazioni', ''), ...stato.ubicazioni.map(u => new Option(u.nome, u.id)));
+        select.value = stato.ubicazioni.some(u => String(u.id) === prima) ? prima : '';
+        select.hidden = stato.ubicazioni.length === 0;
     }
 
     function disegnaInventario() {
@@ -964,14 +1028,16 @@ quandoPronto(() => {
         contenitore.innerHTML = '';
 
         const categoria = $('filtro-categoria').value;
+        const ubicazione = $('filtro-ubicazione').value;
         const righe = stato.beni
             .filter(b => !b.modello_id)
+            .filter(b => !ubicazione || String(b.ubicazione_id) === ubicazione)
             .filter(b => !tipo || b.tipo === tipo)
             .filter(b => !categoria.startsWith('m:') && corrispondeCategoria(b, categoria))
-            .filter(b => !cerca || `${b.denominazione} ${b.matricola || ''} ${b.categoria || ''}`.toLowerCase().includes(cerca));
+            .filter(b => !cerca || `${b.denominazione} ${b.matricola || ''} ${b.categoria || ''} ${b.ubicazione || ''}`.toLowerCase().includes(cerca));
 
         if (righe.length === 0) {
-            const filtrato = tipo || cerca || categoria;
+            const filtrato = tipo || cerca || categoria || ubicazione;
             contenitore.replaceChildren(filtrato || stato.beni.length
                 ? Object.assign(document.createElement('p'), { className: 'vuoto', textContent: 'Nessun bene con questi criteri.' })
                 : paginaVuota('Il magazzino è vuoto: qui tieni DPI, attrezzature e mezzi, con consegne, rientri e scadenze.',
@@ -986,14 +1052,17 @@ quandoPronto(() => {
             dettagli.className = 'dettagli';
             dettagli.innerHTML = `<span class="nome-bene"></span><span class="sottotesto"></span>`;
             dettagli.querySelector('.nome-bene').textContent = bene.denominazione;
-            const dove = bene.disponibile
-                ? (bene.gestione === 'quantita' ? `${Number(bene.in_magazzino)} ${unitaDi(Number(bene.in_magazzino), bene.unita_misura)} in magazzino` : 'in magazzino')
-                : `presso ${bene.destinatario_nome || 'destinatario non indicato'}`;
-            dettagli.querySelector('.sottotesto').textContent = `${descriviBene(bene)} — ${dove}`;
+            const posto = bene.ubicazione
+                ? (bene.disponibile ? bene.ubicazione : `il suo posto è ${bene.ubicazione}`) : '';
+            dettagli.querySelector('.sottotesto').textContent = [descriviBene(bene), dove(bene), posto].filter(Boolean).join(' · ');
 
             const famiglia = document.createElement('span');
             famiglia.className = 'etichetta-famiglia';
             famiglia.textContent = ETICHETTE_FAMIGLIA[bene.tipo] || bene.tipo;
+            if (sottoScorta(bene)) {
+                famiglia.textContent = 'Sta finendo';
+                famiglia.classList.add('sta-finendo');
+            }
 
             riga.append(dettagli, famiglia);
             riga.addEventListener('click', () => apriSchedaBene(bene.id));
@@ -1018,16 +1087,21 @@ quandoPronto(() => {
         riempiFiltroCategoria($('filtro-categoria'), stato.categorie || [], modelli, $('filtro-tipo').value);
         disegnaInventario(); disegnaModelli(); aggiornaLinkEtichette();
     });
+    $('filtro-ubicazione').addEventListener('change', () => { disegnaInventario(); disegnaModelli(); });
     $('filtro-categoria').addEventListener('change', () => { disegnaInventario(); disegnaModelli(); aggiornaLinkEtichette(); });
 
     let modelli = [];
+    const numeroOVuoto = (v) => (v === null || v === undefined ? '' : Number(v));
     const numero = (v) => { const n = Number(v); return Number.isInteger(n) ? n : Math.round(n * 100) / 100; };
 
     async function caricaModelli() {
         const tutti = await fetchApi('/api/magazzino/modelli?nascosti=1');
-        const nonUsati = tutti.filter(m => m.nascosto).length;
-        $('etichetta-non-usati').textContent = `Mostra anche quelli non usati${nonUsati ? ` (${nonUsati})` : ''}`;
-        modelli = $('mostra-modelli-nascosti').checked ? tutti : tutti.filter(m => !m.nascosto);
+        const usato = (m) => !m.nascosto && (!semplice() || !m.standard || m.scorta_minima !== null
+            || m.varianti.some(v => Number(v.in_magazzino) > 0 || Number(v.fuori) > 0));
+        const nonUsati = tutti.filter(m => !usato(m)).length;
+        $('etichetta-non-usati').textContent = (semplice() ? 'Mostra tutti i DPI proposti' : 'Mostra anche quelli non usati')
+            + (nonUsati ? ` (${nonUsati})` : '');
+        modelli = $('mostra-modelli-nascosti').checked ? tutti : tutti.filter(usato);
         riempiFiltroCategoria($('filtro-categoria'), stato.categorie || [], modelli, $('filtro-tipo').value);
         disegnaModelli();
     }
@@ -1038,11 +1112,13 @@ quandoPronto(() => {
         const tipo = $('filtro-tipo').value;
         box.innerHTML = '';
         const categoria = $('filtro-categoria').value;
+        const ubicazione = $('filtro-ubicazione').value;
         const visibili = tipo && tipo !== 'dpi' ? [] : modelli
+            .filter(m => !ubicazione || stato.beni.some(b => b.modello_id === m.id && String(b.ubicazione_id) === ubicazione))
             .filter(m => categoria.startsWith('m:') ? String(m.id) === categoria.slice(2) : corrispondeCategoria(m, categoria))
             .filter(m => !cerca || `${m.nome} ${m.categoria || ''} ${m.taglie.join(' ')}`.toLowerCase().includes(cerca));
         if (!visibili.length) {
-            box.innerHTML = '<p class="vuoto">Nessun DPI a taglie con questi criteri.</p>';
+            box.innerHTML = `<p class="vuoto">${semplice() && !cerca && !tipo && !ubicazione ? 'Ancora nessun DPI caricato.' : 'Nessun DPI a taglie con questi criteri.'}</p>`;
             return;
         }
         visibili.forEach(m => box.appendChild(schedaModello(m)));
@@ -1077,7 +1153,9 @@ quandoPronto(() => {
             const via = numero(v?.fuori || 0);
             const chip = document.createElement('button');
             chip.type = 'button';
-            chip.className = 'taglia-chip' + (qui === 0 ? ' vuota' : qui <= 2 ? ' scarsa' : '');
+            chip.className = 'taglia-chip' + (v && v.scorta_minima !== null
+                ? (qui < Number(v.scorta_minima) ? ' scarsa' : '')
+                : qui === 0 ? ' vuota' : qui <= 2 ? ' scarsa' : '');
             chip.title = v ? `Taglia ${t}: ${qui} in magazzino, ${via} fuori. Apri la scheda.` : `Taglia ${t}: niente in magazzino`;
             const etichetta = document.createElement('strong');
             etichetta.textContent = t;
@@ -1107,6 +1185,7 @@ quandoPronto(() => {
         modifica.textContent = 'Modifica';
         modifica.addEventListener('click', () => apriModaleModello('modifica', m));
         const etichette = document.createElement('a');
+        etichette.className = 'solo-avanzata';
         etichette.href = `/magazzino-etichette.html?modello=${m.id}`;
         etichette.target = '_blank';
         etichette.rel = 'noopener';
@@ -1181,6 +1260,7 @@ quandoPronto(() => {
         $('modello-categoria').value = m?.categoria_id || '';
         $('modello-unita').value = m?.unita_misura || 'pezzi';
         $('modello-gruppo').value = m?.gruppo_taglia || '';
+        $('modello-scorta').value = numeroOVuoto(m?.scorta_minima);
         $('modello-taglie').value = (m?.taglie || []).join(', ');
         $('modello-nota').value = '';
         $('modello-nome').required = !carico;
@@ -1232,6 +1312,7 @@ quandoPronto(() => {
                 categoria_id: $('modello-categoria').value || null,
                 unita_misura: $('modello-unita').value,
                 gruppo_taglia: $('modello-gruppo').value || null,
+                scorta_minima: $('modello-scorta').value || null,
                 taglie: taglieDalCampo()
             };
             if (modo === 'nuovo') {
@@ -1260,6 +1341,17 @@ quandoPronto(() => {
             dopoModello(esito.message);
         } catch (err) { avvisa(err.message, 'errore'); }
     });
+
+    document.querySelectorAll('input[name="modalita-magazzino"]').forEach(r => r.addEventListener('change', async () => {
+        try {
+            stato.config = await fetchApi('/api/magazzino/config', { method: 'PUT', body: JSON.stringify({ modalita: r.value }) });
+            applicaModalita();
+            avvisa(semplice() ? 'Magazzino semplice: le funzioni in più sono nascoste, i dati restano.' : 'Magazzino avanzato: ci sono tutte le funzioni.', 'fatto');
+        } catch (e) {
+            avvisa(e.message, 'errore');
+            caricaImpostazioni();
+        }
+    }));
 
     $('btn-salva-config').addEventListener('click', async () => {
         try {
@@ -1466,6 +1558,7 @@ quandoPronto(() => {
                 fetchApi('/api/magazzino/avvisi'),
                 caricaCataloghi()
             ]);
+            document.querySelectorAll('input[name="modalita-magazzino"]').forEach(r => { r.checked = r.value === config.modalita; });
             $('blocco-mezzi').value = config.blocco_mezzi_scaduti;
             $('conferma-dpi').checked = !!config.conferma_dpi;
             $('verbale-rientro').checked = !!config.verbale_rientro;
@@ -1692,6 +1785,8 @@ quandoPronto(() => {
         $('campo-taglia').hidden = tipo !== 'dpi';
         $('campo-quantita').hidden = gestione !== 'quantita';
         $('campo-unita').hidden = gestione !== 'quantita';
+        $('campo-scorta').hidden = gestione !== 'quantita';
+        $('bene-scorta').step = passo($('bene-unita').value);
         if (veicolo) {
             $('bene-gestione').value = 'singolo';
             $('bene-gestione').disabled = true;
@@ -1707,6 +1802,8 @@ quandoPronto(() => {
         tipi.forEach(tipo => {
             const label = document.createElement('label');
             label.textContent = ETICHETTE_SCADENZA[tipo] || tipo;
+            const inPiu = (SCADENZE_AVANZATE[$('bene-tipo').value] || []).includes(tipo);
+            if (inPiu && !valori[tipo]) label.className = 'solo-avanzata';
 
             const riga = document.createElement('div');
             riga.className = 'scadenza-con-periodo';
@@ -1729,6 +1826,7 @@ quandoPronto(() => {
             mesi.dataset.periodicita = tipo;
             if (valori[tipo]?.periodicita_mesi) mesi.value = valori[tipo].periodicita_mesi;
 
+            if (!valori[tipo]?.periodicita_mesi) { ogni.classList.add('solo-avanzata'); mesi.className = 'solo-avanzata'; }
             riga.append(data, ogni, mesi);
             label.appendChild(riga);
             box.appendChild(label);
@@ -1736,7 +1834,7 @@ quandoPronto(() => {
     }
 
     $('bene-tipo').addEventListener('change', () => { adattaCampiAlTipo(); riempiCategorie(); });
-    $('bene-unita').addEventListener('input', () => { $('bene-quantita').step = passo($('bene-unita').value); });
+    $('bene-unita').addEventListener('input', () => { $('bene-quantita').step = $('bene-scorta').step = passo($('bene-unita').value); });
     $('bene-gestione').addEventListener('change', adattaCampiAlTipo);
 
     function riempiCategorie(attuale = null) {
@@ -1756,6 +1854,7 @@ quandoPronto(() => {
         $('bene-denominazione').readOnly = false;
         $('bene-denominazione').title = '';
         $('bene-id').value = '';
+        $('bene-scorta').placeholder = 'nessuna';
         $('titolo-modale-bene').textContent = 'Nuovo bene';
         $('bene-tipo').disabled = false;
         $('storia-bene').hidden = true;
@@ -1880,6 +1979,8 @@ quandoPronto(() => {
             $('bene-patente').value = bene.patente_richiesta || '';
             $('bene-etichetta').value = bene.codice_etichetta || '';
             $('bene-note').value = bene.note || '';
+            $('bene-scorta').value = numeroOVuoto(bene.scorta_minima);
+            $('bene-scorta').placeholder = bene.scorta_modello === null ? 'nessuna' : `${Number(bene.scorta_modello)}, come le altre taglie`;
             adattaCampiAlTipo();
             $('bene-gestione').disabled = true;
             $('campo-quantita').hidden = true;    // la giacenza si cambia con un movimento, non a mano
@@ -1915,8 +2016,14 @@ quandoPronto(() => {
                 const dismesso = !!bene.dismesso_il;
                 document.querySelectorAll('.azione-movimento').forEach(b => {
                     const soloSfusi = b.dataset.movimento === 'rettifica' && bene.gestione !== 'quantita';
-                    b.hidden = dismesso || soloSfusi;
+                    const giaQui = b.dataset.movimento === 'manutenzione' && bene.gestione !== 'quantita' && !bene.disponibile;
+                    b.hidden = dismesso || soloSfusi || giaQui;
                 });
+                const carica = document.querySelector('.azione-movimento[data-movimento="carico"]');
+                const ritorno = { officina: "Tornato dall'officina", perso: 'Ritrovato' }[bene.destinatario_tipo];
+                carica.textContent = bene.gestione === 'quantita' ? 'Carica' : ritorno || 'Carica';
+                if (bene.gestione !== 'quantita' && !ritorno) carica.hidden = true;
+                $('btn-rientro-bene').hidden = dismesso || !detentoreDi(bene) || !consegnaERientra;
                 $('btn-consegna-bene').hidden = !consegnabile(bene.id);
                 $('link-etichetta-bene').href = `/magazzino-etichette.html?ids=${bene.id}`;
                 $('link-etichetta-bene').hidden = dismesso || !bene.codice_etichetta;
@@ -1954,6 +2061,24 @@ quandoPronto(() => {
         avvisa(`${nomeConTaglia(bene)} è già nella consegna: scegli a chi va e registra.`, 'fatto');
         $('destinatario').mettiFuoco?.();
     }
+    function detentoreDi(bene) {
+        if (bene.gestione === 'quantita') return null;
+        const id = { persona: bene.destinatario_user_id, squadra: bene.destinatario_squadra_id, veicolo: bene.destinatario_bene_id }[bene.destinatario_tipo];
+        return id ? `${bene.destinatario_tipo}:${id}` : null;
+    }
+    $('btn-rientro-bene').addEventListener('click', () => {
+        const detentore = beneCorrente && detentoreDi(beneCorrente);
+        if (!detentore) return;
+        chiudiModaleBene();
+        apriScheda('rientro');
+        const select = $('detentore-rientro');
+        select.value = detentore;
+        if (select.value !== detentore) {
+            avvisa(`${beneCorrente.destinatario_nome || 'Chi lo ha'} non è più nell'elenco: cercalo in "Chi ha cosa".`, 'errore');
+            return;
+        }
+        select.dispatchEvent(new Event('change'));
+    });
     $('btn-consegna-bene').addEventListener('click', () => {
         const id = Number($('bene-id').value);
         if (id) consegnaQuesto(id);
@@ -1985,6 +2110,7 @@ quandoPronto(() => {
             taglia: $('bene-taglia').value.trim() || null,
             unita_misura: $('bene-unita').value.trim() || 'pezzi',
             quantita_totale: Number($('bene-quantita').value || 0),
+            scorta_minima: $('bene-scorta').value || null,
             km: $('bene-km').value || null,
             patente_richiesta: $('bene-patente').value.trim() || null,
             codice_etichetta: $('bene-etichetta').value.trim() || null,
@@ -1993,10 +2119,17 @@ quandoPronto(() => {
         };
 
         try {
-            await fetchApi(id ? `/api/magazzino/beni/${id}` : '/api/magazzino/beni', {
+            const salva = (dati) => fetchApi(id ? `/api/magazzino/beni/${id}` : '/api/magazzino/beni', {
                 method: id ? 'PUT' : 'POST',
-                body: JSON.stringify(corpo)
+                body: JSON.stringify(dati)
             });
+            try {
+                await salva(corpo);
+            } catch (err) {
+                if (!err.body?.matricola_doppia) throw err;
+                if (!confirm(`${err.message} Salvare lo stesso?`)) return;
+                await salva({ ...corpo, matricola_ripetuta: true });
+            }
             chiudiModaleBene();
             await ricaricaBeni();
             disegnaInventario();
@@ -2046,7 +2179,8 @@ quandoPronto(() => {
             b.classList.toggle('scelta', b.dataset.movimento === tipo);
         });
 
-        $('spiega-movimento').textContent = config.spiega;
+        const ritorno = tipo === 'carico' && bene.gestione !== 'quantita';
+        $('spiega-movimento').textContent = ritorno ? 'Torna disponibile in magazzino.' : config.spiega;
         $('etichetta-nota-movimento').textContent = config.nota;
         $('movimento-nota').value = '';
 
@@ -2093,8 +2227,8 @@ quandoPronto(() => {
                 body: JSON.stringify({ bene_id: beneCorrente.id, tipo: movimentoScelto, quantita, note: nota })
             });
             chiudiFormMovimento();
-            await apriSchedaBene(beneCorrente.id);
             await ricaricaBeni();
+            await apriSchedaBene(beneCorrente.id);
             disegnaInventario();
             avvisa('Movimento registrato.', 'fatto');
         } catch (err) {
@@ -2199,6 +2333,8 @@ quandoPronto(() => {
                 if (conf.enabled && haPermesso('volontari.sanitario', 'volontari.anagrafica')) $('sidebar-segreteria').style.display = 'block';
             }
         } catch { /* la barra laterale incompleta non impedisce di lavorare */ }
+        await configMagazzino();
+        applicaModalita();
         await caricaTutto();
         segnalaVerbaliSullaScheda();
 
@@ -2231,10 +2367,7 @@ quandoPronto(() => {
                     await apriSchedaBene(id);
                 } else {
                     const bene = await fetchApi(`/api/magazzino/beni/${id}`);
-                    const dove = bene.disponibile
-                        ? 'in magazzino'
-                        : `presso ${bene.destinatario_nome || 'un detentore non indicato'}`;
-                    avvisa(`${bene.denominazione}${bene.matricola ? ` (${bene.matricola})` : ''} — ${dove}.`, 'avviso',
+                    avvisa(`${bene.denominazione}${bene.matricola ? ` (${bene.matricola})` : ''} — ${dove(bene)}${bene.ubicazione && bene.disponibile ? `, ${bene.ubicazione}` : ''}.`, 'avviso',
                         consegnabile(id) ? { testo: 'Consegna questo', fai: () => consegnaQuesto(id) } : null);
                     $('documenti-qr').hidden = !(await disegnaDocumentiBene(bene.id, $('documenti-qr')));
                 }

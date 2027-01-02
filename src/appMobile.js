@@ -28,9 +28,11 @@ const CATEGORIA_DEL_TIPO = {
     imprevisto: 'emergenza',
     regia_telefona: 'emergenza',
     avviso_sala: 'emergenza',
+    chiamata_chiusa: 'emergenza',
     sos: 'emergenza',
     invito_canale: 'personale',
     allerta_meteo: 'personale',
+    corsi_acqua: 'personale',
     dpi_da_confermare: 'personale',
     scadenza: 'personale',
     segreteria_riepilogo: 'segreteria',
@@ -210,6 +212,7 @@ export function registraRotteApp(app, ctx) {
         const apre = !esterno && haPermesso(req, 'emergenze.apertura');
         if (inSala || (apre && emergenzaAttiva())) elenco.push('emergenza.sala');
         if (!esterno && (apre || inCoc)) elenco.push('squadre');
+        if (!esterno && emergenzaAttiva() && (apre || inSala)) elenco.push('chiamate');
         if (regia) elenco.push('regia');
         if (inSquadra && !inCoc) elenco.push('sos');
         if (esterno) {
@@ -349,6 +352,7 @@ export function registraRotteApp(app, ctx) {
                 servizio: diServizio(req.user),
                 capacita: capacita(req, moduli, squadra.rowCount > 0, squadra.rows[0]?.coc === true && !!emergenza, regia, squadra.rows[0]?.coc === true, inCanali.rowCount > 0),
                 magazzino: configMagazzino ? {
+                    semplice: configMagazzino.modalita === 'semplice',
                     conferma_dpi: !!configMagazzino.conferma_dpi,
                     verbale_consegna: !!configMagazzino.verbale_consegna,
                     verbale_rientro: !!configMagazzino.verbale_rientro,

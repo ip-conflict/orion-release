@@ -36,12 +36,13 @@ Quando ORION è pubblica nel Play Store, qui resta il solo `versione.json`, con
 `canale`:
 
 ```json
-{ "canale": "play", "codice": 10701, "nome": "1.7.1", "minima": 10300, "certificato_sha256": "AB:CD:…" }
+{ "canale": "play", "minima": 10300, "certificato_sha256": "AB:CD:…" }
 ```
 
 Il web manda allo Store al posto di dare l'APK, il vecchio `/app/orion.apk`
 porta alla stessa pagina e il contesto dice all'app `play: true`, senza niente
-da scaricare. Nelle istanze l'APK installato prima diventa
+da scaricare. `codice` e `nome` non si mettono: gli aggiornamenti li annuncia lo
+Store, e l'app proporrebbe una versione che forse non è ancora uscita per tutti. Nelle istanze l'APK installato prima diventa
 `orion-precedente.apk` al primo avvio: tornando a una versione di prima del
 server, la sua immagine rimette il proprio. `minima` non deve mai superare la
 versione già disponibile per tutti nello Store. `certificato_sha256` qui è la

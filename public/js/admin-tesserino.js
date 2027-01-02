@@ -47,6 +47,66 @@
         } catch { return null; }
     }
 
+    // ---- I modelli pronti --------------------------------------------------------
+
+    let versione = 'fronte';
+    const daPronto = (pronto, v) => T.normalizza({ ...pronto[v], testi: modello.testi });
+
+    function prontoInUso() {
+        for (const pronto of MODELLI_TESSERINO) {
+            for (const v of ['fronte', 'fronteRetro']) if (uguali(daPronto(pronto, v), modello)) return { id: pronto.id, v };
+        }
+        return null;
+    }
+
+    // I colori di un modello valgono per la sua disposizione: sulle posizioni di un altro il nome può sparire nello sfondo.
+    function coloriDiPartenza() {
+        const pronto = modello.posizioni && MODELLI_TESSERINO.find(p => ['fronte', 'fronteRetro'].some(v => {
+            const fascia = p[v].posizioni?.fascia_alta;
+            return fascia && uguali(fascia, modello.posizioni.fascia_alta);
+        }));
+        return T.normalizza({ colori: pronto?.fronte.colori }).colori;
+    }
+
+    function usaPronto(pronto) {
+        modello = daPronto(pronto, versione);
+        scelto = null;
+        faccia = 'fronte';
+        $('tz-scelto-extra').dataset.per = '';
+        ridisegna();
+    }
+
+    function disegnaPronti() {
+        const dati = datiAnteprima();
+        $('tz-modelli').replaceChildren(...MODELLI_TESSERINO.map(pronto => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.dataset.modello = pronto.id;
+            for (const d of T.facciate(daPronto(pronto, versione), dati)) {
+                const s = crea('svg', { viewBox: `0 0 ${T.LARGHEZZA} ${T.ALTEZZA}`, 'aria-hidden': 'true' });
+                s.appendChild(T.inSvg(d));
+                b.appendChild(s);
+            }
+            const nome = document.createElement('span');
+            nome.textContent = pronto.nome;
+            b.appendChild(nome);
+            b.addEventListener('click', () => usaPronto(pronto));
+            return b;
+        }));
+        segnaPronto();
+    }
+
+    function segnaPronto() {
+        const uso = prontoInUso();
+        $('tz-modelli-fronte').setAttribute('aria-pressed', String(versione === 'fronte'));
+        $('tz-modelli-retro').setAttribute('aria-pressed', String(versione === 'fronteRetro'));
+        for (const b of $('tz-modelli').children) b.setAttribute('aria-pressed', String(uso?.id === b.dataset.modello && uso.v === versione));
+    }
+
+    for (const [id, v] of [['tz-modelli-fronte', 'fronte'], ['tz-modelli-retro', 'fronteRetro']]) {
+        $(id).addEventListener('click', () => { versione = v; disegnaPronti(); });
+    }
+
     // ---- Il disegno -------------------------------------------------------------
 
     const crea = (nome, attributi = {}) => T.nodo(nome, attributi);
@@ -100,6 +160,7 @@
         aggiornaPannello();
         aggiornaAvvisi();
         aggiornaStato();
+        segnaPronto();
     }
 
     // ---- Spostare e ridimensionare ---------------------------------------------
@@ -375,7 +436,7 @@
 
     function aggiornaStato() {
         $('tz-disposizione').textContent = modello.posizioni
-            ? 'Disposizione personalizzata: gli elementi restano dove li hai messi, anche quando un volontario non ha il QR o il codice fiscale.'
+            ? 'Disposizione fissa: gli elementi restano dove sono, anche quando un volontario non ha il QR o il codice fiscale.'
             : 'Disposizione automatica: si adatta a QR, codice fiscale e nome dell\'ente di ogni volontario.';
         $('tz-automatiche').hidden = !modello.posizioni;
         const retro = T.conRetro(modello);
@@ -394,11 +455,16 @@
         $('tz-salvato').className = modificato ? 'tz-modificato' : 'tz-vuoto';
     }
 
-    $('tz-automatiche').addEventListener('click', () => { modello.posizioni = null; ridisegna(); });
-    $('tz-colori-predefiniti').addEventListener('click', () => { modello.colori = { ...T.COLORI }; ridisegna(); });
+    $('tz-automatiche').addEventListener('click', () => {
+        if (uguali(modello.colori, coloriDiPartenza())) modello.colori = { ...T.COLORI };
+        modello.posizioni = null;
+        ridisegna();
+    });
+    $('tz-colori-predefiniti').addEventListener('click', () => { modello.colori = coloriDiPartenza(); ridisegna(); });
     $('tz-annulla').addEventListener('click', () => { modello = copia(salvato); scelto = null; $('tz-scelto-extra').dataset.per = ''; ridisegna(); });
     $('tz-predefinito').addEventListener('click', () => { modello = T.normalizza(''); scelto = null; $('tz-scelto-extra').dataset.per = ''; ridisegna(); });
     ['tz-con-qr', 'tz-con-cf', 'tz-con-ente', 'tz-griglia'].forEach(id => $(id).addEventListener('change', ridisegna));
+    ['tz-con-qr', 'tz-con-cf', 'tz-con-ente'].forEach(id => $(id).addEventListener('change', disegnaPronti));
 
     $('tz-salva').addEventListener('click', async () => {
         $('tz-salva').disabled = true;
@@ -438,6 +504,8 @@
         $('tz-con-qr').checked = impostazioni.badge_qr_enabled !== 'false';
         $('tz-con-cf').checked = impostazioni.badge_cf_barcode !== 'false';
         $('tz-con-ente').checked = !!enteImpostato;
+        versione = T.conRetro(modello) ? 'fronteRetro' : 'fronte';
+        disegnaPronti();
         ridisegna();
     })();
 })();

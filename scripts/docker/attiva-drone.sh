@@ -107,6 +107,6 @@ fi
 
 docker compose -f "$DIR/compose.yaml" up -d --quiet-pull > /dev/null
 echo "Drone pronto per $NOME: il pilota trasmette su rtmp://$DOMINIO$([ "$RTMP" = 1935 ] || echo ":$RTMP")/drone/<chiave>, o in SRT su srt://$DOMINIO:$SRT?streamid=publish:drone/<chiave>."
-echo "Resta da accenderlo in ORION: Impostazioni › Moduli › Drone. Le chiavi si danno dal centro operativo, con un'emergenza aperta."
-echo "Porte del drone: $RTMP/TCP (RTMP), $WEBRTC/UDP (WebRTC) e $SRT/UDP (SRT), aperte nel firewall; se il server sta dietro un router, inoltratele al server."
+echo "Resta da accenderlo in ORION: Impostazioni › Funzioni sperimentali › Drone. Le chiavi si danno dal centro operativo, con un'emergenza aperta."
+echo "Porte del drone: $RTMP/TCP (RTMP), $WEBRTC/UDP (WebRTC) e $SRT/UDP (SRT), aperte nel firewall; se il server sta dietro un router inoltratele al server, se è in cloud apritele anche nelle regole di rete del fornitore (su AWS il Security Group)."
 [ -z "$PRIMA_RTMP" ] || [ "$PRIMA_RTMP/$PRIMA_WEBRTC/$PRIMA_SRT" = "$RTMP/$WEBRTC/$SRT" ] || echo "Prima erano $PRIMA_RTMP/TCP, $PRIMA_WEBRTC/UDP${PRIMA_SRT:+ e $PRIMA_SRT/UDP}: chiudete quelle cambiate sul router e ridate al pilota l'indirizzo nuovo."

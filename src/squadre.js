@@ -8,6 +8,7 @@ import { pool } from './db.js';
 import { activeEmergency } from './statoEmergenza.js';
 import { notifiche, wss } from './tempoReale.js';
 import { leggiConfigSegreteria } from './configSegreteria.js';
+import { soloChiComponeSquadre } from './permessoSquadre.js';
 
 export async function avvisaSquadra(squadraId, dati) {
     try {
@@ -38,7 +39,7 @@ export async function avvisaEntratiInSquadra(entrati, usciti, squadra, emergenza
             await notifiche.notifica(id, {
                 tipo: 'in_squadra',
                 titolo: `Sei in squadra ${squadra.nome_radio}`,
-                testo: `Emergenza ${emergenza.code}: sei nella squadra ${radio}. Apri ORION per gli interventi${voce ? ' e per accendere Orion Voice' : ''}.`,
+                testo: `Emergenza ${emergenza.code}: sei nella squadra ${radio}. Apri ORION per gli interventi${voce ? ' e per accendere la radio' : ''}.`,
                 riferimento: { tipo: 'squadra', id: squadra.id },
                 chiave: `in_squadra:${emergenza.id}:${squadra.id}:${Date.now()}`,
                 oreValidita: 72
@@ -376,7 +377,7 @@ export function registraRotteSquadre(app) {
         }
     });
 
-    app.post('/api/squadre', nonEsterni, async (req, res) => {
+    app.post('/api/squadre', soloChiComponeSquadre, async (req, res) => {
         const { nome_radio, nome, membri } = req.body; 
 
         if (!nome_radio || !NOMI_RADIO.includes(nome_radio)) { 
@@ -454,7 +455,7 @@ export function registraRotteSquadre(app) {
         }
     });
 
-    app.put('/api/squadre/:id', nonEsterni, async (req, res) => {
+    app.put('/api/squadre/:id', soloChiComponeSquadre, async (req, res) => {
         const { id } = req.params;
         const squadraId = parseInt(id, 10);
         if (isNaN(squadraId)) return res.status(400).json({ message: 'ID Squadra non valido'});
@@ -543,7 +544,7 @@ export function registraRotteSquadre(app) {
         }
     });
 
-    app.put('/api/squadre/:id/caposquadra', nonEsterni, async (req, res) => {
+    app.put('/api/squadre/:id/caposquadra', soloChiComponeSquadre, async (req, res) => {
         const squadraId = parseInt(req.params.id, 10);
         if (isNaN(squadraId)) return res.status(400).json({ message: 'ID Squadra non valido' });
         const username = req.body?.username ? String(req.body.username).trim().toLowerCase() : null;
@@ -580,7 +581,7 @@ export function registraRotteSquadre(app) {
         }
     });
 
-    app.delete('/api/squadre/:id', nonEsterni, async (req, res) => {
+    app.delete('/api/squadre/:id', soloChiComponeSquadre, async (req, res) => {
         const { id } = req.params;
         const squadraId = parseInt(id, 10);
         if (isNaN(squadraId)) return res.status(400).json({ message: 'ID Squadra non valido'});

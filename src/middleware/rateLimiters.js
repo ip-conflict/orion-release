@@ -72,6 +72,19 @@ export const codiceDispositivoLimiter = rateLimit({
     legacyHeaders: false
 });
 
+// Conta solo i codici d'invito che non esistono: una sala che si iscrive insieme sbaglia spesso la password nuova, e non deve fermarsi.
+export const codiceInvitoLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    keyGenerator: (req) => `codice-invito:${ipKeyGenerator(req.ip || '', 64)}`,
+    skip: (req) => req.body?.codice == null,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req, res) => !res.locals.codiceInvitoSbagliato,
+    message: { message: 'Troppi codici sbagliati da questa rete: aspetta un quarto d\'ora e riprova.' },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
 // Ogni richiesta può far partire una mail: un tetto per rete contro chi prova tanti nomi.
 export const recuperoLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,

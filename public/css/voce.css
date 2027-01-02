@@ -131,7 +131,7 @@ body.voce-fissa #pannello-eventi { right: var(--occupa-voce); }
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px 8px 12px;
+    padding: 5px 10px 5px 12px;
     border-bottom: 1px solid var(--border-light-color, var(--border-color));
     border-left: 5px solid var(--colore-canale, var(--border-color));
 }
@@ -141,7 +141,8 @@ body.voce-fissa #pannello-eventi { right: var(--occupa-voce); }
 .voce-canale.nessuno-ascolta { background: var(--warning-soft-bg); }
 .voce-corpo { flex: 1; min-width: 0; }
 .voce-testa { display: flex; align-items: center; gap: 6px; }
-.voce-testa strong { font-size: 0.95rem; }
+.voce-testa strong { font-size: 0.95rem; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voce-testa > :not(strong, .voce-stato) { flex-shrink: 0; }
 .voce-presenze { font-size: 0.72rem; color: var(--text-muted); }
 .voce-cuffia, .voce-chiudi-diretto {
     margin-left: auto;
@@ -153,7 +154,7 @@ body.voce-fissa #pannello-eventi { right: var(--occupa-voce); }
 }
 .voce-chiudi-diretto { margin-left: 0; }
 .voce-cuffia.accesa { color: var(--primary-color); }
-.voce-stato { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.voce-stato { flex: 1; min-width: 0; font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .voce-stato button {
     border: none;
     background: none;
@@ -287,6 +288,8 @@ body.voce-fissa #pannello-eventi { right: var(--occupa-voce); }
 
 .team-status-item { position: relative; }
 .voce-barra { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; opacity: 0.55; }
+.team-status-item:not(.voce-parla-ora) .voce-barra > i { display: none; }
+.voce-barra:not(:has(.voce-da-sentire, .voce-nome-barra)) { margin-left: 0; }
 .team-status-item.voce-parla-ora { box-shadow: 0 0 0 2px var(--success-color); }
 .team-status-item.voce-parla-ora .voce-barra { opacity: 1; color: var(--success-text); }
 .voce-nome-barra { font-size: 0.72rem; font-weight: 700; }
@@ -330,7 +333,7 @@ body.voce-fissa #pannello-eventi { right: var(--occupa-voce); }
 .voce-tessera .voce-onda { position: absolute; bottom: 2px; }
 .voce-tessera .voce-da-sentire { position: absolute; top: -6px; right: -6px; }
 /* La colonna è larga 64px: il minimo di .voce-parla (72px) la farebbe scorrere di lato. */
-.voce-parla-compatto { min-width: 0; width: 44px; padding: 12px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.62rem; letter-spacing: 0.06em; }
+.voce-parla-compatto { position: sticky; bottom: 0; flex-shrink: 0; min-width: 0; width: 44px; padding: 12px 0 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 0.62rem; letter-spacing: 0.06em; }
 .voce-parla-compatto i { font-size: 1.15rem; }
 
 .voce-barra-ascolto { display: flex; align-items: center; gap: 8px; margin-top: 4px; }

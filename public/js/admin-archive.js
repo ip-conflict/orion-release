@@ -1,6 +1,6 @@
 
 let brandingSettings = {
-    association_name: 'Archivio Emergenze'
+    association_name: 'Archivio emergenze'
 };
 
 async function loadAndApplyBranding() {
@@ -65,7 +65,10 @@ quandoPronto(async () => {
     console.log("Pagina Archivio Emergenze caricata.");
     await loadAndApplyBranding();
 
-    const emergencySelect = document.getElementById('closed-emergency-select');
+    const elencoChiuse = document.getElementById('elenco-chiuse');
+    const cercaChiuse = document.getElementById('cerca-chiuse');
+    const schedaEmergenza = document.getElementById('ar-scheda');
+    const zonaElimina = document.getElementById('ar-elimina');
     const emergencyDetailsDisplay = document.getElementById('emergency-details-display');
     const reportsSection = document.getElementById('archived-reports-section');
     const reportsTableBody = document.getElementById('archived-report-list-body');
@@ -82,17 +85,16 @@ quandoPronto(async () => {
     const downloadResocontoLink = document.getElementById('download-resoconto-link');
     const printResocontoLink = document.getElementById('print-resoconto-link');
     const printTuttoLink = document.getElementById('print-tutto-link');
-    const azioniEmergenza = document.getElementById('ar-azioni');
 
     let selectedArchivedEmergency = null;
     let tutteLeChiuse = [];
     let filtro = 'emergenze';
 
 let brandingSettings = {
-    association_name: 'Archivio Emergenze'
+    association_name: 'Archivio emergenze'
 };
 
-    if (!emergencySelect || !reportsTableBody || !reportsSection || !emergencyDetailsDisplay) {
+    if (!elencoChiuse || !reportsTableBody || !reportsSection || !emergencyDetailsDisplay) {
         console.error("Elementi HTML necessari non trovati nella pagina archivio.");
         return;
     }
@@ -109,42 +111,65 @@ let brandingSettings = {
     const formatDate = (dtString) => dtString ? new Date(dtString).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short'}) : 'N/A';
 
     async function loadClosedEmergencies() {
-        selectedArchivedEmergency = null;
-        if (azioniEmergenza) azioniEmergenza.hidden = true;
-        emergencyDetailsDisplay.textContent = '';
-        reportsSection.style.display = 'none';
-        reportsTableBody.innerHTML = '<tr><td colspan="7" style="text-align: center;">Seleziona un\'emergenza.</td></tr>';
+        apriEmergenza(null);
 
         try {
             tutteLeChiuse = await fetchApi('/api/admin/emergencies/closed') || [];
-            riempiScelta();
+            disegnaElenco();
         } catch (error) {
             console.error("Errore caricamento emergenze archiviate:", error);
-             emergencySelect.innerHTML = '<option value="">Errore caricamento</option>';
+            elencoChiuse.replaceChildren(rigaVuota(`Elenco non letto: ${error.message}`));
         }
     }
 
-    function riempiScelta() {
-        const elenco = tutteLeChiuse.filter(e => filtro === 'tutte' || (filtro === 'simulazioni') === !!e.simulazione);
-        const nome = filtro === 'simulazioni' ? 'una simulazione' : "un'emergenza";
-        emergencySelect.innerHTML = '';
-        emergencySelect.appendChild(new Option(elenco.length ? `-- Seleziona ${nome} archiviata --` : (filtro === 'simulazioni' ? 'Nessuna simulazione archiviata.' : 'Nessuna emergenza archiviata trovata.'), ''));
-        for (const em of elenco) {
-            const option = document.createElement('option');
-            option.value = em.id;
-            const endDate = em.end_time ? `Chiusa: ${formatDate(em.end_time)}` : 'Data chiusura non disp.';
-            const segno = em.simulazione ? (em.interrotta_il ? '[SIMULAZIONE INTERROTTA] ' : '[SIMULAZIONE] ') : '';
-            option.textContent = `${segno}${em.code} ${em.name ? '- ' + em.name : ''} (${endDate})`;
-            option.dataset.code = em.code;
-            option.dataset.name = em.name || '';
-            option.dataset.inizio = em.start_time || '';
-            option.dataset.fine = em.end_time || '';
-            option.dataset.simulazione = em.simulazione ? '1' : '';
-            option.dataset.attivita = em.attivita_id || '';
-            option.dataset.interrotta = em.interrotta_da_codice || (em.interrotta_il ? '?' : '');
-            emergencySelect.appendChild(option);
-        }
+    function rigaVuota(testo) {
+        const li = document.createElement('li');
+        li.className = 'ar-vuoto';
+        li.textContent = testo;
+        return li;
     }
+
+    function disegnaElenco() {
+        const delTipo = tutteLeChiuse.filter(e => filtro === 'tutte' || (filtro === 'simulazioni') === !!e.simulazione);
+        cercaChiuse.hidden = tutteLeChiuse.length < 8;
+        const cercato = cercaChiuse.hidden ? '' : cercaChiuse.value.trim().toLowerCase();
+        const elenco = delTipo.filter(e => `${e.code} ${e.name || ''}`.toLowerCase().includes(cercato));
+        if (!elenco.length) {
+            elencoChiuse.replaceChildren(rigaVuota(cercato ? 'Nessun risultato.'
+                : filtro === 'simulazioni' ? 'Nessuna simulazione archiviata.' : 'Nessuna emergenza archiviata.'));
+            return;
+        }
+        elencoChiuse.replaceChildren(...elenco.map(em => {
+            const li = document.createElement('li');
+            const riga = document.createElement('button');
+            riga.type = 'button';
+            riga.className = 'ar-riga';
+            riga.dataset.id = em.id;
+            riga.dataset.code = em.code;
+            const nome = document.createElement('strong');
+            nome.textContent = [em.code, em.name].filter(Boolean).join(' · ');
+            const quando = document.createElement('span');
+            quando.textContent = `${em.simulazione ? (em.interrotta_il ? 'Simulazione interrotta · ' : 'Simulazione · ') : ''}${descriviPeriodo(em.start_time, em.end_time)}`;
+            riga.append(nome, quando);
+            riga.addEventListener('click', () => {
+                apriEmergenza(em);
+                schedaEmergenza.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            });
+            li.append(riga);
+            return li;
+        }));
+        segnaScelta();
+    }
+
+    function segnaScelta() {
+        elencoChiuse.querySelectorAll('.ar-riga').forEach(r => {
+            const scelta = r.dataset.id === String(selectedArchivedEmergency?.id);
+            r.classList.toggle('scelta', scelta);
+            r.setAttribute('aria-pressed', String(scelta));
+        });
+    }
+
+    cercaChiuse.addEventListener('input', disegnaElenco);
     document.querySelectorAll('.ar-filtro [data-filtro]').forEach(b => b.addEventListener('click', () => {
         filtro = b.dataset.filtro;
         document.querySelectorAll('.ar-filtro [data-filtro]').forEach(x => {
@@ -152,9 +177,8 @@ let brandingSettings = {
             x.setAttribute('aria-pressed', String(su));
             x.classList.toggle('button-secondary', !su);
         });
-        emergencySelect.value = '';
-        emergencySelect.dispatchEvent(new Event('change'));
-        riempiScelta();
+        apriEmergenza(null);
+        disegnaElenco();
     }));
 
     // L'audio si scarica solo quando si preme play: ogni ascolto dall'archivio finisce nel registro.
@@ -415,52 +439,32 @@ let brandingSettings = {
              reportsTableBody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: red; padding: 20px;">Errore caricamento: ' + escapeHTML(error.message) + '</td></tr>';
         }
     }
-    emergencySelect.addEventListener('change', (event) => {
-        const selectedValue = event.target.value;
-        const selectedIndex = event.target.selectedIndex;
+    function apriEmergenza(em) {
+        selectedArchivedEmergency = em;
+        segnaScelta();
+        schedaEmergenza.hidden = !em;
+        zonaElimina.hidden = !em;
+        loadArchivedReports(em?.id ?? null);
+        loadArchivedDocuments(em?.id ?? null);
+        caricaVoceArchiviata(em?.id ?? null);
+        caricaRipreseDrone(em?.id ?? null);
+        if (!em) return;
 
-        if (selectedValue && selectedValue !== "") {
-            const selectedOption = event.target.options[selectedIndex];
-            selectedArchivedEmergency = {
-                id: selectedValue,
-                code: selectedOption.dataset.code,
-                name: selectedOption.dataset.name
-            };
-            const sim = selectedOption.dataset.simulazione === '1';
-            const interrotta = selectedOption.dataset.interrotta;
-            emergencyDetailsDisplay.textContent = (sim ? `Simulazione${interrotta ? `, interrotta${interrotta !== '?' ? ` dall'emergenza ${interrotta}` : ''}` : ''}. ` : '')
-                + descriviPeriodo(selectedOption.dataset.inizio, selectedOption.dataset.fine);
-            const copione = document.getElementById('copione-link');
-            if (copione) {
-                copione.hidden = !(sim && selectedOption.dataset.attivita);
-                copione.href = `/copione.html?attivita=${encodeURIComponent(selectedOption.dataset.attivita)}#valutazione`;
-            }
-            console.log("[Select Change] Emergenza selezionata:", selectedArchivedEmergency);
-            loadArchivedReports(selectedArchivedEmergency.id);
-            loadArchivedDocuments(selectedArchivedEmergency.id);
-            caricaVoceArchiviata(selectedArchivedEmergency.id);
-            caricaRipreseDrone(selectedArchivedEmergency.id);
-            // Basta un link: il cookie di sessione viaggia da solo.
-            if (downloadResocontoLink) {
-                downloadResocontoLink.href = `/api/admin/emergencies/${selectedArchivedEmergency.id}/resoconto`;
-                downloadResocontoLink.title = `Il resoconto di ${selectedArchivedEmergency.code} come file di testo, da allegare`;
-            }
-            const csv = document.getElementById('esporta-csv-link');
-            const geo = document.getElementById('esporta-geojson-link');
-            if (csv) csv.href = `/api/admin/emergencies/${encodeURIComponent(selectedArchivedEmergency.id)}/segnalazioni.csv`;
-            if (geo) geo.href = `/api/admin/emergencies/${encodeURIComponent(selectedArchivedEmergency.id)}/mappa.geojson`;
-            if (printResocontoLink) printResocontoLink.href = `/situazione.html?emergenza=${encodeURIComponent(selectedArchivedEmergency.id)}`;
-            if (printTuttoLink) printTuttoLink.href = `/situazione.html?emergenza=${encodeURIComponent(selectedArchivedEmergency.id)}&completo=1`;
-            if (azioniEmergenza) azioniEmergenza.hidden = false;
-        } else {
-            selectedArchivedEmergency = null;
-            loadArchivedReports(null);
-            loadArchivedDocuments(null);
-            caricaVoceArchiviata(null);
-            if (azioniEmergenza) azioniEmergenza.hidden = true;
-            emergencyDetailsDisplay.textContent = '';
-        }
-    });
+        document.getElementById('ar-titolo').textContent = [em.code, em.name].filter(Boolean).join(' · ');
+        const interrotta = em.interrotta_il ? `, interrotta${em.interrotta_da_codice ? ` dall'emergenza ${em.interrotta_da_codice}` : ''}` : '';
+        emergencyDetailsDisplay.textContent = (em.simulazione ? `Simulazione${interrotta}. ` : '') + descriviPeriodo(em.start_time, em.end_time);
+        const copione = document.getElementById('copione-link');
+        copione.hidden = !(em.simulazione && em.attivita_id);
+        copione.href = `/copione.html?attivita=${encodeURIComponent(em.attivita_id || '')}#valutazione`;
+        const id = encodeURIComponent(em.id);
+        // Basta un link: il cookie di sessione viaggia da solo.
+        downloadResocontoLink.href = `/api/admin/emergencies/${id}/resoconto`;
+        downloadResocontoLink.title = `Il resoconto di ${em.code} come file di testo, da allegare`;
+        document.getElementById('esporta-csv-link').href = `/api/admin/emergencies/${id}/segnalazioni.csv`;
+        document.getElementById('esporta-geojson-link').href = `/api/admin/emergencies/${id}/mappa.geojson`;
+        printResocontoLink.href = `/situazione.html?emergenza=${id}`;
+        printTuttoLink.href = `/situazione.html?emergenza=${id}&completo=1`;
+    }
 
     if (deleteSelectedEmergencyBtn) {
          deleteSelectedEmergencyBtn.addEventListener('click', async () => {
@@ -492,8 +496,9 @@ let brandingSettings = {
              } catch (error) {
                   console.error(`Errore durante l'eliminazione dell'emergenza ${emergencyIdToDelete}:`, error);
                   notifica(`Errore eliminazione: ${error.message}`, 'errore');
-                   deleteSelectedEmergencyBtn.disabled = false;
-                   deleteSelectedEmergencyBtn.innerHTML = '<i class="fas fa-trash-can"></i> Elimina Selezionata';
+             } finally {
+                  deleteSelectedEmergencyBtn.disabled = false;
+                  deleteSelectedEmergencyBtn.textContent = 'Elimina per sempre';
              }
          });
          console.log("Listener aggiunto a 'Elimina Emergenza Selezionata' button.");
@@ -508,12 +513,12 @@ let brandingSettings = {
 
          if (deletedId) {
               console.log(`Emergenza ID ${deletedId} eliminata (notifica WS), aggiorno lista emergenze chiuse.`);
-              if (selectedArchivedEmergency && selectedArchivedEmergency.id == deletedId) {
-                   loadArchivedReports(null);
-                   emergencyDetailsDisplay.textContent = '';
-                   if (azioniEmergenza) azioniEmergenza.hidden = true;
+              if (selectedArchivedEmergency?.id == deletedId) {
+                   loadClosedEmergencies();
+              } else {
+                   tutteLeChiuse = tutteLeChiuse.filter(e => e.id != deletedId);
+                   disegnaElenco();
               }
-              loadClosedEmergencies();
          }
     });
 

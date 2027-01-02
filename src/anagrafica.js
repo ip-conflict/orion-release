@@ -1,12 +1,10 @@
 import ExcelJS from 'exceljs';
-import bcrypt from 'bcrypt';
-import crypto from 'crypto';
 import fs from 'fs';
 import logger from './logger.js';
 import path from 'path';
 import { Readable } from 'stream';
-import { domainName } from './config.js';
 import { erroreRichiesta } from './costanti.js';
+import { datiInvito, nuovoInvito } from './inviti.js';
 import { scriviRuoli } from './autenticazione.js';
 import { pool } from './db.js';
 
@@ -288,20 +286,17 @@ export async function importUsersFromExcel(filePath, nomeOriginale) {
             }
 
             try {
-                const attivazione = crypto.randomBytes(32).toString('hex');
-                const impronta = await bcrypt.hash(attivazione, 10);
-                const scade = new Date(Date.now() + 7 * 24 * 3600000);
+                const invito = await nuovoInvito();
                 // Un savepoint per riga: una riga sbagliata non annulla le altre.
                 await client.query('SAVEPOINT riga_import');
                 const inserito = await client.query(
-                    `INSERT INTO users (username, password, role, nome, cognome, email, telefono, codice_fiscale, reset_token, reset_token_expires)
-                     VALUES ($1, NULL, 'volontario', $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-                    [username, valori.nome, valori.cognome, valori.email, valori.telefono, valori.codice_fiscale, impronta, scade]);
+                    `INSERT INTO users (username, password, role, nome, cognome, email, telefono, codice_fiscale, reset_token, reset_token_expires, invito_impronta)
+                     VALUES ($1, NULL, 'volontario', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+                    [username, valori.nome, valori.cognome, valori.email, valori.telefono, valori.codice_fiscale, invito.tokenHash, invito.scade, invito.codiceImpronta]);
                 await scriviRuoli(client, inserito.rows[0].id, ['volontario']);
                 await client.query('RELEASE SAVEPOINT riga_import');
-                const magicLink = `https://${domainName}/reset-password.html?token=${attivazione}&id=${inserito.rows[0].id}`;
                 esito.imported++;
-                esito.importati.push({ riga: numero, username, nome: valori.nome, cognome: valori.cognome, email: valori.email, magicLink });
+                esito.importati.push({ riga: numero, username, nome: valori.nome, cognome: valori.cognome, email: valori.email, ...datiInvito(invito, inserito.rows[0].id) });
             } catch (e) {
                 await client.query('ROLLBACK TO SAVEPOINT riga_import').catch(() => {});
                 logger.error(`Importazione utenti, riga ${numero}:`, e.detail || e.message);

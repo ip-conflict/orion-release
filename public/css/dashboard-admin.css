@@ -315,14 +315,73 @@ body {
     background: var(--surface-color); padding: 30px; border-radius: 12px;
     border: 1px solid var(--border-color); box-shadow: 0 4px 6px var(--shadow-color-light); scroll-margin-top: 16px;
 }
-#settings-form { display: flex; flex-direction: column; gap: 30px; }
+#settings-form { display: contents; }
+.impostazioni-contenuto select { max-width: 100%; }
 .sezione-impostazioni > h2 { margin: 0 0 8px; font-size: 1.35rem; }
 .sezione-spiega { margin: 0 0 22px; color: var(--text-muted); font-size: 0.9rem; }
 .sottotitolo-impostazioni { font-size: 1.1rem; margin: 26px 0 10px; }
 .sezione-esterna { scroll-margin-top: 16px; }
-/* L'ultima è corta: senza altezza non arriva in cima e l'indice resterebbe sulla sezione prima. */
-#sez-sperimentali { min-height: 85vh; }
-.esito-modulo { display: block; margin-top: 8px; font-size: 0.85rem; font-weight: 600; min-height: 1em; }
+.griglia-stato {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+}
+
+/* Ristretto alla griglia: la sala carica questo foglio e chiama .voce-stato la riga di ogni canale radio. */
+.griglia-stato .voce-stato {
+    background: var(--bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 14px 16px;
+}
+
+.griglia-stato .voce-stato .etichetta {
+    display: block;
+    font-size: 0.78rem;
+    text-transform: none;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+}
+
+.griglia-stato .voce-stato .valore {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-color);
+    overflow-wrap: anywhere;
+}
+
+.griglia-stato .voce-stato .valore.allarme { color: var(--danger-text); }
+.griglia-stato .voce-stato .valore.attenzione { color: var(--warning-text); }
+
+.guida-pannello {
+    margin-top: 16px; border: 1px solid var(--border-color); border-radius: 8px;
+    padding: 10px 14px; background: var(--bg-color); font-size: 0.9rem; line-height: 1.55;
+}
+.guida-pannello summary { cursor: pointer; font-weight: 600; color: var(--text-color); }
+.guida-pannello ol { margin: 10px 0 2px; padding-left: 20px; }
+.guida-pannello li { margin-bottom: 6px; }
+.campi-collegamento { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 16px; }
+.campi-collegamento .campo span { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; }
+.campi-collegamento .campo input { width: 100%; box-sizing: border-box; font-size: 0.85rem; color: var(--text-color); }
+#esito-telegram { font-size: 0.85rem; color: var(--text-muted); }
+#esito-telegram.ok { color: var(--success-text); font-weight: 600; }
+#esito-telegram.ko { color: var(--danger-text); font-weight: 600; }
+#comando-telegram { font-size: 0.9rem; margin: 12px 0 0; }
+
+.modulo { padding: 18px 20px; margin-bottom: 14px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-color); }
+.modulo-testata { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.modulo h3 { margin: 0 0 4px; font-size: 1.1rem; color: var(--text-color); }
+.modulo-spiega { margin: 0; font-size: 0.85rem; line-height: 1.5; color: var(--text-muted); font-weight: 400; }
+.modulo > .modulo-spiega { margin-top: 12px; }
+.opzioni-modulo { margin-top: 10px; }
+.opzioni-modulo > summary { cursor: pointer; padding: 4px 0; font-size: 0.9rem; font-weight: 600; color: var(--link-color); }
+.opzioni-modulo[open] > summary { margin-bottom: 12px; }
+.opzioni-modulo > .modulo-spiega { margin: 12px 0; }
+.modulo label.option-card { display: flex; cursor: pointer; background: var(--surface-color); }
+.opzione-testo { display: flex; flex-direction: column; gap: 4px; padding-right: 20px; }
+
+.esito-modulo { display: block; margin-top: 8px; font-size: 0.85rem; font-weight: 600; }
 .esito-modulo.ok { color: var(--success-text); }
 .esito-modulo.errore { color: var(--danger-text); }
 
@@ -344,8 +403,36 @@ body {
         padding: 10px 0; background: var(--bg-color); font-weight: 600;
     }
     .impostazioni-indice-telefono select { flex: 1; }
-    .sezione-impostazioni { padding: 18px; }
+    .sezione-impostazioni, .sezione-esterna > .settings-panel { padding: 18px !important; }
+    .modulo { padding: 14px; }
     .barra-salva { padding: 10px 14px; }
 }
 /* Con overflow-y: auto il contenitore scorre per conto suo e l'indice non resta attaccato. */
 .admin-content:has(.impostazioni-layout) { overflow: visible; }
+
+.corsi-scelta { margin-top: 16px; }
+.corsi-scelta input:not([type="checkbox"]), .corsi-scelta select { box-sizing: border-box; width: 100%; padding: 9px 11px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--surface-color); color: var(--text-color); font: inherit; font-size: 0.9rem; }
+.corsi-scelta label { font-size: 0.85rem; font-weight: 600; color: var(--text-color); }
+.corsi-scelta h4 { margin: 18px 0 4px; font-size: 1rem; color: var(--text-color); }
+.corsi-due { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.corsi-filtri { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 12px; margin-bottom: 10px; }
+.corsi-filtri output { display: block; padding: 9px 0; font-weight: 400; }
+.corsi-elenco { max-height: 420px; overflow-y: auto; }
+.corsi-elenco h4 { margin-top: 12px; }
+.corsi-scelta .corsi-riga { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--border-light-color); font-weight: 400; cursor: pointer; }
+.corsi-scelta .corsi-riga input { flex: none; width: 18px; height: 18px; margin: 0; }
+.corsi-scelta .corsi-nome { flex: 1; min-width: 0; font-size: 0.92rem; font-weight: 400; }
+.corsi-scelta .corsi-riga:has(:checked) .corsi-nome { font-weight: 700; }
+.corsi-tenue { color: var(--text-muted); font-size: 0.82rem; white-space: nowrap; }
+.corsi-altre { margin-top: 8px; padding: 4px; border: 0; background: transparent; color: var(--link-color); font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+.corsi-mappa { height: 440px; margin-bottom: 8px; border: 1px solid var(--border-color); border-radius: 10px; z-index: 0; }
+.corsi-stazione { margin: 10px 0; padding: 10px 14px 14px; border: 1px solid var(--border-color); border-radius: 10px; }
+.corsi-stazione legend { padding: 0 6px; font-weight: 700; color: var(--text-color); }
+.corsi-campi { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 0.8fr)) repeat(2, minmax(0, 1.2fr)); gap: 12px; align-items: end; }
+.corsi-stazione .modulo-spiega { margin-top: 8px; }
+@media (max-width: 1100px) {
+    .corsi-due { grid-template-columns: minmax(0, 1fr); }
+    .corsi-campi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .corsi-largo { grid-column: 1 / -1; }
+    .corsi-mappa { height: 300px; }
+}

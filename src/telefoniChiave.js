@@ -9,11 +9,12 @@ import { COSTO_BCRYPT, chiudiSessioni, emettiSessione, permessiDellaPersona } fr
 import { tokenAvvisiDa, utenteDaTokenAvvisi } from './avvisi.js';
 import { pool } from './db.js';
 import { sendEmailUtility } from './email.js';
+import { improntaCodiceInvito } from './inviti.js';
 import { testiInVigore } from './informativa.js';
 import {
     SFIDA_CADUTA, accessoVerificato, chiudiSfida, leggiUtente, mfaObbligatoria, nuoviCodiciRiserva, sfidaCaduta, sfidaValida, troppiTentativi
 } from './mfa.js';
-import { apiLimiter, passwordLimiter } from './middleware/rateLimiters.js';
+import { apiLimiter, codiceInvitoLimiter, passwordLimiter } from './middleware/rateLimiters.js';
 import { controllaPassword } from './password.js';
 import { confermaPassword } from './passwordDiConferma.js';
 import { versioneInformativa } from './statoInformativa.js';
@@ -141,18 +142,32 @@ function scelteCon(numero) {
     return scelte;
 }
 
-async function utenteDelLink(id, token) {
-    if (typeof token !== 'string' || !token || token.length > 200 || !Number.isInteger(Number(id))) return null;
+const LINK_NON_VALIDO = 'Il link è scaduto o è già stato usato: chiedi a chi ti ha iscritto di mandartene uno nuovo.';
+const CODICE_NON_VALIDO = 'Il codice non è giusto, è scaduto o è già stato usato. Controllalo, oppure chiedi un invito nuovo a chi ti ha iscritto.';
+
+async function utenteInvitato(colonna, valore) {
     const r = await pool.query(
         `SELECT id, username, nome, cognome, email, role, reset_token, reset_token_expires, mfa_attiva,
                 COALESCE(is_active, true) AS is_active, temporaneo,
                 ARRAY(SELECT ruolo::text FROM utenti_ruoli WHERE user_id = users.id) AS ruoli
-           FROM users WHERE id = $1 AND eliminato_il IS NULL`, [Number(id)]);
+           FROM users WHERE ${colonna} = $1 AND eliminato_il IS NULL`, [valore]);
     const u = r.rows[0];
     if (!u || !u.reset_token || !u.reset_token_expires || new Date() > new Date(u.reset_token_expires)) return null;
-    if (!await bcrypt.compare(token, u.reset_token)) return null;
     if (!u.ruoli?.length) u.ruoli = [u.role];
     return u;
+}
+
+async function utenteDelLink(id, token) {
+    if (typeof token !== 'string' || !token || token.length > 200 || !Number.isInteger(Number(id))) return null;
+    const u = await utenteInvitato('id', Number(id));
+    return u && await bcrypt.compare(token, u.reset_token) ? u : null;
+}
+
+async function utenteDelCodice(codice, res) {
+    const impronta = improntaCodiceInvito(codice);
+    const u = impronta && await utenteInvitato('invito_impronta', impronta);
+    res.locals.codiceInvitoSbagliato = !u;
+    return u || null;
 }
 
 async function associazione() {
@@ -169,31 +184,48 @@ async function apkPresente(cartellaApk) {
 }
 
 export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) {
+    async function datiAttivazione(u) {
+        const obbligatoria = mfaObbligatoria(u.ruoli, await permessiDellaPersona(u.id, u.ruoli));
+        return {
+            nome: u.nome, cognome: u.cognome, username: u.username,
+            associazione: await associazione(),
+            verifica: u.mfa_attiva ? 'attiva' : obbligatoria ? 'obbligatoria' : 'facoltativa',
+            condizioni: versioneInformativa,
+            app: await apkPresente(cartellaApk)
+        };
+    }
+
     app.get('/api/attivazione', passwordLimiter, async (req, res) => {
         try {
             const u = await utenteDelLink(req.query.id, req.query.token);
-            if (!u) return res.status(400).json({ message: 'Il link è scaduto o è già stato usato: chiedi a chi ti ha iscritto di mandartene uno nuovo.' });
-            const obbligatoria = mfaObbligatoria(u.ruoli, await permessiDellaPersona(u.id, u.ruoli));
-            res.json({
-                nome: u.nome, cognome: u.cognome, username: u.username,
-                associazione: await associazione(),
-                verifica: u.mfa_attiva ? 'attiva' : obbligatoria ? 'obbligatoria' : 'facoltativa',
-                condizioni: versioneInformativa,
-                app: await apkPresente(cartellaApk)
-            });
+            if (!u) return res.status(400).json({ message: LINK_NON_VALIDO });
+            res.json(await datiAttivazione(u));
         } catch (e) {
             logger.error('[Attivazione] Errore lettura del link:', e);
             res.status(500).json({ message: 'Errore interno del server.' });
         }
     });
 
+    // POST e non GET: il codice nell'indirizzo resterebbe nei registri di chi sta davanti al server.
+    app.post('/api/attivazione/codice', codiceInvitoLimiter, async (req, res) => {
+        try {
+            const u = await utenteDelCodice(req.body?.codice, res);
+            if (!u) return res.status(400).json({ message: CODICE_NON_VALIDO });
+            res.json(await datiAttivazione(u));
+        } catch (e) {
+            logger.error('[Attivazione] Errore lettura del codice:', e);
+            res.status(500).json({ message: 'Errore interno del server.' });
+        }
+    });
+
     // Un link di ripristino non collega un telefono a chi ha già la verifica: varrebbe
     // a scavalcarla con la sola email.
-    app.post('/api/attivazione', passwordLimiter, async (req, res) => {
-        const { id, token, password, condizioni, telefono } = req.body || {};
+    app.post('/api/attivazione', passwordLimiter, codiceInvitoLimiter, async (req, res) => {
+        const { id, token, codice, password, condizioni, telefono } = req.body || {};
         try {
-            const u = await utenteDelLink(id, token);
-            if (!u) return res.status(400).json({ message: 'Il link è scaduto o è già stato usato: chiedi a chi ti ha iscritto di mandartene uno nuovo.' });
+            const conCodice = codice != null;
+            const u = conCodice ? await utenteDelCodice(codice, res) : await utenteDelLink(id, token);
+            if (!u) return res.status(400).json({ message: conCodice ? CODICE_NON_VALIDO : LINK_NON_VALIDO });
             if (!u.is_active || u.temporaneo) return res.status(403).json({ message: 'Questo account non si può attivare. Chiedi alla segreteria.' });
             const problema = controllaPassword(password, u);
             if (problema) return res.status(400).json({ message: problema, campo: 'password' });
@@ -210,10 +242,10 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
             req.user = { id: u.id, username: u.username };
             const esito = await inTransazione(async (client) => {
                 const r = await client.query(
-                    `UPDATE users SET password = $2, reset_token = NULL, reset_token_expires = NULL,
+                    `UPDATE users SET password = $2, reset_token = NULL, reset_token_expires = NULL, invito_impronta = NULL,
                             presa_visione_versione = $3, presa_visione_il = NOW()
                       WHERE id = $1 AND reset_token = $4`, [u.id, hash, versioneInformativa, u.reset_token]);
-                if (!r.rowCount) return { errore: 'Il link è già stato usato.' };
+                if (!r.rowCount) return { errore: "L'invito è già stato usato." };
                 await client.query(
                     `INSERT INTO prese_visione (user_id, persona, versione, impronta_testi, canale) VALUES ($1, $2, $3, $4, 'app')`,
                     [u.id, `${[u.nome, u.cognome].filter(Boolean).join(' ') || u.username} (${u.username})`, versioneInformativa, impronta]);
@@ -221,7 +253,7 @@ export function registraRotteTelefoniPubbliche(app, { notifiche, cartellaApk }) 
                 return conTelefono ? collegaTelefono(client, u, telefono) : {};
             });
             if (esito.errore) return res.status(400).json({ message: esito.errore, campo: conTelefono ? 'telefono' : undefined });
-            registraAudit(req, 'utente.attivato', { tipo: 'utente', id: u.id, dettagli: { canale: 'app', telefono: !!esito.id } });
+            registraAudit(req, 'utente.attivato', { tipo: 'utente', id: u.id, dettagli: { canale: 'app', con: conCodice ? 'codice' : 'link', telefono: !!esito.id } });
             registraAudit(req, 'condizioni.accettate', { tipo: 'utente', id: u.id, dettagli: { versione: versioneInformativa, canale: 'app' } });
             if (esito.id) {
                 registraAudit(req, 'mfa.telefono_collegato', { tipo: 'utente', id: u.id, dettagli: { telefono: esito.id, attivazione: true } });

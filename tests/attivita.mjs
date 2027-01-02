@@ -154,6 +154,39 @@ try {
     verifica('il secondo trova i posti esauriti -> 409', pieno.stato === 409 && pieno.corpo?.posti_esauriti === true, pieno);
     verifica('ma può dire di no', (await chiama(`/api/attivita/${idServizio}/risposta`, { method: 'POST', token: b.token, body: { risposta: 'no' } })).stato === 200);
 
+    const evento = (token, id) => fetch(`${BASE}/api/attivita/${id}/evento.ics`, { headers: { Authorization: `Bearer ${token}` } });
+    const avvisoDi = async (persona, tipoAvviso, id) => {
+        for (let i = 0; i < 20; i++) {
+            await attesa(150);
+            const n = ((await chiama('/api/notifiche', { token: persona.token })).corpo?.notifiche || []).find(x => x.tipo === tipoAvviso && x.riferimento_id === id);
+            if (n) return n;
+        }
+        return null;
+    };
+    const ricorda = (n) => /calendario del telefono/.test(JSON.stringify(n));
+    const perCalendario = { titolo: `Prova; pompe, è già ${'à'.repeat(60)} ${suffisso}`, luogo: 'Sede, via Roma', descrizione: 'Codice cancello 1234', inizio: fra(130), fine: fra(132), convocazione: 'tutti', avviso_app: true };
+    const daSegnare = (await crea(org.token, perCalendario)).corpo;
+    verifica('evento per il calendario: a chi non ha risposto -> 409', (await evento(a.token, daSegnare.id)).status === 409);
+    await chiama(`/api/attivita/${daSegnare.id}/risposta`, { method: 'POST', token: a.token, body: { risposta: 'si' } });
+    const file = await evento(a.token, daSegnare.id);
+    const ics = await file.text();
+    const disteso = ics.replace(/\r\n /g, '');
+    verifica('a chi ha detto sì arriva un text/calendar', file.status === 200 && file.headers.get('content-type')?.startsWith('text/calendar'), file.status);
+    verifica('titolo e luogo protetti, orario in UTC', disteso.includes('SUMMARY:Prova\\; pompe\\, è già') && disteso.includes('LOCATION:Sede\\, via Roma')
+        && disteso.includes(`DTSTART:${perCalendario.inizio.replace(/[-:]|\.\d{3}/g, '')}`), disteso);
+    verifica('righe entro 75 byte', ics.split('\r\n').every(r => Buffer.byteLength(r) <= 75));
+    verifica('la descrizione non esce da ORION', !disteso.includes('cancello'));
+    verifica('chi la conduce la può aggiungere', (await evento(org.token, daSegnare.id)).status === 200);
+    verifica('senza accesso -> niente evento', [401, 403].includes((await fetch(`${BASE}/api/attivita/${daSegnare.id}/evento.ics`)).status));
+    const soloPerA = (await crea(org.token, { titolo: `Riservata ${suffisso}`, inizio: fra(130), fine: fra(132), convocazione: 'scelti', persone: [a.id], avviso_app: false })).corpo;
+    verifica('chi non è convocato non la trova -> 404', (await evento(b.token, soloPerA.id)).status === 404);
+    await chiama(`/api/attivita/${daSegnare.id}`, { method: 'PUT', token: org.token, body: { ...perCalendario, inizio: fra(140), fine: fra(142), avvisa: true } });
+    const cambioA = await avvisoDi(a, 'attivita_cambiata', daSegnare.id), cambioB = await avvisoDi(b, 'attivita_cambiata', daSegnare.id);
+    verifica('spostata: chi aveva detto sì legge il promemoria, gli altri no', cambioA && ricorda(cambioA) && cambioB && !ricorda(cambioB), { cambioA, cambioB });
+    verifica('eliminata', (await chiama(`/api/attivita/${daSegnare.id}`, { method: 'DELETE', token: org.token })).stato === 200);
+    const toltaA = await avvisoDi(a, 'attivita_annullata', daSegnare.id), toltaB = await avvisoDi(b, 'attivita_annullata', daSegnare.id);
+    verifica("eliminare un'attività in programma avvisa tutti, col promemoria a chi c'era", toltaA && ricorda(toltaA) && toltaB && !ricorda(toltaB), { toltaA, toltaB });
+
     const annullata = await chiama(`/api/attivita/${idServizio}/annulla`, { method: 'POST', token: org.token, body: { motivo: 'gara rinviata' } });
     verifica('annullata', annullata.corpo?.stato === 'annullata' && annullata.corpo?.motivo_annullamento === 'gara rinviata', annullata);
     verifica('e non si risponde più -> 409', (await chiama(`/api/attivita/${idServizio}/risposta`, { method: 'POST', token: a.token, body: { risposta: 'si' } })).stato === 409);

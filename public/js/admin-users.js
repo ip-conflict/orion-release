@@ -366,6 +366,32 @@ quandoPronto(async () => {
         return b;
     }
 
+    let schedaAperta = null;
+    const telefono = window.matchMedia('(max-width: 700px)');
+    function preparaSchedaTelefono(tr, user, riassunto) {
+        const prima = tr.cells[0];
+        const righe = document.createElement('span');
+        righe.className = 'gu-riassunto';
+        righe.textContent = riassunto;
+        const apri = document.createElement('button');
+        apri.type = 'button';
+        apri.className = 'gu-apri';
+        apri.innerHTML = '<i class="fas fa-chevron-down" aria-hidden="true"></i>';
+        apri.setAttribute('aria-label', `Dati e azioni di ${user.username}`);
+        prima.append(righe, apri);
+        const mostra = (si) => {
+            tr.classList.toggle('aperta', si);
+            apri.setAttribute('aria-expanded', String(si));
+        };
+        mostra(schedaAperta === user.id);
+        prima.addEventListener('click', () => {
+            if (!telefono.matches) return;
+            const si = !tr.classList.contains('aperta');
+            schedaAperta = si ? user.id : null;
+            mostra(si);
+        });
+    }
+
     function rigaUtente(user) {
         const currentAdminId = parseInt(localStorage.getItem('userId'), 10);
         const isMe = user.id === currentAdminId;
@@ -406,6 +432,11 @@ quandoPronto(async () => {
                 <td>${escapeHTML(ruoliTesto(user))}${(user.permessi_in_piu || []).length ? `<span class="gu-permessi-extra" title="${escapeHTML(`Permessi in più: ${user.permessi_in_piu.length}`)}">+${user.permessi_in_piu.length}</span>` : ''}</td>
                 <td style="text-align: center;">${stato}</td>${date}`;
         }
+
+        preparaSchedaTelefono(tr, user, [
+            gruppo === 'esterni' ? [temporaneo ? 'Temporaneo' : 'Permanente', user.ente].filter(Boolean).join(', ') : ruoliTesto(user),
+            temporaneo ? (user.is_active && user.emergenza_aperta ? '' : 'finito') : (user.is_active ? '' : 'sospeso')
+        ].filter(Boolean).join(' · '));
 
         const actionTd = document.createElement('td');
         actionTd.className = 'action-buttons';
@@ -498,7 +529,7 @@ quandoPronto(async () => {
                 notifica(`Reset effettuato.\nUn'email con il link di ripristino è stata inviata a ${username}.`, 'successo');
             } else {
                 avvisoEmail('Reset effettuato', result);
-                showCredentialsModal(username, result.magicLink, true);
+                showCredentialsModal(username, result, true);
             }
 
         } catch (error) {
@@ -585,7 +616,7 @@ quandoPronto(async () => {
                 notifica(`Utente ${newUser.username} creato.\nEmail con il link di attivazione inviata con successo.`, 'successo');
             } else {
                 avvisoEmail('Utente creato', newUser);
-                showCredentialsModal(newUser.username, newUser.magicLink, false, `${userData.nome} ${userData.cognome}`);
+                showCredentialsModal(newUser.username, newUser, false, `${userData.nome} ${userData.cognome}`);
             }
         } catch (error) { notifica(`Errore: ${error.message}`, 'errore'); } 
         finally { if(submitButton) { submitButton.disabled = false; submitButton.textContent = "Aggiungi Utente"; } }
@@ -706,13 +737,13 @@ quandoPronto(async () => {
                     const copia = document.createElement('button');
                     copia.type = 'button';
                     copia.className = 'button-style button-secondary';
-                    copia.textContent = 'Copia il link';
+                    copia.textContent = "Copia l'invito";
                     copia.addEventListener('click', async () => {
                         try {
-                            await navigator.clipboard.writeText(u.magicLink);
+                            await navigator.clipboard.writeText(testoInvito(u.username, u));
                             copia.textContent = 'Copiato';
                         } catch {
-                            notifica(u.magicLink, 'info', 20000);
+                            notifica(testoInvito(u.username, u), 'info', 20000);
                         }
                     });
                     cella.appendChild(copia);
@@ -727,7 +758,7 @@ quandoPronto(async () => {
                 stampa.textContent = `Stampa i fogli di attivazione (${daConsegnare.length})`;
                 stampa.title = 'Un foglio per persona, con il QR da inquadrare per scegliere la password';
                 stampa.addEventListener('click', () => stampaFogliAttivazione(
-                    daConsegnare.map(u => ({ nome: u.nome, cognome: u.cognome, username: u.username, link: u.magicLink })),
+                    daConsegnare.map(u => ({ nome: u.nome, cognome: u.cognome, username: u.username, link: u.magicLink, codice: u.codiceInvito, indirizzo: u.indirizzo })),
                     { associazione: brandingSettings.association_name }));
                 parti.push(stampa);
             }
@@ -754,8 +785,19 @@ quandoPronto(async () => {
         if (foglioAperto) stampaFogliAttivazione([foglioAperto], { associazione: brandingSettings.association_name });
     });
 
-    function showCredentialsModal(username, magicLink, isReset = false, nomeCompleto = '') {
-        foglioAperto = magicLink ? { nome: nomeCompleto, cognome: '', username, link: magicLink } : null;
+    function testoInvito(username, { magicLink, codiceInvito, indirizzo }) {
+        return `ORION, nome utente: ${username}\nLink per scegliere la password (vale 7 giorni): ${magicLink}`
+            + (codiceInvito ? `\nDall'app Orion Mobile, con «È la prima volta?»: indirizzo ${indirizzo}, codice ${codiceInvito}` : '');
+    }
+
+    let invitoAperto = null;
+    function showCredentialsModal(username, invito, isReset = false, nomeCompleto = '') {
+        const { magicLink, codiceInvito, indirizzo } = invito;
+        invitoAperto = magicLink ? testoInvito(username, invito) : null;
+        foglioAperto = magicLink ? { nome: nomeCompleto, cognome: '', username, link: magicLink, codice: codiceInvito, indirizzo } : null;
+        document.getElementById('new-user-codice-box').hidden = !codiceInvito;
+        document.getElementById('new-user-codice').textContent = codiceInvito || '';
+        document.getElementById('new-user-indirizzo').textContent = indirizzo || '';
         const stampa = document.getElementById('stampa-credentials-btn');
         if (stampa) stampa.hidden = !magicLink;
         document.getElementById('new-user-username').textContent = username;
@@ -807,11 +849,7 @@ quandoPronto(async () => {
 
     if (copyCredBtn) {
         copyCredBtn.addEventListener('click', () => {
-            const user = document.getElementById('new-user-username').textContent;
-            const pass = document.getElementById('new-user-password').textContent;
-            const textToCopy = `Username: ${user}\nLink per scegliere la password (vale 7 giorni): ${pass}`;
-            
-            navigator.clipboard.writeText(textToCopy).then(() => {
+            navigator.clipboard.writeText(invitoAperto || '').then(() => {
                 const originalHtml = copyCredBtn.innerHTML;
                 copyCredBtn.innerHTML = '<i class="fas fa-check"></i> Copiato!';
                 copyCredBtn.style.backgroundColor = '#1e7e34';

@@ -763,7 +763,7 @@ function rigaCanale(c) {
         style: `--colore-canale: ${colore(c.nome)}`
     });
     const stato2 = parla
-        ? el('span', { class: 'voce-chi-parla' }, el('span', { class: 'voce-onda', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')), ` ${parla.nome}${parla.squadra && c.tipo !== 'squadra' ? ` (${parla.squadra})` : ''}`)
+        ? el('span', { class: 'voce-chi-parla', title: parla.nome }, el('span', { class: 'voce-onda', 'aria-hidden': 'true' }, el('i'), el('i'), el('i')), ` ${parla.nome}${parla.squadra && c.tipo !== 'squadra' ? ` (${parla.squadra})` : ''}`)
         : inAscolto ? el('span', { class: 'voce-chi-parla' }, icona('volume-high'), ` ${motore.attuale.meta.autore?.nome || ''}`)
         : inCoda ? el('button', { type: 'button', class: 'voce-in-attesa', title: 'Ascolta subito', onclick: () => motore.subito(inCoda.id) }, `in attesa, ${Math.round((Date.now() - inCoda.arrivatoIl) / 1000)} s`)
         : ultimo ? el('button', { type: 'button', class: 'voce-ultimo', title: titoloAscolto(ultimo), onclick: () => riascolta(ultimo) }, iconaAscolto(ultimo), ` ${ora(ultimo.registrato_il)} · ${secondi(ultimo.durata_ms)} · ${ultimo.autore?.nome || ''}`)
@@ -771,13 +771,13 @@ function rigaCanale(c) {
     riga.append(
         el('div', { class: 'voce-corpo' },
             el('div', { class: 'voce-testa' },
-                el('strong', { testo: c.nome }),
+                el('strong', { testo: c.nome, title: c.nome }),
                 daSentire ? el('span', { class: 'voce-da-sentire', title: 'Messaggi che nessuna postazione ha ascoltato', testo: String(daSentire) }) : null,
-                presenzaCanale(c),
+                parla ? null : presenzaCanale(c),
+                el('span', { class: 'voce-stato' }, stato2),
                 el('button', { type: 'button', class: `voce-cuffia${cuffia ? ' accesa' : ''}`, 'aria-pressed': String(cuffia), title: cuffia ? 'Questa postazione ascolta il canale: clic per smettere' : 'Questa postazione non ascolta il canale: clic per ascoltarlo',
                     onclick: () => { cuffia ? cuffieSpente.add(c.id) : cuffieSpente.delete(c.id); scrivi(CHIAVE_CUFFIE, [...cuffieSpente]); mandaCuffie(); disegna(); } }, icona(cuffia ? 'headphones' : 'headphones-simple')),
                 c.tipo === 'diretto' && stato.utente?.sala ? el('button', { type: 'button', class: 'voce-chiudi-diretto', title: 'Chiudi il canale diretto', onclick: () => chiudiDiretto(c.id) }, icona('xmark')) : null),
-            el('div', { class: 'voce-stato' }, stato2),
             nessunaPostazione ? el('div', { class: 'voce-nessuno', testo: `Nessuna postazione ascolta ${c.nome}` }) : null),
         c.parla ? tastoParla(c.id, 'PARLA') : null);
     return riga;
@@ -804,10 +804,17 @@ function scheletroPannello(contenuto) {
     stato.versioneDisegnata = -1;
 }
 
+// Sul telefono il pannello aperto copre quasi tutta la mappa: lì a ogni apertura parte ripiegato.
+const telefono = window.matchMedia('(max-width: 760px)');
+let ripiegatoSulTelefono = true;
+const eRipiegato = () => (telefono.matches ? ripiegatoSulTelefono : leggi(CHIAVE_RIPIEGATO, false) === true);
+telefono.addEventListener('change', () => disegna());
+
 // Ripiegato il pannello lascia la mappa alla sala: per ogni canale la sigla, chi parla e i messaggi da
 // sentire, più il PARLA del canale generale. La voce e il tasto della tastiera funzionano come prima.
 function ripiega(si) {
-    scrivi(CHIAVE_RIPIEGATO, si);
+    if (telefono.matches) ripiegatoSulTelefono = si;
+    else scrivi(CHIAVE_RIPIEGATO, si);
     disegna();
     setTimeout(() => window.mappaCentroOperativo?.invalidateSize?.(), 50);
 }
@@ -852,7 +859,7 @@ function disegnaPannello() {
     fasciaAttiva.hidden = motore.attivo;
     if (!stato.aperto) return;
     if (!contenuto.dataset.pronto) scheletroPannello(contenuto);
-    const ripiegato = leggi(CHIAVE_RIPIEGATO, false) === true;
+    const ripiegato = eRipiegato();
     contenuto.classList.toggle('ripiegato', ripiegato);
     document.body.classList.toggle('voce-ripiegata', ripiegato);
     if (ripiegato) {

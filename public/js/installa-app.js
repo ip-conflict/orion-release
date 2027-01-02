@@ -16,7 +16,7 @@
         passi.push(ultimo === 'codice'
             ? "Torna in questa pagina e tocca «Apri nell'app»: entri senza password."
             : ultimo === 'attiva'
-                ? "Torna in questa pagina e tocca «Continua nell'app»."
+                ? "Torna in questa pagina e tocca «Continua nell'app». Oppure apri l'app, tocca «È la prima volta?» e scrivi il codice dell'invito."
                 : ultimo === 'indirizzo'
                     ? "Torna in questa pagina e tocca «Apri in Orion Mobile»: l'indirizzo si scrive da solo, poi accedi con il tuo nome utente e la tua password."
                     : `Apri Orion Mobile, scrivi l'indirizzo del server, ${server}, e accedi con il tuo nome utente e la tua password.`);
@@ -33,7 +33,10 @@
     function pulsanteInstallaApp(canale, classe, testoApk) {
         const a = document.createElement('a');
         a.className = classe;
-        a.href = canale.scarica;
+        // Lo Store ripassa l'indirizzo all'app appena installata. Mai un codice o un token: passa da Google.
+        a.href = canale.play
+            ? `${canale.scarica}&referrer=${encodeURIComponent(`orion=${encodeURIComponent(window.location.host)}`)}`
+            : canale.scarica;
         a.rel = 'noreferrer';
         if (!canale.play) a.setAttribute('download', 'orion.apk');
         a.textContent = canale.play ? 'Apri il Play Store' : testoApk;

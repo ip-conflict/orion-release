@@ -44,6 +44,14 @@ async function maxDirette() {
     const r = await pool.query("SELECT setting_value FROM branding_settings WHERE setting_key = 'drone_max_dirette'");
     return parseInt(r.rows[0]?.setting_value, 10) || DRONE_MAX_DIRETTE_DI_SERIE;
 }
+// Un volo registra da 2 a 6 GB l'ora sullo stesso disco del database: sotto il minimo si rinuncia alle riprese, non a ORION.
+const SPAZIO_MINIMO = (Number(process.env.ORION_DRONE_SPAZIO_MINIMO_MB) || 1024) * 1048576;
+const SPAZIO_DA_DIRE = Math.max(5 * 1073741824, SPAZIO_MINIMO * 2);
+async function spazioLibero() {
+    const liberi = await Promise.all([RADICE_DATI, impostazione().registrazioni].map(c => fs.promises.statfs(c).then(s => s.bavail * s.bsize).catch(() => Infinity)));
+    return Math.min(...liberi);
+}
+
 // Il pilota respinto vede solo "connessione fallita": la sala deve sapere perché.
 let ultimoRespinto = null;
 // Una chiave che non vale non porta a nessun drone: si ricorda l'ultima, per dire alla sala che la rete funziona.
@@ -247,16 +255,39 @@ async function pilotiInOnda() {
         if (!r.ok) continue; // SRT spento
         for (const c of (await r.json())?.items || []) {
             const m = PERCORSO.exec(c.path || '');
-            if (m && c.state === 'publish') piloti.push({ tipo, id: c.id, chiave: m[1] });
+            if (m && c.state === 'publish') piloti.push({ tipo, id: c.id, chiave: m[1], ricevuti: c.bytesReceived ?? c.inboundBytes });
         }
     }
     return piloti;
 }
 
+const stacca = (p) => chiamaMediaMtx(`/v3/${p.tipo}/kick/${encodeURIComponent(p.id)}`, { method: 'POST' });
+
+// Persa la rete, il radiocomando si ricollega ma MediaMTX tiene il collegamento morto per dieci secondi. Si stacca solo
+// se non riceve più un byte: chi trasmette davvero non si può buttare fuori, nemmeno con la chiave in mano.
+const FERMO_MS = 1500;
+const inControllo = new Set();
+async function staccaSeFermo(prima, nome) {
+    if (prima.ricevuti === undefined || inControllo.has(prima.id)) return;
+    inControllo.add(prima.id);
+    try {
+        await new Promise(r => setTimeout(r, FERMO_MS));
+        const dopo = (await pilotiInOnda()).find(p => p.id === prima.id && p.tipo === prima.tipo);
+        if (!dopo || dopo.ricevuti !== prima.ricevuti) return;
+        await stacca(dopo);
+        logger.warn(`[Drone] ${nome}: staccato un collegamento fermo, il pilota si sta ricollegando.`);
+        registraAudit(null, 'drone.collegamento_fermo_staccato', { tipo: 'emergenza', id: activeEmergency?.id ?? null, dettagli: { drone: nome } });
+    } catch (e) {
+        logger.warn(`[Drone] Collegamento fermo non controllato: ${e.message}`);
+    } finally {
+        inControllo.delete(prima.id);
+    }
+}
+
 async function chiudiDiretta(chiave) {
     try {
         for (const p of await pilotiInOnda()) {
-            if (p.chiave === chiave) await chiamaMediaMtx(`/v3/${p.tipo}/kick/${encodeURIComponent(p.id)}`, { method: 'POST' });
+            if (p.chiave === chiave) await stacca(p);
         }
     } catch (e) {
         logger.warn(`[Drone] Diretta non interrotta: ${e.message}`);
@@ -279,11 +310,12 @@ export async function eliminaRegistrazioniDrone(emergencyId) {
 // Un file è finito quando MediaMTX non ci scrive più da un po': la diretta in corso aggiorna il suo ogni secondo.
 export async function raccogliRegistrazioni() {
     if (!droneConfigurato()) return 0;
-    if (!cifraturaPronta()) return 0;
+    const pieno = await spazioLibero() < SPAZIO_MINIMO;
+    if (!cifraturaPronta() && !pieno) return 0;
     const { registrazioni } = impostazione();
     let raccolte = 0;
     // In drone/ registrava MediaMTX prima di drone-converti.sh: un'istanza non ancora riattivata scrive ancora lì.
-    for (const sotto of ['sala', 'drone']) raccolte += await raccogliDa(path.join(registrazioni, sotto));
+    for (const sotto of ['sala', 'drone']) raccolte += await raccogliDa(path.join(registrazioni, sotto), pieno);
     if (raccolte) avvisaClienti('reload_drone');
     return raccolte;
 }
@@ -304,7 +336,7 @@ async function scarta(origine, info, motivo, drone) {
     registraAudit(null, 'drone.registrazione_scartata', { dettagli: { file: path.basename(origine), motivo, drone, byte: info.size } });
 }
 
-async function raccogliDa(radice) {
+async function raccogliDa(radice, pieno) {
     const { riposoMs } = impostazione();
     let cartelle;
     try { cartelle = await fs.promises.readdir(radice, { withFileTypes: true }); } catch { return 0; }
@@ -321,6 +353,7 @@ async function raccogliDa(radice) {
                 if (Date.now() - info.mtimeMs < riposoMs) continue;
                 // Una chiave che ORION non conosce più (emergenza eliminata): la registrazione non ha dove andare.
                 if (!chiave) { await scarta(origine, info, 'chiave sconosciuta', impronta(c.name).slice(0, 12)); continue; }
+                if (pieno) { await scarta(origine, info, 'spazio sul server finito', chiave.nome); continue; }
                 const m = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})/.exec(nome);
                 const inizio = m ? new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`) : new Date(info.birthtimeMs || info.mtimeMs);
                 const emergenza = chiave.emergency_id ?? await emergenzaDel(inizio);
@@ -403,7 +436,9 @@ export function registraRotteDronePubbliche(app) {
             // Non diretteInCorso(): /v3/paths/list passa dal ciclo che sta aspettando questa risposta, e si resterebbe
             // fermi fino a rinunciare (8 s), con il client SRT che si arrende dopo 3.
             const piloti = await pilotiInOnda().catch(() => null);
-            if (piloti?.some(p => p.chiave === m[1])) {
+            const giaInOnda = piloti?.find(p => p.chiave === m[1]);
+            if (giaInOnda) {
+                staccaSeFermo(giaInOnda, k.nome);
                 registraAudit({ ip }, 'drone.doppione_respinto', { tipo: 'emergenza', id: activeEmergency.id, dettagli: { drone: k.nome, chiave: k.id } });
                 return respingi('doppione', 'un secondo collegamento con la chiave già in onda, respinto');
             }
@@ -531,8 +566,10 @@ export function registraRotteDrone(app, { soloAdmin }) {
             try { inCorso = await diretteInCorso(); } catch (e) { mediamtx = false; logger.warn(`[Drone] MediaMTX non risponde: ${e.message}`); }
             const respinto = ultimoRespinto?.emergenza === activeEmergency.id && Date.now() - Date.parse(ultimoRespinto.il) < 10 * 60000 ? ultimoRespinto : null;
             const sconosciuto = ultimoSconosciuto && Date.now() - Date.parse(ultimoSconosciuto.il) < 10 * 60000 ? ultimoSconosciuto : null;
+            const libero = await spazioLibero();
             res.json({
                 mediamtx,
+                spazio: libero < SPAZIO_DA_DIRE ? { libero_gb: Math.round(libero / 107374182.4) / 10, riprese_sospese: libero < SPAZIO_MINIMO } : null,
                 max_dirette: await maxDirette(),
                 respinto: respinto && { nome: respinto.nome, il: respinto.il, massimo: respinto.massimo },
                 sconosciuto,
@@ -765,9 +802,11 @@ export function registraRotteDrone(app, { soloAdmin }) {
         try {
             const k = await chiavePerGuardare(req, res, id);
             if (!k) return;
-            // Passano solo le domande di LL-HLS: MediaMTX legge dalla query anche credenziali e token.
+            // Passano solo le domande di LL-HLS e la sessione, che MediaMTX dalla 1.18 pretende su ogni pezzo: dalla query legge anche credenziali e token.
             const domanda = new URLSearchParams();
-            for (const [k, v] of new URL(req.originalUrl, 'http://orion').searchParams) if (/^_HLS_(msn|part|skip)$/.test(k) && /^[A-Za-z0-9]{1,12}$/.test(v)) domanda.append(k, v);
+            for (const [k, v] of new URL(req.originalUrl, 'http://orion').searchParams) {
+                if ((/^_HLS_(msn|part|skip)$/.test(k) && /^[A-Za-z0-9]{1,12}$/.test(v)) || (k === 'session' && /^[0-9a-f-]{36}$/.test(v))) domanda.append(k, v);
+            }
             const query = domanda.size ? `?${domanda}` : '';
             const r = await fetch(`${impostazione().hls}/${await percorsoHls(req, id, k.segreto)}/${req.params.file}${query}`, { headers: { Authorization: basic() }, signal: ferma.signal });
             if (r.status === 404) return res.status(404).json({ message: `${k.nome} non sta trasmettendo.` });

@@ -22,6 +22,7 @@
 .navigazione-mese { display: flex; align-items: center; gap: 8px; }
 .navigazione-mese h2 { margin: 0; min-width: 190px; text-align: center; text-transform: capitalize; font-size: 1.3rem; }
 
+.apri-filtri { display: none; }
 .filtri-calendario { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .filtro {
     border: 1px solid var(--border-color);
@@ -119,7 +120,10 @@
 @media (max-width: 760px) {
     .griglia-mese { display: none; }
     .agenda { display: block; }
-    .navigazione-mese h2 { min-width: 0; font-size: 1.1rem; }
+    .navigazione-mese { width: 100%; }
+    .navigazione-mese h2 { min-width: 0; flex: 1; font-size: 1.1rem; }
+    .apri-filtri { display: inline-flex; margin-bottom: 10px; }
+    .filtri-calendario:not(.aperti) { display: none; }
 }
 
 .modale {
@@ -268,3 +272,7 @@
 
 .altre-voci { align-self: flex-start; border: 0; background: none; padding: 2px 4px; font: inherit; font-size: 0.75rem; font-weight: 600; color: var(--link-color); cursor: pointer; }
 .altre-voci:hover { text-decoration: underline; }
+
+.nel-calendario { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 14px 0; }
+.nel-calendario a:not(.button-style) { color: var(--link-color); }
+.nel-calendario .nota { flex-basis: 100%; margin: 0; }

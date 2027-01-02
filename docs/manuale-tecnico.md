@@ -114,7 +114,7 @@ loopback), oppure un DNS locale deve far puntare i nomi all'indirizzo
 interno: così la sala lavora anche con internet giù. Con IPv6 pubblico, o si
 inoltrano anche lì le porte 80 e 443, o non si pubblicano record AAAA.
 
-Con il drone acceso ogni istanza aggiunge due porte in ingresso, le stesse
+Con il drone acceso ogni istanza aggiunge tre porte in ingresso, le stesse
 qualunque sia il numero di droni (capitolo "Il drone"); le altre restano
 quelle di sopra.
 
@@ -441,10 +441,11 @@ stessa tolleranza di 30 metri: scrive nel diario di sala e manda
 non contano. Lo stato "dentro" sta in memoria: dopo un riavvio del server una
 squadra già dentro una zona viene annunciata una volta.
 
-Il bollettino di allerta, se acceso nelle Impostazioni, è l'unica cosa che
-il server stesso scarica da internet: ogni quarto d'ora chiede
-`raw.githubusercontent.com` (vedi "Il bollettino di allerta" più avanti).
-`ORION_ALLERTA_URL` sostituisce l'indirizzo, per le prove.
+Il bollettino di allerta, se acceso nelle Impostazioni, lo scarica il server
+stesso: ogni quarto d'ora chiede `raw.githubusercontent.com` (vedi "Il bollettino
+di allerta" più avanti). `ORION_ALLERTA_URL` sostituisce l'indirizzo, per le
+prove. Allo stesso modo, con i corsi d'acqua accesi, chiede
+`meteo.arpa.veneto.it` ogni dieci minuti.
 
 Gli indirizzi da cui controllare le versioni nuove (il servizio delle
 release, il manifesto) li sceglie l'amministratore, ma il server non deve
@@ -607,7 +608,8 @@ uscire gli eventi a tempo del copione (`controllaUscite()` in
 `src/copione.js`).
 
 Ogni quindici minuti, se nelle Impostazioni è scelta una Regione, guarda se
-c'è un bollettino di allerta nuovo (`src/allerta.js`).
+c'è un bollettino di allerta nuovo (`src/allerta.js`). Ogni dieci minuti, con i
+corsi d'acqua accesi, legge le stazioni scelte (`src/corsiAcqua.js`).
 
 Ogni minuto sigilla le righe nuove dei registri (note delle segnalazioni,
 diario di sala, registro delle operazioni, movimenti, registro delle squadre,
@@ -896,8 +898,8 @@ app/build/outputs/apk/release/app-release.apk ../Orion/app-android`; il terzo
 argomento, facoltativo, alza la versione minima accettata e va usato solo
 quando il server nuovo non funziona più con le app vecchie. I due file di
 `app-android` si mettono nel commit del server. Con l'app nel Play Store si carica
-invece il pacchetto `bundlePlayRelease`, e in `versione.json` si aggiornano a mano
-`codice` e `nome` quando la versione è disponibile per tutti.
+invece il pacchetto `bundlePlayRelease`, e `versione.json` si tocca solo per alzare
+`minima`, quando la versione nuova è disponibile per tutti.
 
 Poi si provano server e app (capitolo 11) e si porta il numero di versione al
 nuovo valore con `npm version 1.2.3 --no-git-tag-version`, che cambia anche
@@ -1068,7 +1070,10 @@ amministratore) leggono e sostituiscono i permessi in più, con l'audit
 `utente.permessi`. L'accesso, `/api/me/status` e il contesto dell'app portano
 `permessi`; il web li tiene in `localStorage.userPermessi` e li usa con
 `haPermesso()` di `apiHelper.js` per menu e pulsanti (il menu laterale li
-rilegge a ogni pagina). La verifica in due passaggi è obbligatoria con
+rilegge a ogni pagina). `/api/me/status` porta anche `compone_squadre`, che dipende
+pure dall'essere nella Sala operativa: lo calcola `puoComporreSquadre()` di
+`src/permessoSquadre.js`, la stessa funzione che protegge le rotte delle squadre
+(403 a tutti gli altri). La verifica in due passaggi è obbligatoria con
 `mfaRichiesta()`: per l'amministratore e per chi ha `volontari.sanitario`.
 Al login si entra con lo username o con l'email: la stessa email in due
 account (con maiuscole diverse) non apre nessuno dei due, e i tentativi
@@ -1226,6 +1231,36 @@ agli interni sempre e agli esterni a emergenza aperta. `npm run
 test:documenti` prova permessi, visibilità, esterni, versioni, controlli sul
 file, collegamento ai beni e cartelle.
 
+### Il magazzino: modalità, scorte e materiale fuori
+
+La modalità sta in `magazzino_config`, nel campo `modalita` (`semplice` o
+`avanzata`), e si cambia con `PUT /api/magazzino/config`; un corpo che non la
+nomina la lascia com'è, come fanno le app che non la conoscono. È solo una
+scelta di presentazione: il server accetta le stesse richieste nelle due
+modalità e i permessi non cambiano, quindi non va usata come limite di accesso.
+La pagina mette la classe `magazzino-semplice` sul `body` e il foglio di stile
+nasconde quello che porta `solo-avanzata`; i campi nascosti si rimandano lo
+stesso, altrimenti salvare dalla semplice cancellerebbe chilometri, categoria e
+scadenze. L'app la legge da `magazzino.semplice` in `GET /api/app/contesto`: se
+manca, il server è più vecchio, e l'app non mostra né la modalità né la scorta
+minima. Senza il campo salvato vale `avanzata`; la migrazione scrive `semplice`
+solo dove non c'è ancora nessun utente.
+
+`scorta_minima` sta in `beni` e in `modelli_dpi`; per una taglia vale la sua e,
+se è vuota, quella del modello. `GET /api/magazzino/sotto-scorta`, aperta agli
+interni come l'elenco dei beni, dà quello che in magazzino è sotto, senza i beni
+dismessi e i modelli nascosti. Nelle modifiche un campo assente vuol dire "non
+cambiare", una stringa vuota o `null` "nessuna scorta".
+
+`GET /api/magazzino/da-recuperare` ha una riga per detentore: i pezzi unici da
+`beni_situazione`, il materiale a quantità dal saldo di `detenzioni_sfusi`, la
+stessa query di `chi-ha-cosa`. La data è quella dell'ultima consegna a quella
+persona. Un pezzo unico in mano a qualcuno non accetta un `carico`: serve il
+rientro, così resta scritto chi lo ha reso. La matricola già usata da un altro
+bene non dismesso dà 409 con `matricola_doppia`; si conferma rimandando la
+richiesta con `matricola_ripetuta`. Le app fino alla 1.7.2 mostrano il motivo ma
+non sanno confermare: in quel caso si salva dal web.
+
 ### Attività, calendario e presenze
 
 `src/attivita.js` e `src/presenze.js`, con la migrazione `attivita-presenze`.
@@ -1270,9 +1305,22 @@ con una nota; 409 `posti_esauriti` quando un'attività aperta è piena, con un
 `GET /api/attivita-persone` (gli interni da convocare). Gli avvisi partono
 dopo la risposta: una notifica personale (`convocazione`,
 `attivita_cambiata`, `attivita_annullata`, riferimento `attivita`) e, se
-scelta, un'email con il collegamento a `/calendario.html?attivita=ID`. Una
+scelta, un'email con il collegamento a `/calendario.html?attivita=ID`. Anche
+l'eliminazione di un'attività ancora in programma avvisa, con
+`attivita_annullata`. Una
 risposta, la chiusura e l'annullamento fanno scadere le notifiche di
 convocazione. Tutto finisce nel registro (`attivita.*`).
+
+`GET /api/attivita/:id/evento.ics` dà l'evento per il calendario personale
+(`src/eventoCalendario.js`) a chi vede l'attività, quando `forma()` dice
+`nel_calendario`: in programma, non finita, e chi chiede ha detto di sì o la
+conduce. Dentro ci sono solo titolo, orari, luogo e collegamento, perché un
+calendario esterno esce da ORION; il pulsante di Google Calendar porta gli
+stessi dati. ORION non sa chi ha salvato la copia, quindi chi aveva detto di sì
+legge in fondo agli avvisi di modifica (se cambiano titolo, orari o luogo), di
+annullamento e di eliminazione il promemoria di correggerla. `UID` resta lo
+stesso e `SEQUENCE` cresce a ogni modifica, così i calendari che lo sanno fare
+aggiornano l'evento invece di raddoppiarlo.
 
 Chi conduce un'attività (`creato_da`, il responsabile, la regia) non è fra i
 destinatari della convocazione, non è in `/api/attivita/da-rispondere` e
@@ -1360,6 +1408,33 @@ intervalli di `intervalliInSede()` (dall'arrivo al congedo o alla fine) e li
 unisce a quelli delle squadre, e la gestione delle squadre mette per primi
 quelli `in_sede`. `/api/calendario` porta per ogni giorno reperibili e
 assenti (`turni`).
+
+La migrazione `chiamata-richiamo-e-chiusura` aggiunge a `chiamate` il richiamo
+automatico (`richiamo_automatico`, `richiamo_automatico_il`) e la chiusura
+(`chiusa_il`, `chiusa_da_nome`), e a `chiamate_persone` l'ora in cui il telefono
+ha preso la chiamata (`ricevuta_il`). Gli avvisi nell'app partono tutti prima
+delle email, che vanno a tre per volta: un server di posta lento non ritarda i
+telefoni. Una persona conta come raggiungibile dall'app se un suo token degli
+avvisi è stato usato negli ultimi sette giorni. `ricevuta_il` si scrive quando il
+telefono legge la coda (`quandoIlTelefonoLegge` in `src/avvisi.js`) o quando la
+persona apre le sue chiamate, mai all'invio: per questo l'app rilegge la coda
+anche quando la chiamata le arriva dal WebSocket.
+
+Il richiamo automatico parte una volta sola, a metà di `minuti_attesa`, per chi non
+ha risposto e non è in squadra. Non tocca `chiamato_il`, quindi non allunga
+l'attesa, e non ripete le email. Il controllo gira ogni 15 secondi
+(`ORION_CHIAMATE_CONTROLLO_MS`); le chiamate fatte prima della migrazione restano
+senza. `POST /api/chiamate/basta` chiude tutte le chiamate aperte del contesto,
+scade le notifiche e manda `chiamata_chiusa` a chi non aveva risposto; da lì
+"arrivo" e "ritardo" danno 409 con `basta: true`, tranne per chi era già in
+arrivo, mentre "no" si accetta sempre. `quandoBasta` è l'aggancio per Telegram.
+
+`POST /api/avvisi/chiamate/:id/risposta` è la risposta dai tasti della notifica:
+si entra con il token degli avvisi (`Authorization: Avvisi ...`) e non con la
+sessione, che dopo 24 ore è scaduta. Nell'app la manda `LavoroRispostaChiamata`, con
+WorkManager, così parte anche ad app chiusa e riprova quando torna la rete; i
+minuti di ritardo si contano dal tocco, e dopo un quarto d'ora la risposta si
+butta. La capacità `chiamate` accende la voce Volontari nella sala dell'app.
 
 La simulazione in sala (migrazione `simulazione-in-sala`) aggiunge
 `attivita_tipi.natura` (`generica`, `addestramento`, `esercitazione`), le
@@ -1495,6 +1570,11 @@ Roboto del PDF, caricato da `vfs_fonts.js` come FontFace. Il modello scelto
 dall'amministratore sta in `badge_modello` (impostazione pubblica):
 `{ colori, testi, posizioni, nascosti, retro }`, con `posizioni` nullo per la
 disposizione automatica, che si adatta a QR, codice fiscale ed ente.
+I modelli pronti del configuratore stanno in `public/js/modelli-tesserino.js`,
+nello stesso formato: sceglierne uno riempie il modello in modifica (tranne i
+testi) e non lascia traccia di quale fosse, quindi server e app non li
+conoscono. Chi ne aggiunge uno lancia `node tests/modelli-tesserino.mjs`, che
+controlla misure minime, sovrapposizioni e contrasto.
 `retro` elenca gli elementi spostati sul retro, scelti fra QR, codice a barre,
 scritta centrale, loghi e bandiere; ogni posizione vale sulla facciata del
 suo elemento, e il retro automatico (`automaticheRetro`) mette il codice
@@ -1758,6 +1838,23 @@ installarla. Lo stesso link si può inquadrare dall'app con "Accedi con un QR".
 Fuori da Android, o scegliendo "Continua qui nel browser", resta la pagina di
 sempre.
 
+Chi parte dall'app ha lo stesso invito come codice da scrivere (`src/inviti.js`):
+dieci caratteri senza quelli che si confondono, `ABCDE-FGHJK`, circa 49 bit. Nel
+database c'è solo la sua impronta HMAC (`users.invito_impronta`), con una chiave
+derivata da `JWT_SECRET`: una semplice impronta di un codice così corto si
+ricaverebbe per tentativi da una copia del database, e cambiando `JWT_SECRET` i
+codici in giro smettono di valere mentre i link restano buoni. Codice e link hanno
+la stessa scadenza e si spengono insieme. `POST /api/attivazione/codice` legge i dati
+della persona senza consumare niente, `POST /api/attivazione` accetta `codice` al
+posto di `id` e `token`. Venti codici inesistenti in un quarto d'ora fermano la rete
+(`codiceInvitoLimiter`); una password rifiutata non conta, perché una sala che si
+iscrive insieme ne sbaglia tante.
+
+Il pulsante dello Store aggiunge `referrer=orion=<dominio>`, e così fa il link
+nell'email: l'app installata da lì lo legge con la Play Install Referrer Library e
+propone l'indirizzo. Nel referrer non va mai un codice né un token, perché passa da
+Google.
+
 ### Il QR dell'app nel profilo
 
 Il profilo web, in "I miei dispositivi", mostra un QR con il solo indirizzo
@@ -1899,7 +1996,8 @@ oppure NULL: vuol dire del gruppo. `leggiQualifica()` tratta la stringa vuota
 come NULL e risponde 400 a un codice sconosciuto. La qualifica di una persona
 si scrive solo con il ruolo esterno (`POST` e `PUT /api/users`, che accettano
 anche `ente`; per gli altri ruoli ente e qualifica tornano NULL) e negli
-accessi temporanei (`POST /api/esterni-temporanei`, `PUT …/persona`); la
+accessi temporanei (`POST /api/esterni-temporanei`, `PUT …/persona`, dove
+`squadra_id` e `nuova_squadra` chiedono di poter comporre le squadre, 403 altrimenti); la
 squadra nuova di un temporaneo prende la sua se `nuova_squadra.qualifica` non
 dice altro. `PUT /api/squadre/:id` cambia la qualifica solo se il campo c'è,
 così l'app e i client vecchi non la cancellano; la squadra Sala operativa resta sempre
@@ -2091,7 +2189,8 @@ partenza e a ogni ricalcolo, con navigatore `orion`; la posizione della squadra
 la manda `ServizioPosizione` come sempre. Tornare indietro costa 90 secondi nel
 calcolo, altrimenti dopo un errore proporrebbe sempre un'inversione. `VoceGuida`
 usa la sintesi vocale del telefono e aspetta finché radio, SOS o telefonate
-occupano l'audio. Un errore ferma solo la guida.
+occupano l'audio. Sulla mappa la linea del percorso comincia dai metri già fatti:
+la strada percorsa sparisce, e fuori strada la linea resta dov'era fino al ricalcolo. Un errore ferma solo la guida.
 
 Nella variante `auto` la stessa guida compare sullo schermo di Android Auto, da
 qualunque schermo sia partita. `GuidaAuto` dice all'auto quando si comincia e quando
@@ -2100,7 +2199,10 @@ navigatore; staccare l'auto invece non la ferma, perché prosegue sul telefono.
 `vistaGuida` arrotonda distanze e tempi, così lo schermo si ridisegna solo quando
 cambia quello che si legge. `ViaggioFinto` percorre l'itinerario alla velocità
 prevista quando lo chiede il simulatore di Google (`adb shell dumpsys activity
-service it.orion.app/.auto.ServizioAuto AUTO_DRIVE`). `AutoCollegata` tiene la radio
+service it.orion.app/.auto.ServizioAuto AUTO_DRIVE`). `MetaChiesta` legge gli
+indirizzi `geo:` con cui un'altra app o l'assistente vocale chiede di essere portati
+da qualche parte, in auto e sul telefono; fuori dal territorio delle strade Orion
+Maps lo dice e non parte. `AutoCollegata` tiene la radio
 sulle casse dell'auto finché l'auto è collegata, anche con Orion chiuso sul suo
 schermo.
 
@@ -2195,6 +2297,97 @@ ultimi tre giorni o dall'apertura dell'emergenza), `GET
 /api/allerta/bollettini/:id/pdf`, e per l'amministratore `GET
 /api/allerta/regioni` e `POST /api/allerta/controlla`. Il WebSocket manda
 `allerta_aggiornata` a ogni versione nuova.
+
+### I corsi d'acqua
+
+Con `corsi_enabled` (spento di base, fra le Funzioni sperimentali) il server
+legge i livelli dei fiumi dagli XML aperti di ARPAV, licenza CC BY 4.0: vanno
+citati l'ente e il sito, senza usarne il logo. L'elenco è `stazioni_idro.xml`,
+tenuto in memoria un giorno, e ogni stazione ha un file suo con gli ultimi due o
+tre giorni (`0277.xml`), in `https://meteo.arpa.veneto.it/meteo/dati_meteo/xml`.
+Ogni dieci minuti si chiedono solo i file delle stazioni scelte, quattro per
+volta, con `If-None-Match` o `If-Modified-Since`. `ORION_FIUMI_URL` cambia
+l'indirizzo, per le prove.
+
+`src/idrometriArpav.js` legge gli XML senza dipendenze. I file sono in
+ISO-8859-1, gli orari sempre in ora solare (UTC+1 anche d'estate), e `>>` è una
+misura mancante: resta vuota, mai zero. Le soglie `GUARDIA1`, `GUARDIA2` e
+`GUARDIA3` sono in metri, ma nelle stazioni bellunesi aperte finora non ci sono:
+lì la delibera della Regione (DGR 1408/2024) le fissa in portata, e stanno in
+`SOGLIE_PORTATA`, da rivedere se la delibera cambia.
+
+`src/statoCorsi.js` ricava lo stato dalle misure, senza rete né database. Il
+colore segue l'ultima misura, l'avviso vuole due misure di seguito sopra la
+soglia, e il rientro cinque centimetri sotto, perché un livello che balla sulla
+soglia non avvisi a ogni giro. Una stazione è ferma dopo 90 minuti senza misure,
+o di più se misura di rado. Un cambio di oltre un metro fra due misure vicine (o
+di due metri l'ora) è un salto: si segnala come dato da verificare, e se porta
+oltre una soglia l'avviso parte lo stesso e lo dice. Tacere una piena vera
+sarebbe peggio di un falso avviso.
+
+La stima del superamento prolunga la salita dell'ultima ora, se è di almeno
+cinque centimetri, e si ferma a due ore. Sulle misure orarie ARPAV dal 12
+dicembre 2026 al 2 gennaio 2027, con soglie finte al 50 e al 70% dell'escursione
+di ogni stazione, ha visto prima 251 superamenti su 292, ma solo 230 stime su 456
+si sono avverate entro tre ore: per questo ogni stima porta la sua probabilità.
+
+`PROBABILITA` dice quante stime su cento superano la soglia entro due ore, per
+mezz'ora che manca: se il livello è più alto del massimo fra 48 e 4 ore prima il
+fiume è in piena, altrimenti spesso sono manovre di una diga o maree, che ogni
+giorno tornano indietro. Con meno di 32 ore di storia vale una riga di mezzo.
+Rifacendo passare dal codice le misure vere di 105 stazioni (4 dicembre 2026 - 2
+gennaio 2027, soglie finte al 50 e al 70%) si contano 665 stime, 323 avverate, e
+259 superamenti su 326 sono visti prima.
+
+| Probabilità detta | Stime | Avverate |
+|---|---|---|
+| 15% | 177 | 14% |
+| 25-30% | 82 | 40% |
+| 40-45% | 113 | 41% |
+| 55-65% | 100 | 62% |
+| 75% | 105 | 71% |
+| 90% | 88 | 92% |
+
+I numeri vengono dalle stesse misure su cui la tabella è stata tarata, e pesano
+su una sola piena, quella del 20 e 21 dicembre. La stima non manda notifiche: la
+metà non si avvera, e si è deciso di raccogliere prima altre piene.
+
+`src/previsioneMonte.js` fa la previsione con una stazione a monte. `A_MONTE` dice
+da quali stazioni arriva l'acqua di ognuna. Il livello fra una e due ore è quello
+di adesso, più un peso per la salita dell'ultima ora, più un peso per la salita
+della stazione a monte nel tratto d'acqua che deve ancora arrivare, cioè
+spostata del ritardo (da una a dodici ore). Ritardo e pesi li trova `calibra()`
+con i minimi quadrati sulle misure orarie, e li prova sempre su piene che non ha
+usato per impararli. Un modello si usa solo con almeno due piene separate da un
+giorno, venti ore di salita nelle prove, un peso positivo per il monte e un
+errore più basso di almeno il 15% rispetto alla migliore fra la salita prolungata
+e la stazione da sola. La probabilità è la quota dei casi di prova in cui la
+salita vera ha raggiunto almeno la parte che manca alla soglia.
+
+Una volta al giorno `calibraTutte()` rifà i conti per le stazioni scelte e li
+scrive in `corsi_modelli`. Finché lo storico non basta a decidere valgono i
+modelli di `src/dati/monte-partenza.json`, calcolati sulle misure di dicembre
+2026 per nove stazioni di pianura. Le stazioni bellunesi non ci sono: nei dati
+c'era una piena sola, e non si poteva provarli. Una correzione dei pesi a ogni
+misura, con un filtro di Kalman, nelle stesse prove peggiorava la previsione nella
+maggior parte delle coppie buone, e non c'è. Se manca una misura a monte torna la stima sulla sola salita.
+
+`src/corsiAcqua.js` tiene le stazioni in `corsi_stazioni`, con quello che si è
+già detto in `avvisato`, e due anni di misure in `corsi_misure`, per codice di
+stazione: togliere una stazione non cancella il suo storico. Con sei stazioni ogni
+dieci minuti sono circa 300.000 righe l'anno, una trentina di megabyte. Chi ha
+`emergenze.apertura` riceve la notifica `corsi_acqua`; con un'emergenza vera
+aperta superamenti e rientri vanno nel diario di sala, e all'apertura ci vanno i
+fiumi già alti. L'origine delle soglie è l'impostazione `corsi_soglie_origine`.
+
+Le rotte: `GET /api/corsi-acqua` (stazioni scelte con stato e ultime dodici
+ore) e `GET /api/corsi-acqua/stazioni/:id/misure` (48 ore) per chiunque abbia
+fatto l'accesso; per l'amministratore `GET /api/corsi-acqua/impostazioni`, `GET
+/api/corsi-acqua/catalogo`, `PUT /api/corsi-acqua/stazioni` (l'elenco intero:
+quelle che mancano si tolgono, le misure restano), `GET
+/api/corsi-acqua/storico.csv` e `POST /api/corsi-acqua/controlla`. Il WebSocket manda `corsi_aggiornati` dopo ogni
+lettura. In sala disegna tutto `public/js/corsi-acqua.js`; l'avviso già visto si
+ricorda nel browser.
 
 ### La squadra Sala operativa
 
@@ -2320,11 +2513,12 @@ gruppo stanno in `telegram_messaggi` e si riscrivono con i conteggi
 (`editMessageText`, tasti compresi) al più ogni `ORION_TELEGRAM_AGGIORNA_MS`
 (di serie 5 secondi), per i limiti di Telegram sui gruppi. Le notifiche
 dell'app passano a Telegram con `notifiche.inoltraA`: solo il titolo, solo
-nelle categorie scelte, mai `sos`, `chiamata` e `convocazione` (arrivano già
-con i tasti), e l'apertura dell'emergenza non in privato se c'è il gruppo. Il
+nelle categorie scelte, mai `sos`, `chiamata`, `chiamata_chiusa` e `convocazione` (arrivano già
+con i loro messaggi), e l'apertura dell'emergenza non in privato se c'è il gruppo. Il
 debug del modulo Telegram scrive metodo ed esito, mai codice o indirizzo del
 bot. Le rotte: `GET`, `PUT` e `DELETE /api/sistema/telegram` e
-`POST /api/sistema/telegram/codice-gruppo` per l'amministratore;
+`POST /api/sistema/telegram/codice-gruppo` per l'amministratore, che le usa
+dalle Impostazioni, Funzioni sperimentali;
 `GET`, `PUT` e `DELETE /api/telegram/mio` e `POST /api/telegram/mio/codice`
 per ognuno, esterni esclusi.
 
@@ -2763,6 +2957,18 @@ pubblicata da whisper.cpp, e un file diverso non si usa. `ORION_MODELLI_ORIGINE`
 cambia l'indirizzo, per un'istanza senza accesso a internet che li tiene su
 un server suo.
 
+Whisper ha imparato anche dai sottotitoli dei video, e sul silenzio o su un
+rumore di un attimo scrive frasi mai dette ("Grazie per la visione",
+"Sottotitoli creati dalla comunità Amara.org"). Per questo il server, prima di
+chiamarlo, misura il volume dell'audio a finestre di 20 ms
+(`src/voceTrascrizioneFiltri.js`): sotto 0,2 secondi di finestre oltre l'1% del
+fondo scala il messaggio resta senza testo (`trascrizione_stato = 'vuota'`) e
+whisper non parte. Un "sì" o un "ricevuto" durano di più; la soglia è bassa
+perché l'app alza già la voce debole e lascia basso il silenzio. Whisper parte
+con `-sns`, che scarta i segni che non sono parole, e dal testo si tolgono le
+frasi dei titoli di coda (Amara.org, sottotitoli, "grazie per la visione",
+"iscriviti al canale"), anche quando stanno in coda a una frase vera.
+
 | Modello | File | Disco | Memoria circa |
 |---|---|---|---|
 | Veloce | `ggml-base.bin` | 142 MB | 400 MB |
@@ -2820,7 +3026,8 @@ trasmissione scartano e che sul radiocomando si sbagliano), la restituisce una v
 nel database (`chiavi_drone`, migrazione `drone`) tiene l'impronta SHA-256
 per riconoscerla e la chiave cifrata per costruire l'indirizzo della
 diretta. MediaMTX accetta chi trasmette solo in RTMP o SRT, una volta sola per chiave
-(`overridePublisher: no`, e ORION rifiuta una chiave già in onda), con una chiave
+(`overridePublisher: no`, e ORION rifiuta una chiave già in onda; un
+collegamento rimasto appeso lo stacca `staccaSeFermo()`, sotto), con una chiave
 non revocata dell'emergenza in corso: chiusa l'emergenza, le sue chiavi non
 valgono più e chi stava trasmettendo viene staccato
 (`chiudiDiretteEmergenza()`, che usa l'API di MediaMTX); `DELETE
@@ -2831,6 +3038,16 @@ legge gli elenchi delle connessioni RTMP e SRT (`pilotiInOnda()`) e non
 quell'elenco, e la risposta arriverebbe solo dopo aver rinunciato, otto
 secondi dopo, con il client SRT che si arrende già dopo tre e i controlli su
 doppione e massimo saltati.
+
+**La rete che cade.** Quando il radiocomando perde la rete MediaMTX tiene il
+collegamento morto per dieci secondi, e il pilota che si ricollega trova la sua
+chiave già in onda. ORION lo respinge, ma intanto legge due volte, a un secondo
+e mezzo, i byte ricevuti dal collegamento vecchio: se non si sono mossi lo
+stacca, e il tentativo successivo passa. Il controllo sta fuori dalla risposta a
+MediaMTX, che altrimenti resterebbe fermo per tutti i droni. Un collegamento che
+riceve ancora video non si stacca mai, così la chiave da sola non basta a
+prendere il posto di chi vola.
+
 **Le chiavi fisse.** I droni dell'associazione possono avere una chiave che
 non va reinserita a ogni emergenza. La dà l'amministratore dalle
 Impostazioni (`POST /api/drone/chiavi-fisse`, solo amministratore, anche
@@ -2918,12 +3135,15 @@ il riquadro resta nero. Per questo il container del drone usa l'immagine di
 MediaMTX con ffmpeg (`bluenviron/mediamtx:1.21.4-ffmpeg`) e, appena un drone
 è in onda su `drone/<chiave>`, lancia `drone-converti.sh` (`runOnReady` in
 `mediamtx.yml`). Lo script guarda cinque secondi di video con `ffprobe`: se è
-H.264 senza B-frame e con almeno due fotogrammi chiave lo copia così com'è,
+H.264 senza B-frame, con almeno due fotogrammi chiave e non oltre 6 Mbit/s, lo copia così com'è,
 altrimenti lo converte in H.264
 senza B-frame, al massimo 1080p, 4 Mbit/s, un fotogramma chiave ogni due
 secondi; un video che non riconosce lo converte per prudenza. I fotogrammi
 chiave contano perché i DJI ne mandano di rado: copiato così, chi apre la
-diretta a metà aspetterebbe il prossimo per molti secondi. Con
+diretta a metà aspetterebbe il prossimo per molti secondi. Il limite di banda
+conta perché il video copiato pesa uguale su ogni spettatore e sul disco: un
+Matrice 4E è stato misurato fra 9,5 e 14 Mbit/s a 720p, cioè fino a 6 GB l'ora,
+contro meno di 2 dopo la conversione. Con
 `ORION_DRONE_CONVERTI=sempre` nel `.env` dell'istanza lo script converte
 tutto, anche quello che potrebbe copiare: costa CPU, ma toglie di mezzo
 qualunque stranezza del video in arrivo, ed è la scelta prudente per la
@@ -2996,6 +3216,11 @@ dopo. Li cifra in flusso (AES-256-GCM, come gli altri file) in
 `protected_uploads/drone/<emergenza>/`, li registra in `registrazioni_drone`
 e cancella l'originale; senza la chiave dei dati li lascia dove sono e
 riprova. Uno spezzone di una chiave che ORION non conosce più si cancella.
+Le riprese stanno sullo stesso disco del database: sotto 1 GB libero
+(`ORION_DRONE_SPAZIO_MINIMO_MB`) gli spezzoni finiti si cancellano invece di
+raccoglierli, con una voce nel registro delle operazioni
+(`drone.registrazione_scartata`), e la diretta continua; `GET
+/api/drone/dirette` dà lo spazio rimasto sotto i 5 GB e il pannello lo dice.
 Le riprese si vedono già durante l'emergenza: `GET
 /api/drone/dirette/:id/registrazioni` dà gli spezzoni del volo di un drone
 dell'emergenza in corso, anche a chiave tolta, e il pannello Drone e l'app
@@ -3017,7 +3242,8 @@ cancellano con l'emergenza.
 
 **Installazione.** Il drone si installa in tre modi, che fanno la stessa cosa
 con lo stesso script. Alla creazione dell'istanza, con `--drone` in fondo a
-`nuova-istanza.sh`. Dalla pagina, in Impostazioni, Moduli, Drone: se MediaMTX
+`nuova-istanza.sh`. Dalla pagina, in Impostazioni, Funzioni
+sperimentali, Drone: se MediaMTX
 manca, l'amministratore conferma con la sua password e la richiesta va
 all'agente (`POST /api/sistema/drone/installa`, tipo `drone`), con le stesse
 regole degli aggiornamenti (automatici, con approvazione di chi gestisce il
@@ -3065,13 +3291,15 @@ l'API (9997) e il WHEP (8889) restano nella rete dei container, l'RTSP
 aggiornamenti di ORION: per portare a un'istanza la versione nuova di
 `mediamtx.yml` e dello script, per esempio la conversione, si rilancia
 `attiva-drone.sh` con il suo nome, che tiene porte e segreto. Se il
-server sta dietro un router, le due porte vanno inoltrate al server. Poi si
-accende il modulo in Impostazioni, Moduli, Drone: la pagina dice se MediaMTX
+server sta dietro un router, le porte vanno inoltrate al server; se è in cloud,
+vanno aperte anche nelle regole di rete del fornitore (su AWS il Security
+Group), che `ufw` non tocca. Poi si
+accende il modulo in Impostazioni, Funzioni sperimentali, Drone: la pagina dice se MediaMTX
 non è configurato e mostra le porte dell'istanza (`GET /api/drone/stato`, che
 le legge da `ORION_DRONE_RTMP_PORTA`, `ORION_DRONE_WEBRTC_PORTA` e
 `ORION_DRONE_SRT_PORTA`) e il numero
 massimo di droni in onda insieme (`drone_max_dirette`, da 1 a 20, di serie
-3). Il massimo protegge la banda della connessione, circa 4 Mbit/s in
+3). Il massimo protegge la banda della connessione, fino a 14 Mbit/s in
 ingresso per drone: quando MediaMTX chiede se un pilota può trasmettere e ce
 ne sono già tanti in onda (lui escluso, se si sta ricollegando), ORION
 risponde di no, lo scrive nel registro (`drone.respinto`) e il pannello della
@@ -3084,11 +3312,13 @@ pilota, `ORION_DRONE_WEBRTC_PORTA` per mostrare la porta UDP nelle Impostazioni,
 `ORION_DRONE_CONTROLLO_MS` per ogni quanto il server guarda chi è in onda
 (di serie 10 secondi; le prove lo accorciano), `ORION_DRONE_REGISTRAZIONI` per la cartella degli spezzoni.
 
-**Il Matrice 4E.** In DJI Pilot 2: Diretta (Live Stream), RTMP
-personalizzato, l'indirizzo completo dato da ORION (o inquadrato dal QR). Il
-video va meglio in H.264, a 720p o 1080p, con 2-4 Mbit/s: l'H.265 lo
-converte il server, con un po' di ritardo in più e il suo costo. Il
-radiocomando deve avere una SIM dati o il collegamento a un hotspot.
+**Il Matrice 4E.** In DJI Pilot 2: la diretta (Live Stream o Cloud Service,
+secondo la versione), protocollo RTMP, l'indirizzo completo dato da ORION, e si
+avvia dalla vista della camera. Secondo misure pubblicate da altri manda H.264
+High a 720p e 30 fotogrammi, senza audio, fra 9,5 e 14 Mbit/s anche quando l'app
+indica molto meno; ORION con un Matrice 4E vero non è ancora stato provato. Il
+radiocomando deve avere una SIM dati, un hotspot o il Wi-Fi, con almeno 15
+Mbit/s in invio.
 
 `npm run test:drone` prova chiavi, autorizzazioni, tentativi, conversione,
 visione, sessioni, raccolta, cifratura e permessi con un MediaMTX finto
@@ -3371,13 +3601,17 @@ delle condizioni d'uso (ripubblica il testo com'era, quindi la versione sale),
 un'emergenza sua se non ce n'è una in corso), `npm run test:attivita`
 attività, calendario, presenze e squadra Sala operativa (anche lei con un'emergenza
 sua). `npm run test:magazzino` le richieste di magazzino mandate nello stesso momento e
-ripetute con la stessa chiave, `npm run test:scadenze` che cruscotto e blocco
+ripetute con la stessa chiave, poi modalità, scorte, matricole doppie e
+materiale in mano a più persone, `npm run test:scadenze` che cruscotto e blocco
 delle squadre guardino le stesse visite e gli stessi corsi.
 `npm run test:tesserino` il controllo del modello del tesserino (lo rimette com'era).
 `npm run test:allerta` il bollettino di allerta: serve da sé un bollettino di
 prova su `127.0.0.1:3099` (`tests/bollettino-finto.mjs`), quindi il server va
 avviato con `ORION_ALLERTA_URL=http://127.0.0.1:3099/latest_all.zip`; apre e
 chiude un'emergenza sua e rimette le impostazioni com'erano.
+`npm run test:corsi-acqua` il livello dei fiumi, con gli XML di prova di
+`tests/arpav-finto.mjs`: il server va avviato con
+`ORION_FIUMI_URL=http://127.0.0.1:3093`; apre e chiude un'emergenza sua.
 `npm run test:scenari` la biblioteca degli scenari: copione, Excel, copia,
 duplicazione, pianificazione e apertura al volo (apre e chiude una
 simulazione sua, quindi vuole un'istanza senza emergenze in corso). Chi

@@ -18,8 +18,10 @@ qui non c'è, non è un errore: non è per il tuo ruolo, o il modulo è spento.
 ![La pagina d'accesso](immagini/web/01-accesso.png)
 
 Si entra con il nome utente (o l'email) e la password. La prima password la
-sceglie ciascuno dal link di attivazione che riceve quando viene iscritto: vale
-sette giorni e arriva per email oppure su un foglio stampato con un QR.
+sceglie ciascuno con l'invito che riceve quando viene iscritto, per email oppure su
+un foglio stampato: un link con il suo QR e, per chi usa l'app Android, un codice di
+dieci caratteri. Valgono sette giorni e una volta sola, e usato uno si spegne anche
+l'altro.
 
 La password deve avere almeno 12 caratteri, con maiuscole, minuscole, un
 numero e un simbolo, e non deve essere una parola comune travestita
@@ -61,7 +63,8 @@ riceverne per un po' e si entra con un codice.
 
 Il link d'attivazione aperto su un telefono Android propone **Continua
 nell'app**: password, condizioni d'uso e telefono collegato si fanno lì, senza
-passare dal computer.
+passare dal computer. Chi parte dall'app appena installata tocca invece **È la prima
+volta?** e scrive l'indirizzo e il codice dell'invito.
 
 ![Le condizioni d'uso](immagini/web/02-condizioni.png)
 
@@ -77,25 +80,30 @@ proprio profilo.
 ## 2. Il menu
 
 Il menu sta a sinistra in ogni pagina (sul telefono, dietro il pulsante
-"Menu"). In fondo alcune pagine aggiungono voci loro: la Segreteria i
-cataloghi, il profilo le sue sezioni.
+"Menu"). Le voci sono divise in gruppi, e un gruppo senza voci per chi guarda
+non compare. Dopo i gruppi alcune pagine aggiungono voci loro, sotto "In questa
+pagina": la Segreteria i cataloghi, il profilo le sue sezioni. Il mio profilo ed
+Esci restano sempre visibili in fondo, anche quando l'elenco sopra scorre.
 
-| Voce | A cosa serve | Chi la vede |
-|---|---|---|
-| Centro Operativo | La sala operativa: mappa, segnalazioni, squadre | Tutti |
-| Segreteria | Fascicoli dei volontari: visite, corsi, tesserino | Segreteria e amministratore, a modulo acceso |
-| Magazzino | DPI, attrezzature e mezzi: consegne, rientri, scadenze | Interni, a modulo acceso |
-| Squadre | Le squadre e i loro membri | Interni |
-| Calendario | Attività, convocazioni, presenze, reperibilità | Interni, a modulo acceso |
-| Simulazioni | Scenari per addestramenti ed esercitazioni | Chi organizza le attività |
-| Documenti | Piano, procedure, libretti, verbali | Tutti |
-| Utenti | Iscrizioni, ruoli, permessi, password | Amministratore e chi gestisce l'anagrafica |
-| Archivio emergenze | Emergenze chiuse e resoconti | Chi consulta l'archivio |
-| Funzioni | Le funzioni di supporto del COC | Coordinatore e amministratore, a modulo acceso |
-| Impostazioni | Moduli, nome e logo, posta, tesserino, mappa | Amministratore |
-| Sistema | Backup, aggiornamenti, cifratura, integrità | Amministratore |
-| Il mio profilo | I propri dati, il fascicolo, la sicurezza | Tutti |
-| Esci | Chiude la sessione | Tutti |
+| Gruppo | Voce | A cosa serve | Chi la vede |
+|---|---|---|---|
+|  | Centro Operativo | La sala operativa: mappa, segnalazioni, squadre | Tutti |
+|  | Sala radio | La radio a tutta pagina, per chi la segue in emergenza | Operatori radio e chi apre le emergenze, a Orion Voice acceso |
+| Gruppo | Calendario | Attività, convocazioni, presenze, reperibilità | Interni, a modulo acceso |
+| Gruppo | Squadre | Le squadre e i loro membri | Interni; le compone chi può aprire le emergenze o è nella Sala operativa |
+| Gruppo | Segreteria | Fascicoli dei volontari: visite, corsi, tesserino | Segreteria e amministratore, a modulo acceso |
+| Gruppo | Magazzino | DPI, attrezzature e mezzi: consegne, rientri, scadenze | Interni, a modulo acceso |
+| Gruppo | Documenti | Piano, procedure, libretti, verbali | Tutti |
+| Radio | Canali radio | I canali permanenti e chi ne fa parte | Tutti, a canali permanenti accesi |
+| Radio | Dispositivi radio | I telefoni che fanno solo da radio | Operatori radio e chi apre le emergenze, a Orion Voice acceso |
+| Esercitazioni e storico | Simulazioni | Scenari per addestramenti ed esercitazioni | Chi organizza le attività |
+| Esercitazioni e storico | Archivio emergenze | Emergenze chiuse e resoconti | Chi consulta l'archivio |
+| Amministrazione | Utenti | Iscrizioni, ruoli, permessi, password | Amministratore e chi gestisce l'anagrafica |
+| Amministrazione | Funzioni | Le funzioni di supporto del COC | Coordinatore e amministratore, a modulo acceso |
+| Amministrazione | Impostazioni | Moduli, nome e logo, posta, tesserino, mappa | Amministratore |
+| Amministrazione | Sistema | Backup, aggiornamenti, cifratura, integrità | Amministratore |
+| In fondo | Il mio profilo | I propri dati, il fascicolo, la sicurezza | Tutti |
+| In fondo | Esci | Chiude la sessione | Tutti |
 
 
 ## 3. Il mio profilo
@@ -152,18 +160,19 @@ delle squadre. I pulsanti in alto:
 
 | Pulsante | Cosa fa |
 |---|---|
+| Menu | Il primo a sinistra: le altre pagine (archivio, segreteria, magazzino, calendario, documenti, squadre, profilo, uscita) |
 | Allerta | Il bollettino di allerta della zona del Comune, se acceso nelle impostazioni |
+| Fiumi | Il livello dei corsi d'acqua nelle stazioni scelte, se acceso nelle Funzioni sperimentali |
 | Apri emergenza | Apre un'emergenza (chi ha il permesso) |
 | Simulazione | Apre la sala per un addestramento al volo (capitolo 9) |
 | Funzioni | Il tavolo delle funzioni di supporto |
-| Avvisi sul computer | Chiede al browser di mostrare gli avvisi anche a finestra chiusa |
 | Rubrica | I numeri utili dell'emergenza |
-| Menu | Le altre pagine (archivio, segreteria, magazzino, calendario, documenti, squadre, profilo, uscita) |
 
 ![Il menu del centro operativo](immagini/web/11-co-menu.png)
 
-Il menu scorre da sinistra e porta, oltre alle altre pagine, le voci della
-sala; Esc lo chiude. Finché non c'è un'emergenza aperta l'amministratore
+Il menu scorre da sinistra, dallo stesso lato del pulsante, e porta, oltre alle altre pagine, le voci della
+sala, compreso **Avvisi sul computer**, che chiede al browser di mostrare gli
+avvisi anche con la finestra in secondo piano; Esc lo chiude. Finché non c'è un'emergenza aperta l'amministratore
 trova in alto i **Primi passi**: le cose da fare una volta sola (nome e logo
 dell'associazione, centro della mappa, posta, un'altra persona iscritta, la
 chiave di recupero della cifratura messa da parte), ognuna con il collegamento
@@ -205,6 +214,56 @@ dell'emergenza** (il PDF, caricato da "ORION") e nel **diario di sala** (i
 livelli della zona). Così finisce nel resoconto e nello storico sigillato. Le
 simulazioni non lo ricevono.
 
+### I corsi d'acqua
+
+È una funzione sperimentale, per ora solo in Veneto: si accende e si prepara in
+Impostazioni (capitolo 14). Accanto ad Allerta compare la pastiglia **Fiumi**,
+che riassume tutte le stazioni scelte dall'associazione.
+
+| Pastiglia | Vuol dire |
+|---|---|
+| Blu, "sotto soglia" | Nessuna stazione ha superato le sue soglie |
+| Ambra, "2 sopra attenzione" | Quante stazioni sono oltre la soglia di attenzione |
+| Rossa, "1 in allarme" | Quante stazioni sono oltre la soglia di allarme |
+| Grigia, "senza soglie" | Si vedono i livelli, ma nessuno ha detto quando preoccuparsi |
+| Grigia, "dati fermi dalle 15:30" | ARPAV non manda più misure: il livello di adesso non si sa |
+
+Sugli schermi più stretti, come quelli dei portatili, accanto al pallino resta solo
+il numero delle stazioni: la frase intera compare fermandosi sopra col mouse.
+
+Un clic apre l'elenco: per ogni stazione il livello, l'andamento delle ultime
+dodici ore e una freccia se nelle ultime tre ore è salita o scesa di almeno
+cinque centimetri. Sulla mappa ogni stazione è un **pallino** dello stesso
+colore nel punto esatto; avvicinandosi compaiono anche livello e nome. Un clic
+sul pallino apre la scheda, con il grafico delle ultime 48 ore e le linee delle
+soglie. I pallini si tolgono dai livelli della mappa, voce "Corsi d'acqua".
+
+Quando una stazione supera una soglia, o sale più in fretta di quanto si è
+scelto, chi può aprire le emergenze riceve una notifica, e per le soglie trova
+un avviso anche in sala. ORION aspetta due misure di seguito, e mette insieme le
+stazioni dello stesso fiume. Con un'emergenza aperta i superamenti e i rientri
+vanno nel diario di sala; le simulazioni non li ricevono. Se il livello fa un
+salto improbabile l'avviso dice **dato da verificare**: di solito è lo
+strumento, ma può essere una piena vera, quindi si controlla.
+
+Se un fiume sale in fretta, la pastiglia dice quante stazioni vanno "verso la
+soglia" e la scheda a che ora ci arriverebbero, se entro due ore.
+Accanto c'è la **probabilità** che succeda davvero, da 10 a 90 su cento: viene da
+quante volte è successo in casi simili già misurati, quindi è un ordine di
+grandezza. È una stima e non conosce la pioggia attesa: si vede soltanto sullo
+schermo e non manda avvisi.
+
+Dove si è dimostrato utile, ORION guarda anche una **stazione più a monte**: la
+scheda dice quale, e quanto sarà alto il fiume fra una e due ore. Così vede una
+piena in arrivo anche quando lì il livello è ancora fermo. Nelle altre stazioni
+la stima prolunga la salita dell'ultima ora.
+
+I dati sono di ARPAV, escono circa ogni mezz'ora e possono avere quasi
+un'ora. Nessuno li ha convalidati: servono a guardare prima, non sostituiscono i
+bollettini ufficiali. ORION da solo non apre emergenze e non chiama i volontari.
+Ogni stazione misura dal proprio zero, e il livello può essere anche negativo:
+due metri in un punto e due metri in un altro non sono la stessa cosa.
+
 ### Aprire un'emergenza
 
 ![Apri emergenza](immagini/web/12-apri-emergenza.png)
@@ -220,14 +279,15 @@ interventi e vede tutte le segnalazioni.
 ![Il centro operativo durante un'emergenza](immagini/web/e01-centro-operativo.png)
 
 In alto c'è la fascia rossa con il codice dell'emergenza, accanto "Chiudi
-emergenza". I pulsanti diventano Situazione, Volontari, Funzioni, Avvisi sul
-computer, Rubrica e Menu.
+emergenza". A destra i pulsanti diventano Situazione, Volontari, Funzioni,
+Sala radio, Rubrica e Documenti, che apre i documenti caricati per questa
+emergenza al posto dell'elenco (sul telefono sta accanto al titolo).
 
 **L'elenco delle segnalazioni.** Ogni scheda mostra numero, titolo, indirizzo,
 l'ultima nota scritta da una persona, la priorità, la squadra e lo stato. In
 cima c'è il riepilogo: Aperte, Da assegnare, Con squadra, Senza squadra, Con
-novità. Un clic su una voce filtra l'elenco, un altro lo riporta completo.
-"Documenti" apre i documenti caricati per questa emergenza.
+novità. Un clic su una voce filtra l'elenco, un altro lo riporta completo;
+"Chiuse" mostra quelle chiuse e "Aperte" torna indietro.
 
 **I colori.** Il segnaposto è rosso se aspetta una squadra, blu se ne ha una,
 viola se non ne ha bisogno (gestita da altro ente, solo monitoraggio, nessun
@@ -249,7 +309,8 @@ decisione presa) e si preme Annota o Ctrl+Invio. Il diario finisce nel resoconto
 
 ![Nuova segnalazione](immagini/web/e03-nuova-segnalazione.png)
 
-"Nuova" apre il modulo. Serve solo il titolo, cioè cosa succede: nome e numero
+"Nuova Segnalazione" apre il modulo con il cursore già nel titolo; Esc lo chiude
+finché non ci si è scritto dentro. Serve solo il titolo, cioè cosa succede: nome e numero
 di chi chiama, indirizzo, priorità e descrizione si aggiungono quando ci sono.
 Il **tipo** (allagamento, albero o ramo, frana, persona da soccorrere o
 assistere, viabilità, edificio o struttura, altro) si sceglie con un tocco sui
@@ -268,18 +329,23 @@ stesso albero.
 Nell'elenco il tipo è un'icona accanto al titolo, e in cima un filtro per tipo
 si aggiunge agli altri. Il punto di situazione e il resoconto contano le
 segnalazioni per tipo. Sullo schermo largo del portatile la scheda di una
-segnalazione si apre al posto dell'elenco, con "Torna all'elenco"; su uno
+segnalazione si apre al posto dell'elenco, con "Elenco" per tornare; su uno
 schermo più grande si apre accanto.
 
 ![Una segnalazione aperta](immagini/web/e02-segnalazione.png)
 
 Cliccando una segnalazione si apre la sua scheda. In alto si cambiano stato e
-priorità; le icone servono a modificare, spostare il punto, caricare foto e
-stampare. Poi vengono le squadre assegnate (con il caposquadra e il suo
+priorità; subito sotto c'è la descrizione, con i pulsanti Mappa (sposta il
+punto), Modifica, Foto e Stampa. Poi vengono le squadre assegnate (con il caposquadra e il suo
 telefono), le funzioni di supporto e il diario. "Gestisci" assegna o toglie le
-squadre, oppure dice perché la segnalazione non ha bisogno di una squadra. Il
+squadre, oppure dice perché la segnalazione non ha bisogno di una squadra; ogni
+scelta è salvata subito e "Fatto" chiude la finestra. Il
 diario tiene in ordine tutto quello che succede: le note delle persone e,
 più chiari, gli eventi registrati da ORION. Si scrive in fondo e si preme Invio.
+
+Quando si chiude una segnalazione, per dieci secondi un avviso offre
+"Annulla": la segnalazione torna com'era, con le sue squadre allo stato in cui
+erano.
 
 Assegnare la prima squadra porta la segnalazione a "In corso"; togliere
 l'ultima la riporta ad "Aperta". Se il punto cade in una zona di pericolo
@@ -301,7 +367,8 @@ Nella barra in basso ogni squadra dice dov'è impegnata. Un clic apre il suo
 menu: il caposquadra con il telefono, "Trova sulla mappa e mostra il percorso",
 la segnalazione su cui lavora, "Libera la squadra", lo spostamento su un'altra
 segnalazione, i membri e la modifica. Nella finestra dei membri la stella
-nomina il caposquadra. "Nuova" crea una squadra. Sulla mappa ogni squadra con
+nomina il caposquadra. "Nuova squadra" crea una squadra. Modificare, creare e
+nominare il caposquadra tocca a chi può comporre le squadre (capitolo 7). Sulla mappa ogni squadra con
 l'app accesa compare con la sua lettera. La barra mette prima la squadra Sala operativa,
 poi le squadre impegnate con il loro stato (partita, sul posto...), poi le
 libere; con tante squadre le frecce ai lati la fanno scorrere.
@@ -320,19 +387,25 @@ spento, tolto).
 
 **Collegare il drone.** Chi apre le emergenze scrive il nome del drone o del
 pilota ("Matrice 4E – Marco") e tocca "Dai una chiave al pilota". ORION
-mostra l'indirizzo e un QR: il pilota, in DJI Pilot 2, sceglie Diretta (Live
-Stream), RTMP personalizzato, e incolla l'indirizzo o lo inquadra. Se
+mostra l'indirizzo e un QR: il pilota, in DJI Pilot 2, apre la diretta (Live
+Stream o Cloud Service, secondo la versione), sceglie il protocollo RTMP, scrive
+o incolla l'indirizzo completo, salva e avvia la diretta dalla vista della
+camera. Il QR serve a portare l'indirizzo sul radiocomando o sul telefono senza
+ricopiarlo. Il drone non ha bisogno di internet, il radiocomando sì: SIM,
+hotspot del telefono o Wi-Fi. Con DJI Fly serve un radiocomando che faccia la
+diretta RTMP (il DJI RC di base non la fa). Se
 l'istanza ha la porta SRT, sotto c'è anche l'indirizzo SRT, per gli encoder,
 OBS e le app come Larix: si copia così com'è, e sulla rete mobile regge meglio
 di RTMP. La chiave si vede solo in quel momento, vale per l'emergenza in corso e smette di valere
 alla chiusura. "Togli" la annulla subito e ferma la diretta. Il video del
-drone va meglio in H.264; se il drone manda H.265 lo converte il server, con
-un po' di ritardo in più.
+drone va meglio in H.264 a 720p; se il drone manda H.265, o più di 6 Mbit/s, lo
+converte il server, con un po' di ritardo in più. Un Matrice 4E può mandarne
+fino a 14: è la linea che deve avere il radiocomando.
 
 **Se il drone non arriva.** Sotto ogni drone il pannello dice l'ultimo
 collegamento arrivato al server con la sua chiave, a che ora, da quale
 indirizzo e com'è finito: accettato, oppure respinto perché la chiave era già
-in onda (per esempio con il drone finto ancora acceso), perché c'erano già
+in onda, perché c'erano già
 troppi droni, perché la chiave era stata tolta o era di un'emergenza chiusa.
 Se è arrivato un collegamento con una chiave che non esiste, il pannello lo
 dice in cima: la rete funziona, la chiave è sbagliata e va ricopiata. Il
@@ -347,6 +420,10 @@ pannello mostra il formato del video, se è convertito, e la banda che
 arriva. Se avvisa che la conversione non è partita, chi gestisce il server
 rilanci `attiva-drone.sh` per l'istanza: senza, la diretta non si
 registra.
+
+Se cade la rete del radiocomando, il pilota rientra da solo in pochi secondi:
+ORION respinge il primo ritorno, controlla che il collegamento vecchio non
+riceva più niente, lo stacca e accetta quello dopo.
 
 **Chi lo vede dall'app.** Insieme al nome si può indicare il pilota, scelto
 fra i membri delle squadre, oppure, se non c'è, una squadra; tutti e due sono
@@ -367,23 +444,24 @@ pannello, per tenerla sopra tutte le finestre anche fuori dal browser
 (picture-in-picture, dove il browser lo permette), per lo schermo intero e
 per smettere di guardarla. Quando un drone smette di trasmettere la sua
 diretta si chiude da sola. Ogni diretta guardata è un video in più sulla rete
-della sala, circa 3 Mbit/s l'una. Lo schermo a parete apre da solo tutte le
+della sala, circa 4 Mbit/s l'una. Lo schermo a parete apre da solo tutte le
 dirette in onda, nella fascia sotto la mappa. Gli esterni non vedono le riprese.
 
-**Installarlo.** Se MediaMTX non c'è ancora sul server, nel riquadro del
-drone in Impostazioni, Moduli compare **Installa il drone su questo server**:
-si conferma con la propria password e ci pensa il server, che si riavvia per
-qualche secondo e mostra i passi. Se chi gestisce il server ha chiesto di
-approvare le modifiche, l'installazione parte quando la approva; durante
-un'emergenza aperta non si fa. Alla fine la pagina dice quali porte inoltrare
-dal router al server.
+**Installarlo.** Se MediaMTX non c'è ancora sul server, nel riquadro del drone
+in Impostazioni, Funzioni sperimentali, compare **Installa il drone su questo
+server**: si conferma con la propria password e ci pensa il server, che si
+riavvia per qualche secondo e mostra i passi. Se chi gestisce il server ha
+chiesto di approvare le modifiche, l'installazione parte quando la approva;
+durante un'emergenza aperta non si fa. Alla fine la pagina dice quali porte
+inoltrare dal router al server.
 
-**Quanti droni insieme.** In Impostazioni, Moduli, Drone si sceglie quanti
-droni possono essere in onda nello stesso momento (di serie 3): la pagina
-dice la banda in ingresso da prevedere e le due porte che vanno aperte verso
-il server, le stesse per tutti i droni. Un drone in più oltre il massimo
-non va in onda: il pilota vede la connessione fallire e il pannello della
-sala dice chi è stato respinto. Basta alzare il numero e il pilota riprova.
+**Quanti droni insieme.** In Impostazioni, Funzioni sperimentali, Drone si
+sceglie quanti droni possono essere in onda nello stesso momento (di serie 3):
+la pagina dice la banda in ingresso da prevedere e le porte che vanno
+aperte verso il server, le stesse per tutti i droni. Un drone in più oltre il
+massimo non va in onda: il pilota vede la connessione fallire e il pannello
+della sala dice chi è stato respinto. Basta alzare il numero e il pilota
+riprova.
 
 **Rivedere il volo.** Ogni diretta viene registrata a pezzi da un minuto, e
 si rivede già mentre l'emergenza è aperta: accanto al drone **Rivedi** apre il
@@ -393,7 +471,9 @@ torna indietro trascinando la barra, **Ripeti** riparte dall'inizio, e
 arrivati in fondo il video prosegue da solo con i minuti che intanto sono
 arrivati, se il drone vola ancora. Rispetto alla diretta il registrato resta
 indietro di circa un minuto e mezzo. A emergenza chiusa il volo si rivede
-dall'archivio (capitolo 12).
+dall'archivio (capitolo 12). Un'ora di volo occupa circa 2 GB sul server.
+Sotto i 5 GB liberi il pannello avvisa; sotto 1 GB la diretta continua, ma le
+riprese non si salvano più, perché senza spazio si fermerebbe tutto ORION.
 
 ### Orion Voice
 
@@ -417,7 +497,8 @@ dalla sala ha invece la linguetta Orion Voice sotto quella degli eventi, e la
 apre quando serve, al posto degli eventi. Sullo schermo del portatile il pannello si
 può **ripiegare** con la doppia freccia in alto: resta una colonna stretta con
 la sigla di ogni canale e la spia di chi parla, la voce continua a funzionare
-e la mappa si allarga; la freccia opposta lo riapre.
+e la mappa si allarga; la freccia opposta lo riapre. Sul telefono il centro
+operativo si apre sempre con il pannello ripiegato.
 
 **Attivare l'audio.** Il browser non fa suonare niente finché non si clicca
 nella pagina: all'apertura compare una fascia gialla "Attiva Orion Voice"
@@ -488,7 +569,8 @@ trascritto dal server qualche secondo dopo la fine, e il testo compare tra
 virgolette sotto il messaggio nella cronologia, sotto la nota nel diario
 della segnalazione, nella stampa e nel resoconto. È automatica e può
 sbagliare nomi e numeri: per le cose importanti fa fede l'audio, che resta
-sempre lì da ascoltare. Il testo si cerca dalla casella della cronologia e,
+sempre lì da ascoltare. Un messaggio senza voce, o con un attimo di rumore,
+resta senza testo: il modello sul silenzio si inventerebbe frasi mai dette. Il testo si cerca dalla casella della cronologia e,
 per le emergenze passate, dall'archivio. La casella **Testo** accanto alla
 ricerca, e la voce "Mostra il testo trascritto" nelle impostazioni della sala
 radio, lo nascondono su quella postazione. Il tasto ▶ di un messaggio che suona
@@ -791,13 +873,30 @@ voce, in attesa, in arrivo, in sede e non vengono. Chi arriva lo segna "È
 arrivato"; chi si presenta senza chiamata si aggiunge con "È arrivato qualcuno
 senza chiamata". Chiama chi apre le emergenze o organizza le attività.
 
+Sotto il nome di chi non ha ancora risposto si legge se il suo telefono ha
+ricevuto la chiamata, e a che ora: se non l'ha ricevuta conviene telefonare
+subito. Un telefono che non si fa sentire da più di una settimana non conta come
+raggiunto, e la persona finisce fra quelle da chiamare a voce. Chi entra in una
+squadra non va più chiamato, anche se non aveva risposto.
+
+Chi non risponde viene richiamato da solo una volta, a metà dell'attesa: con dieci
+minuti, dopo cinque. Il richiamo arriva solo nell'app, non per email, e si può
+togliere quando si prepara la chiamata. Scaduta l'attesa la persona passa fra
+quelle da chiamare a voce, come sempre.
+
+Quando la gente basta si preme **Siamo abbastanza**: chi non ha ancora risposto
+riceve l'avviso di non partire, e un "Arrivo" toccato dopo non vale più. Chi aveva
+già detto che arriva non riceve niente e resta in arrivo: se non serve, gli si
+telefona. Per chiamare altre persone si fa una chiamata nuova.
+
 Se l'associazione ha configurato Telegram, fra i modi di avviso c'è la spunta
 **Anche su Telegram**, già messa: la chiamata a tutti va nel gruppo
 dell'associazione con i tasti Arrivo, In ritardo e Non posso, quelle mirate
 arrivano in privato a chi ha collegato Telegram. Il testo libero della chiamata
 su Telegram non va mai: lì c'è solo il nome dell'emergenza e l'ora. Le risposte
 date da Telegram compaiono nel pannello insieme alle altre; "In ritardo" da
-Telegram vale mezz'ora. La stessa spunta c'è nell'apertura di un'emergenza
+Telegram vale mezz'ora. Con "Siamo abbastanza" i tasti spariscono dal messaggio del
+gruppo. La stessa spunta c'è nell'apertura di un'emergenza
 (non nelle simulazioni) e nella creazione di un'attività.
 
 ### Le funzioni di supporto
@@ -932,6 +1031,19 @@ permesso di consegnare (il magazziniere); Inventario, Verbali e registro e
 Impostazioni di chi gestisce il magazzino. Gli altri interni vedono Chi ha cosa
 e Scade e manca.
 
+### Semplice o avanzato
+
+Il magazzino ha due modalità, che si scelgono in cima alle Impostazioni e
+valgono per tutta l'associazione, anche nell'app. La **semplice** tiene
+consegne, rientri, verbali, conferma dei DPI, inventario, scadenze e scorte. La
+**avanzata** aggiunge tagliandi, manutenzioni e collaudi con i loro costi, i
+libretti, i chilometri, le categorie e le etichette QR. Le installazioni nuove
+partono dalla semplice; chi usava già ORION resta sulla avanzata.
+
+Si passa dall'una all'altra quando si vuole. La modalità nasconde o mostra, non
+cancella: un tagliando scritto nella avanzata resta visibile anche nella
+semplice, con la sua scadenza, e tornando indietro si ritrova tutto.
+
 ### Consegna
 
 ![La consegna](immagini/web/30-consegna.png)
@@ -962,8 +1074,11 @@ data. Si cerca per persona o oggetto.
 ![Scade e manca](immagini/web/33-scade-e-manca.png)
 
 **Scade e manca** mostra revisioni, assicurazioni, manutenzioni e scadenze dei
-DPI, in rosso quelle passate, e il materiale fuori da troppo tempo. Il pallino
-rosso sulla scheda dice che c'è qualcosa da guardare.
+DPI, in rosso quelle passate. **Sta finendo** elenca quello che in magazzino è
+sceso sotto la sua scorta minima. **Fuori da tempo** dice chi ha ancora del
+materiale, quanto e da quando: se lo stesso materiale è in mano a più persone,
+c'è una riga per ognuna. Il pallino rosso sulla scheda dice che c'è qualcosa da
+guardare.
 
 ### Inventario e scheda di un bene
 
@@ -972,16 +1087,29 @@ rosso sulla scheda dice che c'è qualcosa da guardare.
 L'**Inventario** ha in alto i DPI a taglie, uno per modello, con le quantità per
 taglia e i pulsanti Carica (arriva una fornitura), Modifica ed Etichette. Sotto
 ci sono attrezzature e mezzi. "Nuovo bene" e "Nuovo DPI a taglie" li creano. I
-DPI proposti da ORION che il gruppo non usa si nascondono con "Non lo usiamo".
+DPI proposti da ORION che il gruppo non usa si nascondono con "Non lo usiamo";
+nella modalità semplice si vedono già solo quelli in uso, e gli altri si aprono
+con "Mostra tutti i DPI proposti". Ogni riga dice dove si trova il bene e la sua
+ubicazione, che si può anche cercare o scegliere dal filtro.
+
+La **scorta minima** si scrive nella scheda di quello che si conta a quantità,
+oppure nel DPI a taglie, e allora vale per ogni taglia; una taglia può averne
+una sua. Sotto quel numero il bene porta il segno "Sta finendo" e compare in
+Scade e manca e nel riepilogo via email. Vuota, non avvisa.
 
 ![La scheda di un bene](immagini/web/35-scheda-bene.png)
 
 La **scheda** si apre cliccando un bene: dati, categoria, ubicazione,
 matricola, codice dell'etichetta e scadenze, con ogni quanti mesi si
-rinnovano. Sotto "Cosa vuoi farne" ci sono Consegna questo, Carica, Manda in
-manutenzione, Segnala smarrito, Dismetti e Stampa l'etichetta. Più in basso le
-manutenzioni, i libretti collegati e la storia. Un bene non si cancella mai: si
-dismette.
+rinnovano. Sotto "Cosa vuoi farne" ci sono solo le azioni che hanno senso in
+quel momento: Consegna questo se è in magazzino, Registra il rientro se lo ha
+qualcuno, Tornato dall'officina o Ritrovato se era in riparazione o smarrito,
+Carica per quello che si conta, e poi Manda in manutenzione, Segnala smarrito,
+Dismetti e Stampa l'etichetta. Più in basso le manutenzioni, i libretti
+collegati e la storia. Un bene non si cancella mai: si dismette.
+
+Se la matricola o la targa è già di un altro bene, ORION lo dice e chiede se
+salvare lo stesso.
 
 ### Etichette QR
 
@@ -1003,10 +1131,11 @@ o con la foto del foglio firmato) e tutti i movimenti, con chi li ha fatti.
 
 ![Le impostazioni del magazzino](immagini/web/38-impostazioni-magazzino.png)
 
-Nelle **Impostazioni** si decide se i mezzi scaduti possono uscire, se chiedere
-la conferma dei DPI dall'app o dal profilo, quali verbali proporre (separati
-per DPI e per attrezzature e mezzi) e dopo quanti giorni segnalare il materiale
-fuori. Sotto si gestiscono categorie, ubicazioni e i propri avvisi via email.
+Nelle **Impostazioni** si sceglie la modalità e si decide se i mezzi scaduti
+possono uscire, se chiedere la conferma dei DPI dall'app o dal profilo, quali
+verbali proporre (separati per DPI e per attrezzature e mezzi) e dopo quanti
+giorni segnalare il materiale fuori. Sotto si gestiscono le categorie (nella
+avanzata), le ubicazioni e i propri avvisi via email.
 
 
 ## 7. Le squadre
@@ -1022,7 +1151,11 @@ membri; il cestino la scioglie se non è impegnata.
 "Nuova squadra": si sceglie il nome radio, si scrive la descrizione e si
 aggiungono i volontari dall'elenco di sinistra. La stella accanto a un membro
 lo nomina caposquadra. Una persona sta in una squadra sola. Le squadre le
-compone qualunque interno; ogni cambio resta nel registro. "Da dove viene"
+compone chi può aprire le emergenze (coordinatore, amministratore o chi ha quel
+permesso) e chi è nella squadra Sala operativa, come nell'app. Gli altri interni
+le vedono: toccando una squadra leggono i membri, senza pulsanti per cambiarla.
+La stessa regola vale quando si mette in una squadra un esterno temporaneo. Ogni
+cambio resta nel registro. "Da dove viene"
 dà alla squadra una qualifica (Vigili del Fuoco, Polizia Locale, gruppo di
 protezione civile esterno...) quando non è del gruppo: in sala si distingue
 dalle altre. La qualifica resta anche nello storico delle segnalazioni, dopo
@@ -1034,7 +1167,8 @@ che la squadra si è sciolta.
 ![Il calendario](immagini/web/50-calendario.png)
 
 La griglia del mese con attività, emergenze, scadenze e reperibilità; i filtri
-sopra accendono e spengono le categorie. In cima una fascia ricorda le
+sopra accendono e spengono le categorie; sul telefono stanno dietro il pulsante
+"Filtri", che dice quanti sono accesi. In cima una fascia ricorda le
 convocazioni a cui rispondere. I pulsanti:
 
 | Pulsante | Cosa fa |
@@ -1057,7 +1191,12 @@ o scenario in sala.
 ![La scheda di un'attività](immagini/web/52-scheda-attivita.png)
 
 Cliccando un'attività si legge la scheda e si risponde **Partecipo** o **Non
-partecipo**. Chi organizza vede le risposte, modifica, annulla, elimina e, a
+partecipo**. Chi partecipa o conduce trova **Aggiungi al mio calendario**, che
+apre il calendario del telefono o del computer con l'evento già scritto, e
+**Apri in Google Calendar**. Fuori da ORION vanno solo titolo, orari, luogo e il
+collegamento alla scheda. È una copia: se l'attività si sposta, viene annullata
+o eliminata, l'avviso di ORION ricorda di correggerla a mano, e lo stesso fa la
+pagina quando si passa da sì a no. Chi organizza vede le risposte, modifica, annulla, elimina e, a
 fine attività, **chiude con i presenti**: le ore finiscono nel libretto di
 ognuno, con l'attestato in PDF.
 
@@ -1130,13 +1269,17 @@ Le schede **Interni** ed **Esterni**, la ricerca e per ogni persona i ruoli, lo
 stato, la data di creazione e l'ultimo accesso. Lo scudo verde accanto al nome
 indica la verifica in due passaggi. I pulsanti sulla riga: modifica, sospendi
 o riattiva, nuova password, azzera la verifica in due passaggi, elimina.
-Sospendere toglie l'accesso e lascia tutto; eliminare cancella i dati
+Sul telefono ogni persona è una riga corta con nome, nome utente e ruolo: toccandola
+si aprono i dati e i pulsanti. Sospendere toglie l'accesso e lascia tutto; eliminare cancella i dati
 personali e tiene solo il nome dove serve allo storico.
 
 ![Nuovo utente](immagini/web/72-nuovo-utente.png)
 
 **Nuovo utente**: nome, cognome, email e ruoli. ORION crea il nome utente e il
-link di attivazione, che si manda per email o si stampa sul foglio con il QR.
+invito, che si manda per email o si stampa sul foglio con il QR. L'email dice i passi
+da fare con l'app e dal web; senza email la finestra mostra link, indirizzo e codice,
+e "Copia" li prende tutti insieme per mandarli in un messaggio. Una nuova password
+data dall'amministratore crea un invito nuovo e spegne quello di prima.
 Per un esterno permanente (il referente dei Vigili del Fuoco che lavora spesso
 con il gruppo, per esempio) compaiono anche l'ente e la qualifica; nella
 colonna Ente dell'elenco c'è il suo bollino.
@@ -1168,8 +1311,9 @@ l'amministratore: si dà a chi tiene l'archivio.
 
 ![L'archivio](immagini/web/79-archivio.png)
 
-Si sceglie un'emergenza chiusa (o una simulazione) e si vedono le segnalazioni
-con l'esito. **Stampa resoconto** prepara il riepilogo, **Stampa tutto**
+L'elenco mostra le emergenze chiuse, dalla più recente, con il periodo; i pulsanti
+sopra passano alle simulazioni o a tutte, e quando sono tante compare la ricerca
+per codice o nome. Toccandone una si vedono le segnalazioni con l'esito. **Stampa resoconto** prepara il riepilogo, **Stampa tutto**
 aggiunge ogni segnalazione con diario e foto, **Scarica .txt** dà il testo.
 **Foglio di calcolo** scarica le segnalazioni in un file CSV che Excel apre
 così com'è: numero, tipo, titolo, indirizzo, coordinate, priorità, stato
@@ -1177,7 +1321,7 @@ finale, squadre, apertura, chiusura e numero di note. **Mappa (GeoJSON)**
 scarica le segnalazioni con il loro punto e le strade chiuse e le zone
 dell'emergenza, da aprire in QGIS. Sono i file da mandare alla Regione o alla
 Prefettura; ogni scaricamento resta nel registro delle operazioni.
-"Elimina per sempre" toglie l'emergenza per fare spazio: nello storico resta
+"Elimina per sempre", in fondo alla pagina, toglie l'emergenza per fare spazio: nello storico resta
 scritto chi l'ha fatto, e se ne vanno anche i messaggi vocali.
 
 Se il drone ha trasmesso, **Riprese del drone** ha una riga per drone, con
@@ -1224,16 +1368,18 @@ Sotto ogni funzione si aggiungono i membri; la stella segna il referente.
 
 ![Le impostazioni](immagini/web/80-impostazioni.png)
 
-Si fanno una volta, all'inizio. A sinistra l'indice resta fermo mentre la
-pagina scorre. I moduli si accendono e spengono subito; per il resto, appena
+Si fanno una volta, all'inizio. L'indice a sinistra (sul telefono la tendina in
+alto) apre una sezione alla volta. Ogni modulo è una riga con il suo interruttore;
+sotto, "Opzioni" o "Come funziona" aprono il resto. I moduli si accendono e
+spengono subito; per il resto, appena
 si cambia qualcosa compare in basso la barra con "Salva" e "Annulla", e
 uscendo dalla pagina con modifiche non salvate ORION chiede conferma. In
 ordine:
 
 | Sezione | Cosa si decide |
 |---|---|
-| Moduli | Segreteria (con i blocchi su visita e corso), Magazzino, Funzioni di supporto, Attività e calendario, Orion Voice (con i canali durante le emergenze, il Generale e uno per squadra oppure solo il Generale, il tasto PARLA predefinito delle postazioni e la trascrizione: spenta, veloce, equilibrata o accurata), Drone (con il massimo di droni in onda insieme e le porte da aprire) |
-| Tesserino QR pubblico | Accendere o spegnere i QR dei volontari, tenerli sempre attivi, e la pagina dell'associazione da aprire quando il QR non mostra i dati |
+| Moduli | Segreteria (con i blocchi su visita e corso), Magazzino, Funzioni di supporto, Attività e calendario, Orion Voice (con i canali durante le emergenze, il Generale e uno per squadra oppure solo il Generale, il tasto PARLA predefinito delle postazioni e la trascrizione: spenta, veloce, equilibrata o accurata) |
+| QR sul tesserino (tra i moduli) | Accendere o spegnere i QR dei volontari, tenerli sempre attivi, e la pagina dell'associazione da aprire quando il QR non mostra i dati |
 | App Android | Se l'app è a disposizione del personale |
 | Nome e logo | Il nome dell'associazione e il logo |
 | Tesserino | Distretto, ente, codice fiscale, logo; "Personalizza l'aspetto" apre il configuratore |
@@ -1244,7 +1390,7 @@ ordine:
 | Condizioni d'uso | Il testo da accettare e chi non l'ha ancora fatto |
 | Livelli del piano | Zone di pericolo e aree importate da QGIS, cartografia per lavorare senza internet, territorio dei percorsi |
 | Registro operazioni | Chi ha fatto cosa, con filtri |
-| Funzioni sperimentali | Quello che è ancora in sviluppo, spento finché non lo si accende: Percorsi sicuri e Orion Maps |
+| Funzioni sperimentali | Quello che è ancora in sviluppo, spento finché non lo si accende: Percorsi sicuri, Orion Maps, Corsi d'acqua, Drone (con il massimo di droni in onda insieme e le porte da aprire) e bot di Telegram |
 
 ![I moduli](immagini/web/81-impostazioni-moduli.png)
 
@@ -1261,7 +1407,13 @@ indirizzo completo che comincia con https://. Se il campo è vuoto, il QR apre
 una pagina con il nome dell'associazione e due righe su che cos'è ORION, senza
 nessun dato del volontario.
 
-**Il tesserino.** "Personalizza l'aspetto" apre il configuratore: si
+**Il tesserino.** "Personalizza l'aspetto" apre il configuratore. In alto ci
+sono i modelli pronti: Classico, Chiaro, Fascia laterale e Alta visibilità,
+ognuno solo fronte oppure fronte e retro. Un clic porta il modello
+nell'anteprima, con i testi già scelti, e da lì si può cambiare; i tesserini
+escono così solo dopo "Salva". Il Classico si ridispone da solo se mancano il
+QR, il codice fiscale o l'ente; gli altri hanno posizioni fisse e lasciano
+vuoto quel posto. Nell'anteprima si
 trascinano gli elementi, si cambiano misure, colori e testi, e l'anteprima è
 disegnata come la stampa. Il retro è facoltativo: finché è vuoto il tesserino
 ha una facciata sola. Scelto il QR, il codice fiscale, la scritta centrale, i
@@ -1315,15 +1467,62 @@ sistema EPSG:4326; ORION chiede cosa rappresentano e quale campo contiene nome
 e livello. La **cartografia del territorio** è un file MBTiles a tasselli
 raster (preparato con QGIS): con quella la mappa funziona anche senza internet.
 
-**Funzioni sperimentali.** Sono in fondo alla pagina. Qui stanno le funzioni ancora in sviluppo: possono
-sbagliare e cambiare da una versione all'altra, quindi si provano in
-esercitazione prima di contarci in emergenza. Spegnerle non tocca il resto.
-Oggi ce ne sono due. Con i **Percorsi sicuri** il telefono calcola la strada che
-evita chiusure e zone di pericolo e la passa a Google Maps. **Orion
-Maps** aggiunge il navigatore dentro l'app, con le indicazioni a voce: il
-volontario sceglie ogni volta fra Orion Maps e Google Maps. Orion Maps funziona
-solo con i Percorsi sicuri accesi. Prima di accenderle si aggiornano la valutazione
-d'impatto e l'informativa.
+**Funzioni sperimentali.** Sono l'ultima sezione. Qui stanno le funzioni
+ancora in sviluppo: possono sbagliare e cambiare da una versione all'altra,
+quindi si provano in esercitazione prima di contarci in emergenza. Spegnerle
+non tocca il resto. Oggi ce ne sono cinque. Con i **Percorsi sicuri** il
+telefono calcola la strada che evita chiusure e zone di pericolo e la passa a
+Google Maps. **Orion Maps** aggiunge il navigatore dentro l'app, con le
+indicazioni a voce: il volontario sceglie ogni volta fra Orion Maps e Google
+Maps. Orion Maps funziona solo con i Percorsi sicuri accesi. I **Corsi
+d'acqua** mostrano in sala il livello dei fiumi e sono descritti qui sotto. Il **Drone** porta
+le riprese in diretta nel centro operativo e si spiega nel capitolo 4, "Il
+drone"; il **bot di Telegram** è descritto qui sotto. Prima di accenderle si
+aggiornano la valutazione d'impatto e l'informativa.
+
+**I corsi d'acqua.** Acceso l'interruttore, ORION propone le stazioni di misura
+di ARPAV vicine al comune del bollettino di allerta o, se manca, al centro della
+mappa: prima quelle entro 15 km, un raggio che si può cambiare, poi quelle più
+lontane sugli stessi fiumi, perché una piena arriva da monte. La quota aiuta a
+capire quali stanno a monte. Si possono cercare altre stazioni per fiume o per
+comune, e spostare il luogo con un clic sulla mappa. Nessuna stazione si accende
+da sola: ORION mostra solo quelle spuntate, al massimo trenta.
+
+ORION legge anche le stazioni a monte di quelle scelte, senza mostrarle, e
+conserva tutte le misure per due anni, anche di una stazione poi tolta. Ogni
+giorno controlla sullo storico se una stazione a monte avrebbe previsto meglio le
+piene passate, e solo allora comincia a usarla. Servono almeno due piene diverse:
+sotto ogni stazione c'è scritto a che punto è. Poche stazioni di pianura, su
+Bacchiglione, Guà, Frassine, Chiampo, Alpone, Livenza e Monticano, partono già con quello che si è
+visto a dicembre 2026. Da "Scarica lo storico" si ottiene un file CSV con codice
+della stazione, istante, livello e portata.
+
+Per ogni stazione si decidono il nome da mostrare in sala, le soglie di
+attenzione e di allarme in metri, di quanti centimetri deve salire in un'ora per
+avvisare, e se avvisare sempre, solo con un'emergenza aperta o mai. Le soglie
+sono dell'associazione e vanno prese da una fonte seria, per esempio il piano
+comunale di protezione civile, da scrivere in "Da dove vengono le soglie": chi
+legge la scheda in sala la vede. Dove ARPAV o la Regione hanno soglie ufficiali,
+ORION le mostra e le usa insieme alle vostre; in provincia di Belluno sono in
+portata, e valgono solo quando ARPAV dà la portata. Delle tre soglie ufficiali
+la prima conta come attenzione e la seconda come allarme. Se una stazione fa un
+salto improbabile, qui resta scritto finché non si salvano di nuovo le stazioni:
+lo zero dello strumento può essere cambiato, e le soglie vanno riviste.
+
+**Il bot di Telegram.** Sta fra le Funzioni sperimentali, ed è facoltativo. Con
+il telefono dell'associazione si crea il bot scrivendo `/newbot` a @BotFather,
+si copia qui il codice che BotFather dà e si salva: ORION controlla il codice
+con Telegram e gli dice dove mandare le risposte. Poi si aggiunge il bot al
+gruppo dell'associazione, si preme **Codice per il gruppo** e si scrive nel
+gruppo il comando che compare (`/collega` e il codice, valido dieci minuti e
+una volta sola). La modalità privacy del bot resta accesa: legge solo i comandi
+rivolti a lui, non le conversazioni. Nel gruppo arrivano l'apertura delle
+emergenze, le chiamate a tutti e le attività aperte; in privato le chiamate
+mirate e gli avvisi che ogni persona sceglie nel profilo. Non passano mai SOS,
+voce, posizioni, foto o dati sanitari. Il riquadro dice il bot, il gruppo
+collegato, quante persone hanno collegato il proprio account e l'ultimo errore;
+se il bot viene tolto dal gruppo lo dice. **Scollega** toglie il collegamento
+con Telegram e il codice del bot.
 
 **Strade del territorio.** Con i Percorsi sicuri accesi, ORION scarica
 una volta al mese da OpenStreetMap le strade della vostra zona e le dà ai
@@ -1418,21 +1617,6 @@ l'account collegato, l'ultima copia, lo spazio usato e l'ultimo errore.
 ORION presso Google, e le copie già fatte restano su Drive. Se Drive non
 risponde il backup sul server si fa lo stesso, e la copia si ritenta al giro
 dopo.
-
-**Telegram.** Facoltativo. Con il telefono dell'associazione si crea il bot
-scrivendo `/newbot` a @BotFather, si copia qui il codice che BotFather dà e si
-salva: ORION controlla il codice con Telegram e gli dice dove mandare le
-risposte. Poi si aggiunge il bot al gruppo dell'associazione, si preme
-**Codice per il gruppo** e si scrive nel gruppo il comando che compare
-(`/collega` e il codice, valido dieci minuti e una volta sola). La modalità
-privacy del bot resta accesa: legge solo i comandi rivolti a lui, non le
-conversazioni. Nel gruppo arrivano l'apertura delle emergenze, le chiamate a
-tutti e le attività aperte; in privato le chiamate mirate e gli avvisi che ogni
-persona sceglie nel profilo. Non passano mai SOS, voce, posizioni, foto o dati
-sanitari. Il riquadro dice il bot, il gruppo collegato, quante persone hanno
-collegato il proprio account e l'ultimo errore; se il bot viene tolto dal
-gruppo lo dice. **Scollega** toglie il collegamento con Telegram e il codice
-del bot.
 
 Per ripristinare da Drive, anche su un server nuovo: si scarica il backup dalla
 cartella su Drive con il browser, lo si carica qui con "Carica un backup da un

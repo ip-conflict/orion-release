@@ -12,18 +12,24 @@ del suo ruolo.
 
 ## 1. Installare ed entrare
 
-L'app non sta nel Play Store: la distribuisce l'associazione dal proprio
-server. Dal browser del telefono, dopo l'accesso al web, ORION propone
-"Scarica l'app" e spiega i passi: scaricare `orion.apk`, aprirlo dalla
-notifica, consentire una volta l'installazione da quella fonte, toccare
-"Installa".
+L'app si installa dal Play Store, che poi la tiene aggiornata. Dal browser del
+telefono, dopo l'accesso al web, ORION la propone con **Apri il Play Store**:
+si tocca "Installa" e poi si apre.
 
-**Il primo accesso, tutto dal telefono.** Chi viene iscritto riceve un link
-(per email o su un foglio con un QR). Aperto sul telefono, il link propone
-**Continua nell'app**; se l'app non c'è ancora, la pagina spiega come
-installarla, poi si torna lì e si tocca di nuovo. Il QR del foglio si può
-anche inquadrare dall'app, con **Accedi con un QR**. L'app mostra l'indirizzo del
-server e chiede conferma: si continua solo se è quello della propria associazione.
+**Chi l'aveva scaricata dal server dell'associazione** non riceve più gli
+aggiornamenti da lì. Apre la pagina di ORION sul Play Store e tocca "Aggiorna":
+dati e accesso restano. Chi ha una versione fino alla 1.7.0 non vede nessun avviso e
+continua a usarla com'è finché non lo fa: conviene che l'associazione lo ricordi.
+
+**Il primo accesso, tutto dal telefono.** Chi viene iscritto riceve un invito,
+per email, in un messaggio o su un foglio. Dentro ci sono l'indirizzo
+dell'associazione, un codice di dieci caratteri e un link con il suo QR: valgono
+sette giorni e una volta sola, e basta usarne uno. Si installa l'app dal Play
+Store, la si apre e si tocca **È la prima volta?**: si scrivono indirizzo e codice
+come sono nell'invito, oppure si incolla il link o si inquadra il QR. Se l'app è
+stata installata dal link dell'invito, l'indirizzo compare da solo e va solo
+confermato. Chi invece apre il link sul telefono trova **Continua nell'app**.
+Si continua solo se l'indirizzo mostrato è quello della propria associazione.
 Poi si sceglie la password, si accettano le condizioni d'uso e si lascia acceso **Conferma gli
 accessi da questo telefono** (per amministratori e segreteria sanitaria è
 obbligatorio). Seguono i dieci **codici di riserva**, da salvare fuori dal
@@ -37,13 +43,15 @@ profilo web, in **I miei dispositivi**, c'è il QR **Orion Mobile su un telefono
 nuovo**. Dall'app si tocca **Accedi con un QR** e lo si inquadra; l'app mostra
 l'indirizzo e chiede conferma, poi si entra come sempre. Inquadrato con la
 fotocamera del telefono, lo stesso QR apre una pagina con **Apri in Orion
-Mobile** e, se l'app non c'è, i passi per scaricarla. Se il telefono è collegato, la
+Mobile** e, se l'app non c'è, i passi per installarla. Se il telefono è collegato, la
 verifica in due passaggi è solo l'impronta o il PIN; altrimenti si conferma da
 un altro telefono collegato, con il codice a sei cifre o con un codice di
 riserva. L'app ripropone il metodo usato l'ultima volta da quel telefono, e
 **Usa un altro metodo** mostra gli altri. Chi la deve avere e non l'ha ancora tocca **Collega questo
 telefono**. Subito dopo l'app propone di entrare la volta dopo con
 l'**impronta**: conviene accettare, e la password non resta sul telefono.
+Chi non la ricorda tocca **Password dimenticata?** e riceve per email il link per
+sceglierne una nuova; senza email in ORION chiede un invito nuovo alla segreteria.
 Dopo cinque password sbagliate di fila l'account si ferma per qualche minuto,
 e il messaggio dice quanto aspettare.
 
@@ -83,7 +91,7 @@ strumenti, e un'area con un solo strumento porta dritta lì.
 | Gruppo | Voce | Cosa contiene | Chi la vede |
 |---|---|---|---|
 | Adesso | Le mie attività | Gli incarichi della propria funzione di supporto | Chi è in una funzione, durante l'emergenza |
-| Adesso | Radio | Orion Voice: canale di casa, stato, messaggi da ascoltare | Chi ha la radio, in emergenza o con i canali permanenti |
+| Adesso | Radio | La radio (Orion Voice): canale di casa, stato, messaggi da ascoltare | Chi ha la radio, in emergenza o con i canali permanenti |
 | Adesso | Drone | Le riprese in diretta | Chi è in squadra o coordina, a emergenza aperta |
 | Adesso | Regia: osservazioni | Gli appunti della regia in una simulazione | La regia, a sala aperta |
 | Per te | I miei dati | Tesserino, DPI in carico, visite, corsi, profilo | Tutti gli interni |
@@ -119,9 +127,9 @@ il codice; sotto, il riquadro dell'intervento della propria squadra, con
 ![L'intervento](immagini/app/04-intervento.png)
 
 La schermata dell'intervento dice tutto quello che serve sul posto: priorità,
-stato e tipo (allagamento, albero, frana...), l'indirizzo con **Naviga** (apre
-il navigatore), chi ha chiamato con **Chiama**, la descrizione, i rischi e il
-diario. **Scatta** e **Galleria** aggiungono foto; **Sposta qui** corregge il
+stato e tipo (allagamento, albero, frana...), titolo e descrizione, l'indirizzo, chi
+ha chiamato con **Chiama**, i rischi, il pulsante grande **Naviga** (apre il
+navigatore) e il diario. **Scatta** e **Galleria** aggiungono foto; **Sposta qui** corregge il
 punto sulla mappa con la posizione del telefono. In fondo si scrive nel
 diario. Note e foto partono anche senza rete: restano in coda e arrivano
 appena torna il campo. Se sul telefono entra un'altra persona, quelle in coda
@@ -189,7 +197,8 @@ accanto dice perché: mancano le strade sul telefono, la posizione o il percorso
 non è controllato.
 
 Durante la guida in cima c'è la prossima svolta con la distanza e la via, e
-sotto il tempo, i chilometri che mancano e l'ora di arrivo. Le indicazioni si
+sotto il tempo, i chilometri che mancano e l'ora di arrivo. La linea blu sulla mappa
+è solo la strada ancora da fare: quella già percorsa sparisce. Le indicazioni si
 sentono anche con lo schermo spento o con un'altra schermata aperta: la
 notifica resta finché la guida è accesa e una fascia in alto riporta alla mappa.
 Il pulsante dell'altoparlante toglie e rimette la voce, sul telefono e in auto. La
@@ -203,6 +212,17 @@ diventa marrone fino alla prima svolta nuova; il percorso nuovo arriva anche
 alla sala. Se non resta nessuna strada libera la testata è rossa: ci si ferma
 appena possibile e si sente la sala. Le chiusure nuove arrivano solo con la
 rete: senza, la guida conosce quelle che aveva alla partenza.
+
+**In auto.** Per ora Android Auto c'è solo nella versione di prova dell'app: collegando
+il telefono, Orion compare fra le app dello schermo dell'auto. Si vedono la mappa con
+chiusure e zone e il pulsante del proprio intervento, con indirizzo, priorità e **Naviga**; la
+guida di Orion Maps mostra svolte e ora di arrivo sullo schermo e continua sul
+telefono quando si stacca. Prima si entra in ORION dal telefono, da fermi. L'SOS
+si manda dal telefono.
+
+Con l'app presa da Google Play, se si chiede all'assistente vocale o a un'altra app di
+navigare con Orion, si apre il percorso verso quel posto, purché sia nel territorio
+della propria associazione.
 
 La radio viene prima della guida: mentre si parla o si ascolta un messaggio, o
 durante un SOS, la guida tace e riprende dopo. Gli avvisi delle zone interdette
@@ -243,6 +263,14 @@ posto...); toccando una squadra impegnata si apre la sua segnalazione. Le
 squadre che vengono da fuori hanno davanti la sigla della loro qualifica
 ("VVF Bravo", "PL Charlie").
 
+**Volontari.** Con un'emergenza aperta, in cima alla sala c'è la voce
+**Volontari**: chi è da chiamare a voce, chi non ha ancora risposto e se il suo
+telefono ha ricevuto la chiamata, chi arriva e a che ora, chi è in sede. Accanto
+a ogni nome ci sono **Telefona**, per chi può vedere i numeri, e i tasti per segnare che cosa ha
+detto. Chi apre le emergenze trova anche **Chiama volontari**, **Richiama chi non
+ha risposto** e **Siamo abbastanza**, che avvisa di non partire chi non ha ancora
+risposto.
+
 **Squadre.** Il coordinatore, l'amministratore e chi è nella squadra Sala operativa
 trovano in Gestione la voce **Squadre**, con un'emergenza aperta e anche
 fuori. Toccando una squadra se ne vedono i membri: **Capo** nomina il
@@ -261,7 +289,7 @@ nel diario con la sigla della funzione) e **Concludi** con l'esito. Qui serve la
 rete.
 
 
-### Orion Voice
+### La radio (Orion Voice)
 
 ![Orion Voice](immagini/app/30-voce.png)
 
@@ -411,9 +439,8 @@ interventi, mappa, avvisi o SOS. Se in quel momento non ha canali la radio resta
 accesa e aspetta. L'accesso si rinnova da solo. Dopo un riavvio del telefono o un
 aggiornamento dell'app compare la notifica **Tocca per riaccendere la radio**:
 serve un tocco, perché Android non lascia accendere il microfono da solo. Su un
-dispositivo l'app non si aggiorna da sola dal server, per non spegnere la radio
-durante un servizio; con il Play Store conviene togliere l'aggiornamento
-automatico e farlo a mano. Il pulsante di spegnimento in alto
+dispositivo conviene togliere dal Play Store l'aggiornamento automatico e farlo
+a mano, per non spegnere la radio durante un servizio. Il pulsante di spegnimento in alto
 **scollega** il telefono, dopo una conferma: per ricollegarlo serve un codice
 nuovo.
 
@@ -477,7 +504,7 @@ l'ora in cui è stato detto. Ne restano in attesa al massimo cinque. Se la cosa
 ![La barra di Orion Voice](immagini/app/33-barra-voce.png)
 
 I messaggi arrivano anche a schermo spento e ad app chiusa, finché nelle
-notifiche c'è "Orion Voice". Una voce alla volta: se ne arrivano due, la
+notifiche c'è "Radio". Una voce alla volta: se ne arrivano due, la
 seconda aspetta la fine della prima, e i messaggi della sala con priorità alta
 passano davanti. La voce normale si sente al volume dei contenuti
 multimediali, quella urgente al volume della sveglia. Durante una telefonata i
@@ -486,7 +513,7 @@ senza rete si ascoltano con **Ascolta** in cima alla schermata.
 
 ![PARLA a telefono bloccato](immagini/app/34-voce-telefono-bloccato.png)
 
-Dalla notifica, **Apri Orion Voice** apre il tasto anche a telefono bloccato, senza
+Dalla notifica, **Apri la radio** apre il tasto anche a telefono bloccato, senza
 sbloccarlo: si vedono il canale, chi parla e gli ultimi tre messaggi, che si
 riascoltano con un tocco. Il canale lì non si cambia: per le frecce bisogna
 sbloccare, così il telefono in tasca non passa a un altro canale per sbaglio. Sui telefoni da lavoro con il
@@ -529,14 +556,15 @@ lo usa sul campo.
 
 ### Il drone
 
-Se l'associazione usa il drone, durante un'emergenza nella schermata
-principale c'è **Drone**. La voce compare a chi è in una squadra, alla sala e
-a chi apre le emergenze. L'elenco mostra i droni che si possono guardare, con
-la squadra e il pilota a cui sono legati, e quali sono in onda: la sala, il
-coordinatore e i caposquadra li vedono tutti, gli altri solo quello della
-propria squadra. Il drone è della squadra del pilota quando la sala indica il
-pilota, oppure della squadra che la sala sceglie; senza né l'uno né l'altra
-lo vedono solo sala, coordinatore e caposquadra. Gli esterni non lo vedono.
+Il drone è una funzione sperimentale. Se l'associazione lo usa, durante
+un'emergenza nella schermata principale c'è **Drone**. La voce compare a chi è
+in una squadra, alla sala e a chi apre le emergenze. L'elenco mostra i droni
+che si possono guardare, con la squadra e il pilota a cui sono legati, e quali
+sono in onda: la sala, il coordinatore e i caposquadra li vedono tutti, gli
+altri solo quello della propria squadra. Il drone è della squadra del pilota
+quando la sala indica il pilota, oppure della squadra che la sala sceglie;
+senza né l'uno né l'altra lo vedono solo sala, coordinatore e caposquadra. Gli
+esterni non lo vedono.
 
 Accanto ai droni che hanno già volato c'è ↺: apre il volo registrato in
 questa emergenza, con una barra unica per tutti i minuti per tornare indietro
@@ -562,8 +590,18 @@ dice e si può riprovare.
 ![La chiamata](immagini/app/06-chiamata.png)
 
 Quando la sala chiama i volontari arriva una notifica d'emergenza che apre
-questa schermata, con il messaggio della sala. Si risponde con un tocco:
+questa schermata, con il messaggio della sala; la stessa chiamata resta in cima alla
+home con il pulsante **Rispondi**. Si risponde con un tocco:
 **Arrivo subito**, **Fra 30 min**, **Fra 1 ora**, **Fra 2 ore** o **Non posso**.
+
+Si può rispondere anche dalla notifica, senza aprire l'app e senza rientrare se
+l'accesso è scaduto: i tasti sono **Arrivo**, **Fra 30 min** e **Non posso**. Se
+manca la rete la risposta parte appena torna; dopo un quarto d'ora non parte più, e
+l'app lo dice. Chi non risponde viene richiamato da solo una volta. Se intanto la
+sala ha detto "siamo abbastanza" la notifica lo scrive, e non serve partire.
+
+La chiamata suona come le altre notifiche: con il telefono in silenzioso o in
+"Non disturbare" non si sente. Chi è di turno tenga la suoneria accesa.
 
 ![In arrivo](immagini/app/07-chiamata-in-arrivo.png)
 
@@ -595,10 +633,12 @@ Toccando un'attività si leggono i dettagli e si risponde **Partecipo** o **Non
 partecipo**, con una nota facoltativa per chi organizza.
 
 Dopo aver risposto di sì compare **Aggiungi al calendario del telefono**: si
-apre l'app del calendario con titolo, orari, luogo e note già scritti, e
-l'evento si salva nel calendario che si preferisce. ORION non chiede il
+apre l'app del calendario con titolo, orari, luogo e il collegamento alla scheda
+in ORION già scritti, e l'evento si salva nel calendario che si preferisce. Il
+pulsante c'è anche per chi conduce l'attività. La descrizione e il nome del
+responsabile non si copiano. ORION non chiede il
 permesso sul calendario e non lo legge: se poi l'attività cambia o viene
-annullata, l'evento sul telefono va corretto a mano. Il pulsante resta finché
+annullata, l'evento sul telefono va corretto a mano, e l'avviso lo ricorda. Il pulsante resta finché
 l'attività non è finita.
 
 ![Le mie presenze](immagini/app/12-presenze.png)
@@ -748,8 +788,10 @@ sala ha disegnato: strade chiuse e zone interdette, zone di pericolo, aree del
 piano (attesa, accoglienza, ammassamento). Le segnalazioni e le squadre non ci
 sono: per l'intervento della propria squadra c'è la sua schermata. Toccando
 una zona o una strada si leggono nome, livello e note. Il punto blu è il
-telefono, se ha il permesso della posizione; il pulsante col mirino ci porta
-la mappa. Dalla schermata dell'intervento, "Vedile tutte sulla mappa" apre la
+telefono, se ha il permesso della posizione: la mappa si apre già lì, e il
+pulsante col mirino ci torna. Se il GPS è spento o manca il permesso si apre sul
+centro della mappa impostato dall'associazione. Se la posizione arriva dopo, la
+mappa ci va da sola, a meno che non la si stia già spostando a mano. Dalla schermata dell'intervento, "Vedile tutte sulla mappa" apre la
 stessa mappa.
 
 ![I livelli della mappa](immagini/app/37-mappa-livelli.png)
@@ -768,18 +810,21 @@ tessere già viste; il radar e il satellite servono la rete.
 ![Il magazzino](immagini/app/21-magazzino.png)
 
 Chi gestisce il magazzino lo lavora tutto dall'app: le schede **Inventario**,
-**Chi ha cosa**, **Scadenze**, il registro e le impostazioni. In cima
+**Chi ha cosa**, **Scade e manca**, il registro e le impostazioni. In cima
 all'inventario ci sono **Consegna**, **Rientro** ed **Etichetta** (inquadra un
-QR e apre il bene). Si cerca per nome, matricola o etichetta e si filtra per
-tipo. **Nuovo bene** e **DPI a taglie** creano un bene o un DPI con le sue
+QR e apre il bene). Si cerca per nome, matricola, etichetta o ubicazione e si
+filtra per tipo e per ubicazione. Quello che è sceso sotto la scorta minima
+porta il segno **Sta finendo**, e sta anche in Scade e manca. **Nuovo bene** e **DPI a taglie** creano un bene o un DPI con le sue
 taglie.
 
 ![La scheda di un bene](immagini/app/22-scheda-bene.png)
 
 La scheda di un bene dice dove si trova, cosa scade e la sua storia. **Consegna
-questo** apre la consegna con l'oggetto già scelto. Sotto ci sono i movimenti:
-**Carico**, **In officina**, **Smarrito**, **Dismetti**. La matita in alto lo
-modifica.
+questo** apre la consegna con l'oggetto già scelto; se lo ha qualcuno, al suo
+posto c'è **Registra il rientro**, che parte già da quella persona. Sotto ci
+sono i movimenti che hanno senso in quel momento: **Carico** per quello che si
+conta, **Tornato dall'officina** o **Ritrovato**, **In officina**, **Smarrito**,
+**Dismetti**. La matita in alto lo modifica.
 
 ### Consegnare
 
@@ -810,6 +855,11 @@ l'app chiede cosa ne è del resto. Il rientro vuole la rete.
 
 ![Le impostazioni](immagini/app/29-magazzino-impostazioni.png)
 
+In cima si sceglie fra magazzino **Semplice** e **Avanzata**: vale per tutta
+l'associazione, anche sul web. La semplice nasconde tagliandi e manutenzioni,
+libretti, chilometri, categorie ed etichette, senza cancellare niente. La scelta
+compare se il server è aggiornato.
+
 Ogni scelta si salva appena la si tocca: mezzi scaduti, conferma dei DPI,
 verbali, giorni prima di segnalare il materiale fuori, categorie, ubicazioni e
 i propri avvisi via email. La stampa delle etichette resta sul web.
@@ -820,8 +870,10 @@ i propri avvisi via email. La stampa delle etichette resta sul web.
 Chi gestisce l'anagrafica trova in Gestione **Iscrivi un
 volontario**: nome, cognome ed email facoltativa. L'app mostra un QR da far
 inquadrare con la fotocamera del telefono della persona, che si attiva da sola
-come nel primo accesso. Il link vale sette giorni; se c'è l'email parte anche
-lì. I ruoli diversi da volontario si danno dal web.
+come nel primo accesso. Sotto ci sono l'indirizzo e il codice, per chi ha già
+installato l'app, e **Manda l'invito** lo passa a un'altra app, per esempio
+WhatsApp, quando la persona non è lì. L'invito vale sette giorni; se c'è l'email
+parte anche lì. I ruoli diversi da volontario si danno dal web.
 
 
 ## 12. La segreteria

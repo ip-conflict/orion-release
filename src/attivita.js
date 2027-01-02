@@ -7,6 +7,7 @@ import { domainName } from './config.js';
 import { dataItaliana, dataOraItaliana, fusoOrario, oraItaliana } from './date.js';
 import { pool } from './db.js';
 import { escapeHtmlForEmail, sendEmailUtility } from './email.js';
+import { eventoIcs } from './eventoCalendario.js';
 import { haPermesso, richiedePermesso } from './permessi.js';
 import { ruoliDi } from './autenticazione.js';
 import { notifiche } from './tempoReale.js';
@@ -139,6 +140,7 @@ function forma(riga, req) {
         sono_convocato: riga.convocazione === 'scelti' ? !!riga.sono_convocato : riga.convocazione === 'tutti',
         posti_liberi: riga.convocazione === 'aperta' && riga.posti ? Math.max(0, riga.posti - riga.si) : null,
         conduco,
+        nel_calendario: (conduco || riga.mia_risposta === 'si') && riga.stato === 'programmata' && istanteDi(riga.fine) > Date.now(),
         puo_rispondere: !conduco && riga.stato === 'programmata' && new Date(String(riga.fine).replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00')) > new Date()
             && (riga.convocazione !== 'scelti' || !!riga.sono_convocato)
     };
@@ -182,12 +184,22 @@ function quando(attivita) {
     return stessoGiorno ? `${inizio}-${oraItaliana(attivita.fine)}` : `dal ${inizio} al ${dataOraItaliana(attivita.fine)}`;
 }
 
+const istanteDi = (v) => (v instanceof Date ? v : new Date(String(v).replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00'))).getTime();
+
+const TOGLILA_DAL_CALENDARIO = "Se l'avevi aggiunta al calendario del telefono, toglila anche da lì.";
+
+async function conIlSi(id) {
+    return new Set((await pool.query("SELECT user_id FROM attivita_persone WHERE attivita_id = $1 AND risposta = 'si'", [id])).rows.map(r => r.user_id));
+}
+
 // Dopo la risposta alla richiesta: una posta lenta non fa aspettare chi organizza.
-async function avvisa(attivita, persone, { tipo, titolo, testo, oggetto }) {
+// `promemoria` si aggiunge per chi aveva detto di sì (`si`): ORION non può correggere la copia nel suo calendario.
+async function avvisa(attivita, persone, { tipo, titolo, testo: base, oggetto, promemoria = '', si = new Set(), eliminata = false }) {
     const indirizzo = `https://${domainName}/calendario.html?attivita=${attivita.id}`;
     if (attivita.avviso_app) {
         const ore = Math.max(1, Math.ceil((new Date(String(attivita.fine).replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00')) - Date.now()) / 3600000));
         for (const p of persone) {
+            const testo = si.has(p.id) ? `${base} ${promemoria}`.trim() : base;
             await notifiche.scadi({ tipo: 'convocazione', riferimento: { tipo: 'attivita', id: attivita.id }, userId: p.id });
             await notifiche.notifica(p.id, {
                 tipo, categoria: 'personale', titolo, testo,
@@ -199,13 +211,15 @@ async function avvisa(attivita, persone, { tipo, titolo, testo, oggetto }) {
     }
     if (attivita.avviso_email) {
         for (const p of persone.filter(x => x.email)) {
+            const testo = si.has(p.id) ? `${base} ${promemoria}`.trim() : base;
+            const invito = eliminata ? '' : `\n\nRispondi da ORION: ${indirizzo}`;
             const html = `<p>Ciao ${escapeHtmlForEmail(p.nome || '')},</p>
                 <p>${escapeHtmlForEmail(testo)}</p>
                 ${attivita.luogo ? `<p><strong>Dove:</strong> ${escapeHtmlForEmail(attivita.luogo)}</p>` : ''}
                 ${attivita.descrizione ? `<p>${escapeHtmlForEmail(attivita.descrizione).replace(/\n/g, '<br>')}</p>` : ''}
-                <p><a href="${indirizzo}">Rispondi da ORION</a> (o dall'app, nel calendario).</p>`;
-            await sendEmailUtility(p.email, oggetto, `${testo}\n\nRispondi da ORION: ${indirizzo}`, html)
-                .catch(e => logger.warn(`[Attività] Email a ${p.email} non inviata: ${e.message}`));
+                ${eliminata ? '' : `<p><a href="${indirizzo}">Rispondi da ORION</a> (o dall'app, nel calendario).</p>`}`;
+            await sendEmailUtility(p.email, oggetto, `${testo}${invito}`, html)
+                .catch(e => logger.warn(`[Attività] Email alla persona ${p.id} non inviata: ${e.message}`));
         }
     }
 }
@@ -424,6 +438,28 @@ export function registraRotteAttivita(app) {
         }
     });
 
+    app.get('/api/attivita/:id/evento.ics', ...base, async (req, res) => {
+        const id = parseInt(req.params.id, 10);
+        if (!Number.isInteger(id)) return res.status(400).json({ message: 'Attività non valida.' });
+        try {
+            const a = await leggiAttivita(req, id);
+            if (!a) return res.status(404).json({ message: 'Attività non trovata.' });
+            if (!a.nel_calendario) return res.status(409).json({ message: "Si aggiunge al calendario un'attività in programma a cui partecipi." });
+            const { revisione } = (await pool.query(
+                'SELECT GREATEST(0, EXTRACT(EPOCH FROM aggiornato_il - creato_il))::int AS revisione FROM attivita WHERE id = $1', [id])).rows[0] || { revisione: 0 };
+            // `inline`: con `attachment` l'iPhone salva il file invece di proporre l'evento.
+            res.set({
+                'Content-Type': 'text/calendar; charset=utf-8',
+                'Content-Disposition': `inline; filename="attivita-${id}.ics"`,
+                'Cache-Control': 'private, no-store',
+                'X-Content-Type-Options': 'nosniff'
+            }).send(eventoIcs(a, { dominio: domainName, revisione }));
+        } catch (e) {
+            logger.error('Errore GET evento.ics:', e);
+            res.status(500).json({ message: "Errore nel preparare l'evento." });
+        }
+    });
+
     app.post('/api/attivita', ...base, gestione, async (req, res) => {
         const client = await pool.connect();
         try {
@@ -501,6 +537,8 @@ export function registraRotteAttivita(app) {
             if (letto.regia.length) {
                 await client.query('INSERT INTO attivita_regia (attivita_id, user_id) SELECT $1, unnest($2::int[])', [id, letto.regia]);
             }
+            const cambiaNelCalendario = campi.titolo !== prima.titolo || campi.luogo !== prima.luogo
+                || istanteDi(campi.inizio) !== istanteDi(prima.inizio) || istanteDi(campi.fine) !== istanteDi(prima.fine);
             let nuovi = [];
             if (campi.convocazione === 'scelti') {
                 const gia = (await client.query('SELECT user_id FROM attivita_persone WHERE attivita_id = $1 AND convocato', [id])).rows.map(r => r.user_id);
@@ -522,7 +560,8 @@ export function registraRotteAttivita(app) {
                 if (req.body?.avvisa === true) {
                     const chi = (await destinatari(a, { soloInteressati: true })).filter(p => !nuovi.includes(p.id));
                     const t = `${a.tipo ? `${a.tipo}: ` : ''}${a.titolo}, ${quando(a)}${a.luogo ? `, ${a.luogo}` : ''}. Controlla i dettagli.`;
-                    await avvisa(a, chi, { tipo: 'attivita_cambiata', titolo: `Attività cambiata: ${a.tipo || a.titolo}`, testo: t, oggetto: `Attività cambiata: ${a.titolo}` });
+                    await avvisa(a, chi, { tipo: 'attivita_cambiata', titolo: `Attività cambiata: ${a.tipo || a.titolo}`, testo: t, oggetto: `Attività cambiata: ${a.titolo}`,
+                        si: cambiaNelCalendario ? await conIlSi(id) : undefined, promemoria: "Se l'avevi aggiunta al calendario del telefono, correggila anche lì." });
                 }
                 if (nuovi.length) {
                     const chi = (await destinatari(a)).filter(p => nuovi.includes(p.id));
@@ -557,7 +596,8 @@ export function registraRotteAttivita(app) {
                 const chi = await destinatari(a, { soloInteressati: true });
                 const t = `${a.tipo ? `${a.tipo}: ` : ''}${a.titolo} del ${dataItaliana(a.inizio)} è annullata${motivo ? `: ${motivo}` : '.'}`;
                 await avvisa({ ...a, fine: new Date(Date.now() + 48 * 3600000).toISOString() }, chi,
-                    { tipo: 'attivita_annullata', titolo: `Annullata: ${a.tipo || a.titolo}`, testo: t, oggetto: `Annullata: ${a.titolo}` });
+                    { tipo: 'attivita_annullata', titolo: `Annullata: ${a.tipo || a.titolo}`, testo: t, oggetto: `Annullata: ${a.titolo}`,
+                        si: await conIlSi(id), promemoria: TOGLILA_DAL_CALENDARIO });
             })().catch(e => logger.error("[Attività] Avvisi dell'annullamento non inviati:", e));
         } catch (e) {
             logger.error('Errore POST /api/attivita/:id/annulla:', e);
@@ -572,12 +612,22 @@ export function registraRotteAttivita(app) {
             const presenti = (await pool.query('SELECT COUNT(*)::int AS n FROM partecipazioni WHERE attivita_id = $1', [id])).rows[0].n;
             if (presenti) return res.status(409).json({ message: `Ci sono ${presenti} presenze registrate: un'attività fatta resta nello storico.` });
             const file = (await pool.query('SELECT file FROM attivita_allegati WHERE attivita_id = $1', [id])).rows;
+            const a = await leggiAttivita(req, id);
+            const daAvvisare = a?.stato === 'programmata' && istanteDi(a.fine) > Date.now() ? await destinatari(a, { soloInteressati: true }) : [];
+            const si = await conIlSi(id);
             const r = await pool.query('DELETE FROM attivita WHERE id = $1 RETURNING titolo', [id]);
             if (!r.rowCount) return res.status(404).json({ message: 'Attività non trovata.' });
             file.forEach(f => togliAllegato(f.file));
             await notifiche.scadi({ riferimento: { tipo: 'attivita', id } });
             registraAudit(req, 'attivita.eliminata', { tipo: 'attivita', id, dettagli: { titolo: r.rows[0].titolo } });
             res.json({ message: 'Attività eliminata.' });
+            if (daAvvisare.length) {
+                avvisa({ ...a, fine: new Date(Date.now() + 48 * 3600000).toISOString() }, daAvvisare, {
+                    tipo: 'attivita_annullata', titolo: `Annullata: ${a.tipo || a.titolo}`, oggetto: `Annullata: ${a.titolo}`,
+                    testo: `${a.tipo ? `${a.tipo}: ` : ''}${a.titolo} del ${dataItaliana(a.inizio)} è stata tolta dal calendario.`,
+                    si, promemoria: TOGLILA_DAL_CALENDARIO, eliminata: true
+                }).catch(e => logger.error("[Attività] Avvisi dell'eliminazione non inviati:", e));
+            }
         } catch (e) {
             logger.error('Errore DELETE /api/attivita/:id:', e);
             res.status(500).json({ message: "Errore nell'eliminare l'attività." });

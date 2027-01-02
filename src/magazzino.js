@@ -121,7 +121,9 @@ export function registraRotteMagazzino(app, ctx) {
         return res.status(403).json({ message: 'Il magazzino dell\'associazione non è consultabile con un accesso esterno.' });
     });
 
+    const MODALITA = ['semplice', 'avanzata'];
     const CONFIG_PREDEFINITA = {
+        modalita: 'avanzata',
         blocco_mezzi_scaduti: 'segnalazione',
         conferma_dpi: false,
         giorni_avviso_recupero: 7,
@@ -164,8 +166,12 @@ export function registraRotteMagazzino(app, ctx) {
         if (corpo.blocco_mezzi_scaduti && !stati.includes(corpo.blocco_mezzi_scaduti)) {
             return res.status(400).json({ message: `Il blocco dei mezzi scaduti può valere ${stati.join(', ')}.` });
         }
+        if (corpo.modalita !== undefined && !MODALITA.includes(corpo.modalita)) {
+            return res.status(400).json({ message: `La modalità del magazzino può essere ${MODALITA.join(' o ')}.` });
+        }
         const attuale = await leggiConfig();
         const nuova = {
+            modalita: corpo.modalita || attuale.modalita,
             blocco_mezzi_scaduti: corpo.blocco_mezzi_scaduti || attuale.blocco_mezzi_scaduti,
             conferma_dpi: corpo.conferma_dpi === undefined ? attuale.conferma_dpi : !!corpo.conferma_dpi,
             giorni_avviso_recupero: interoPositivo(corpo.giorni_avviso_recupero) || attuale.giorni_avviso_recupero,
@@ -223,6 +229,26 @@ export function registraRotteMagazzino(app, ctx) {
         if (!consentiNegativa && n <= 0) return null;
         if (consentiNegativa && n === 0) return null;
         return Math.round(n * 100) / 100;
+    }
+
+    // undefined vuol dire "non cambiare": le app fino alla 1.7.2 non conoscono la scorta minima.
+    function scortaValida(valore) {
+        if (valore === undefined) return undefined;
+        if (valore === null || valore === '') return null;
+        const n = Number(valore);
+        if (!Number.isFinite(n) || n < 0 || n > 1000000) throw erroreRichiesta('La scorta minima è un numero da zero in su.');
+        return Math.round(n * 100) / 100;
+    }
+
+    async function avvisaSeMatricolaDoppia(client, req, tipo, matricola, beneId = null) {
+        if (!matricola || req.body?.matricola_ripetuta === true) return;
+        const r = await client.query(
+            `SELECT denominazione FROM beni
+             WHERE LOWER(BTRIM(matricola)) = LOWER(BTRIM($1)) AND dismesso_il IS NULL AND id IS DISTINCT FROM $2
+             ORDER BY id LIMIT 1`, [matricola, beneId]);
+        if (!r.rowCount) return;
+        throw Object.assign(new Error(`La ${tipo === 'veicolo' ? 'targa' : 'matricola'} "${matricola}" è già di "${r.rows[0].denominazione}".`),
+            { matricolaDoppia: true });
     }
 
     // Il nome resta scritto nel movimento: il registro si legge anche quando la squadra non c'è più.
@@ -384,6 +410,12 @@ export function registraRotteMagazzino(app, ctx) {
             if ((tipo === 'consegna' || tipo === 'manutenzione') && dove !== 'magazzino') {
                 throw erroreRichiesta(`"${bene.denominazione}" non è in magazzino: risulta presso ${bene.destinatario_nome || 'un altro detentore'}.`);
             }
+            if (['carico', 'rettifica'].includes(tipo) && DETENTORI.includes(dove)) {
+                throw erroreRichiesta(`"${bene.denominazione}" è in carico a ${bene.destinatario_nome || 'un detentore'}: per riaverlo in magazzino si registra il rientro.`);
+            }
+            if (tipo === 'carico' && bene.ultimo_movimento && dove === 'magazzino') {
+                throw erroreRichiesta(`"${bene.denominazione}" è già in magazzino.`);
+            }
             if (tipo === 'rientro' && dove === 'magazzino') {
                 throw erroreRichiesta(`"${bene.denominazione}" risulta già in magazzino.`);
             }
@@ -454,7 +486,7 @@ export function registraRotteMagazzino(app, ctx) {
         const emergenza = emergenzaAttiva();
 
         let provenienza = bene.gestione === 'singolo'
-            ? (bene.destinatario_tipo || 'esterno')
+            ? (!bene.destinatario_tipo || bene.destinatario_tipo === 'perso' ? 'esterno' : bene.destinatario_tipo)
             : (['consumo', 'smarrimento', 'dismissione'].includes(tipo) && Number(bene.fuori) >= Math.abs(q)
                 ? 'persona' : 'magazzino');
 
@@ -706,10 +738,11 @@ export function registraRotteMagazzino(app, ctx) {
     async function leggiModelli(esecutore, { id = null, anche_nascosti = false } = {}) {
         const r = await esecutore.query(
             `SELECT m.id, m.nome, m.categoria_id, c.nome AS categoria, m.taglie, m.unita_misura,
-                    m.standard, m.nascosto, m.gruppo_taglia,
+                    m.standard, m.nascosto, m.gruppo_taglia, m.scorta_minima,
                     COALESCE(json_agg(json_build_object(
                         'bene_id', b.id, 'taglia', b.taglia, 'codice_etichetta', b.codice_etichetta,
                         'in_magazzino', s.in_magazzino, 'fuori', s.fuori,
+                        'scorta_minima', COALESCE(b.scorta_minima, m.scorta_minima),
                         'prima_scadenza', (SELECT MIN(sc.scadenza) FROM beni_scadenze sc WHERE sc.bene_id = b.id)
                     ) ORDER BY b.id) FILTER (WHERE b.id IS NOT NULL), '[]') AS varianti
              FROM modelli_dpi m
@@ -773,12 +806,13 @@ export function registraRotteMagazzino(app, ctx) {
             const quantita = quantitaPerTaglia(corpo.quantita);
             const unita = String(corpo.unita_misura || 'pezzi').trim().slice(0, 20) || 'pezzi';
             const gruppo = gruppoTaglia(corpo.gruppo_taglia);
+            const scorta = scortaValida(corpo.scorta_minima) ?? null;
 
             await client.query('BEGIN');
             const r = await client.query(
-                `INSERT INTO modelli_dpi (nome, categoria_id, taglie, unita_misura, gruppo_taglia)
-                 VALUES ($1, $2, $3, $4, $5) RETURNING id, nome, categoria_id, taglie, unita_misura`,
-                [nome, interoPositivo(corpo.categoria_id), taglie, unita, gruppo]);
+                `INSERT INTO modelli_dpi (nome, categoria_id, taglie, unita_misura, gruppo_taglia, scorta_minima)
+                 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, nome, categoria_id, taglie, unita_misura`,
+                [nome, interoPositivo(corpo.categoria_id), taglie, unita, gruppo, scorta]);
             const modello = r.rows[0];
             // Ogni taglia nasce come bene, anche a zero: ha subito la sua
             // etichetta da stampare per lo scaffale.
@@ -820,6 +854,7 @@ export function registraRotteMagazzino(app, ctx) {
                 : (String(corpo.unita_misura).trim().slice(0, 20) || 'pezzi');
             const nascosto = corpo.nascosto === undefined ? prima.nascosto : !!corpo.nascosto;
             const gruppo = corpo.gruppo_taglia === undefined ? prima.gruppo_taglia : gruppoTaglia(corpo.gruppo_taglia);
+            const scorta = corpo.scorta_minima === undefined ? prima.scorta_minima : scortaValida(corpo.scorta_minima);
 
             await bloccaTaglie(client, id);
             const varianti = await client.query(
@@ -838,9 +873,9 @@ export function registraRotteMagazzino(app, ctx) {
 
             const r = await client.query(
                 `UPDATE modelli_dpi SET nome = $1, categoria_id = $2, taglie = $3, unita_misura = $4, nascosto = $5,
-                        gruppo_taglia = $6
-                 WHERE id = $7 RETURNING id, nome, categoria_id, taglie, unita_misura`,
-                [nome, categoria, taglie, unita, nascosto, gruppo, id]);
+                        gruppo_taglia = $6, scorta_minima = $7
+                 WHERE id = $8 RETURNING id, nome, categoria_id, taglie, unita_misura`,
+                [nome, categoria, taglie, unita, nascosto, gruppo, scorta, id]);
             await client.query(
                 `UPDATE beni SET denominazione = $1, categoria_id = $2, unita_misura = $3
                  WHERE modello_id = $4 AND dismesso_il IS NULL`, [nome, categoria, unita, id]);
@@ -1035,11 +1070,13 @@ export function registraRotteMagazzino(app, ctx) {
                         u.nome AS ubicazione, u.id AS ubicazione_id,
                         s.in_magazzino, s.fuori, s.disponibile,
                         s.destinatario_tipo, s.destinatario_nome, s.ultimo_movimento_il,
+                        COALESCE(b.scorta_minima, m.scorta_minima) AS scorta_minima,
                         (SELECT MIN(sc.scadenza) FROM beni_scadenze sc WHERE sc.bene_id = b.id) AS prima_scadenza
                  FROM beni b
                  JOIN beni_situazione s ON s.bene_id = b.id
                  LEFT JOIN categorie_beni c ON c.id = b.categoria_id
                  LEFT JOIN ubicazioni u ON u.id = b.ubicazione_id
+                 LEFT JOIN modelli_dpi m ON m.id = b.modello_id
                  WHERE ($1::text IS NULL OR b.tipo::text = $1)
                    AND ($2 = '' OR b.denominazione ILIKE '%' || $2 || '%'
                                 OR b.matricola ILIKE '%' || $2 || '%'
@@ -1077,14 +1114,15 @@ export function registraRotteMagazzino(app, ctx) {
         if (!id) return res.status(400).json({ message: 'ID non valido.' });
         try {
             const bene = await pool.query(
-                `SELECT b.*, c.nome AS categoria, u.nome AS ubicazione,
+                `SELECT b.*, c.nome AS categoria, u.nome AS ubicazione, m.scorta_minima AS scorta_modello,
                         s.in_magazzino, s.fuori, s.disponibile,
                         s.destinatario_tipo, s.destinatario_nome, s.destinatario_user_id,
-                        s.destinatario_squadra_id, s.ultimo_movimento, s.ultimo_movimento_il
+                        s.destinatario_squadra_id, s.destinatario_bene_id, s.ultimo_movimento, s.ultimo_movimento_il
                  FROM beni b
                  JOIN beni_situazione s ON s.bene_id = b.id
                  LEFT JOIN categorie_beni c ON c.id = b.categoria_id
                  LEFT JOIN ubicazioni u ON u.id = b.ubicazione_id
+                 LEFT JOIN modelli_dpi m ON m.id = b.modello_id
                  WHERE b.id = $1`, [id]);
             if (bene.rowCount === 0) return res.status(404).json({ message: 'Bene non trovato.' });
 
@@ -1108,15 +1146,16 @@ export function registraRotteMagazzino(app, ctx) {
         try {
             const dati = validaBene(req.body);
             await client.query('BEGIN');
+            await avvisaSeMatricolaDoppia(client, req, dati.tipo, dati.matricola);
             const r = await client.query(
                 `INSERT INTO beni (tipo, gestione, categoria_id, denominazione, codice_etichetta, matricola,
                                    taglia, unita_misura, quantita_totale, ubicazione_id, km, patente_richiesta,
-                                   posti, data_acquisto, valore, fornitore, note, creato_da)
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
+                                   posti, data_acquisto, valore, fornitore, note, creato_da, scorta_minima)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
                 [dati.tipo, dati.gestione, dati.categoria_id, dati.denominazione, dati.codice_etichetta,
                  dati.matricola, dati.taglia, dati.unita_misura, dati.quantita_totale, dati.ubicazione_id,
                  dati.km, dati.patente_richiesta, dati.posti, dati.data_acquisto, dati.valore,
-                 dati.fornitore, dati.note, chiOpera(req)]);
+                 dati.fornitore, dati.note, chiOpera(req), dati.scorta_minima ?? null]);
             const beneId = r.rows[0].id;
 
             const quantitaIniziale = dati.gestione === 'singolo' ? 1 : Number(dati.quantita_totale);
@@ -1138,6 +1177,7 @@ export function registraRotteMagazzino(app, ctx) {
         } catch (e) {
             await client.query('ROLLBACK').catch(() => {});
             if (e.richiestaNonValida) return res.status(400).json({ message: e.message });
+            if (e.matricolaDoppia) return res.status(409).json({ message: e.message, matricola_doppia: true });
             if (e.code === '23505') return res.status(409).json({ message: 'Esiste già un bene con questo codice etichetta.' });
             logger.error('Errore POST bene:', e);
             res.status(500).json({ message: 'Errore nel creare il bene.' });
@@ -1153,17 +1193,23 @@ export function registraRotteMagazzino(app, ctx) {
         try {
             const dati = validaBene(req.body, { modifica: true });
             await client.query('BEGIN');
+            const prima = await client.query('SELECT tipo, matricola FROM beni WHERE id = $1 FOR UPDATE', [id]);
+            if (prima.rowCount === 0) throw erroreNonTrovato('Bene non trovato.');
+            if (dati.matricola !== prima.rows[0].matricola) {
+                await avvisaSeMatricolaDoppia(client, req, prima.rows[0].tipo, dati.matricola, id);
+            }
             // Tipo e gestione non si cambiano: i movimenti non avrebbero più senso.
             const r = await client.query(
                 `UPDATE beni SET categoria_id = $1, denominazione = $2, codice_etichetta = $3, matricola = $4,
                                  taglia = $5, unita_misura = $6, ubicazione_id = $7, km = $8,
                                  patente_richiesta = $9, posti = $10, data_acquisto = $11, valore = $12,
-                                 fornitore = $13, note = $14
+                                 fornitore = $13, note = $14,
+                                 scorta_minima = CASE WHEN $16::boolean THEN $17::numeric ELSE scorta_minima END
                  WHERE id = $15 RETURNING id, denominazione`,
                 [dati.categoria_id, dati.denominazione, dati.codice_etichetta, dati.matricola, dati.taglia,
                  dati.unita_misura, dati.ubicazione_id, dati.km, dati.patente_richiesta, dati.posti,
-                 dati.data_acquisto, dati.valore, dati.fornitore, dati.note, id]);
-            if (r.rowCount === 0) throw erroreNonTrovato('Bene non trovato.');
+                 dati.data_acquisto, dati.valore, dati.fornitore, dati.note, id,
+                 dati.scorta_minima !== undefined, dati.scorta_minima ?? null]);
             await salvaScadenze(client, id, req.body.scadenze);
             await client.query('COMMIT');
             registraAudit(req, 'magazzino.bene.modificato', { tipo: 'bene', id, dettagli: { denominazione: dati.denominazione } });
@@ -1172,6 +1218,7 @@ export function registraRotteMagazzino(app, ctx) {
             await client.query('ROLLBACK').catch(() => {});
             if (e.richiestaNonValida) return res.status(400).json({ message: e.message });
             if (e.nonTrovato) return res.status(404).json({ message: e.message });
+            if (e.matricolaDoppia) return res.status(409).json({ message: e.message, matricola_doppia: true });
             if (e.code === '23505') return res.status(409).json({ message: 'Esiste già un bene con questo codice etichetta.' });
             logger.error(`Errore PUT bene ${id}:`, e);
             res.status(500).json({ message: 'Errore nel salvare il bene.' });
@@ -1215,7 +1262,8 @@ export function registraRotteMagazzino(app, ctx) {
             data_acquisto: corpo.data_acquisto || null,
             valore: corpo.valore === undefined || corpo.valore === null || corpo.valore === '' ? null : Number(corpo.valore),
             fornitore: corpo.fornitore ? String(corpo.fornitore).trim() : null,
-            note: corpo.note ? String(corpo.note).trim() : null
+            note: corpo.note ? String(corpo.note).trim() : null,
+            scorta_minima: scortaValida(corpo.scorta_minima)
         };
     }
 
@@ -1682,6 +1730,25 @@ export function registraRotteMagazzino(app, ctx) {
         }
     });
 
+    // Chi ha in mano quanto, per il materiale a quantità. Di chi è stato cancellato resta la consegna ma non il
+    // rientro (la vista lo scarta senza un nome): gli si attribuisce solo il fuori che non è di nessun altro.
+    const SQL_SFUSI_IN_CARICO = `
+        SELECT g.bene_id, g.detentore_tipo, g.user_id, g.squadra_id, g.veicolo_id, g.detentore_nome,
+               g.da_quando, g.ultima_consegna,
+               CASE WHEN g.noto THEN g.saldo
+                    ELSE LEAST(g.saldo, s.fuori - COALESCE(SUM(g.saldo) FILTER (WHERE g.noto) OVER (PARTITION BY g.bene_id), 0))
+               END AS quantita
+        FROM (SELECT bene_id, detentore_tipo, user_id, squadra_id, veicolo_id,
+                     COALESCE(user_id, squadra_id, veicolo_id) IS NOT NULL AS noto,
+                     SUM(variazione) AS saldo,
+                     MAX(quando) FILTER (WHERE variazione > 0) AS da_quando,
+                     (ARRAY_AGG(movimento_id ORDER BY quando DESC, movimento_id DESC) FILTER (WHERE variazione > 0))[1] AS ultima_consegna,
+                     (ARRAY_AGG(detentore_nome ORDER BY quando DESC, movimento_id DESC) FILTER (WHERE detentore_nome IS NOT NULL))[1] AS detentore_nome
+              FROM detenzioni_sfusi
+              GROUP BY bene_id, detentore_tipo, user_id, squadra_id, veicolo_id
+              HAVING SUM(variazione) > 0) g
+        JOIN beni_situazione s ON s.bene_id = g.bene_id`;
+
     app.get('/api/magazzino/chi-ha-cosa', async (req, res) => {
         try {
             const singoli = await pool.query(
@@ -1695,28 +1762,14 @@ export function registraRotteMagazzino(app, ctx) {
                    AND s.destinatario_tipo IS NOT NULL
                    AND s.destinatario_tipo NOT IN ('magazzino', 'dismesso', 'consumato', 'perso')`);
 
-            // Sugli sfusi: arrivi meno uscite (update-25).
             const sfusi = await pool.query(
                 `SELECT b.id AS bene_id, b.denominazione, b.tipo AS tipo_bene, b.matricola, b.gestione,
                         b.categoria_id, b.modello_id, b.taglia,
-                        SUM(d.variazione) AS quantita, b.unita_misura,
-                        d.detentore_tipo AS destinatario_tipo,
-                        (SELECT n.detentore_nome FROM detenzioni_sfusi n
-                          WHERE n.bene_id = b.id AND n.detentore_tipo = d.detentore_tipo
-                            AND n.user_id IS NOT DISTINCT FROM d.user_id
-                            AND n.squadra_id IS NOT DISTINCT FROM d.squadra_id
-                            AND n.veicolo_id IS NOT DISTINCT FROM d.veicolo_id
-                            AND n.detentore_nome IS NOT NULL
-                          ORDER BY n.quando DESC LIMIT 1) AS destinatario_nome,
-                        d.user_id AS destinatario_user_id, d.squadra_id AS destinatario_squadra_id,
-                        MAX(d.quando) AS da_quando
-                 FROM detenzioni_sfusi d
-                 JOIN beni b ON b.id = d.bene_id
-                 WHERE b.dismesso_il IS NULL
-                 GROUP BY b.id, b.denominazione, b.tipo, b.matricola, b.gestione, b.unita_misura,
-                          b.categoria_id, b.modello_id, b.taglia,
-                          d.detentore_tipo, d.user_id, d.squadra_id, d.veicolo_id
-                 HAVING SUM(d.variazione) > 0`);
+                        d.quantita, b.unita_misura, d.detentore_tipo AS destinatario_tipo,
+                        d.detentore_nome AS destinatario_nome, d.user_id AS destinatario_user_id,
+                        d.squadra_id AS destinatario_squadra_id, d.da_quando
+                 FROM (${SQL_SFUSI_IN_CARICO}) d JOIN beni b ON b.id = d.bene_id
+                 WHERE b.dismesso_il IS NULL AND d.quantita > 0`);
 
             res.json([...singoli.rows, ...sfusi.rows].sort((a, b) =>
                 String(a.destinatario_nome || '').localeCompare(String(b.destinatario_nome || ''))));
@@ -1751,27 +1804,38 @@ export function registraRotteMagazzino(app, ctx) {
     // di chi non è più iscritto.
     async function daRecuperare(giorni) {
         const r = await pool.query(
-            `SELECT b.id AS bene_id, b.denominazione, b.tipo AS tipo_bene, b.matricola, b.gestione,
-                    s.destinatario_tipo, s.destinatario_nome, s.destinatario_user_id, s.destinatario_squadra_id,
-                    s.ultimo_movimento_il AS fuori_da,
-                    EXTRACT(DAY FROM NOW() - s.ultimo_movimento_il)::int AS giorni_fuori,
-                    (b.tipo = 'dpi' AND s.destinatario_tipo = 'persona') AS volontario_cancellato,
-                    ult.emergency_id, e.code AS emergenza_codice, e.name AS emergenza_nome, e.status AS emergenza_stato
-             FROM beni b
-             JOIN beni_situazione s ON s.bene_id = b.id
-             LEFT JOIN LATERAL (
-                 SELECT m.emergency_id FROM movimenti m
-                 WHERE m.bene_id = b.id ORDER BY m.quando DESC, m.id DESC LIMIT 1
-             ) ult ON true
-             LEFT JOIN emergencies e ON e.id = ult.emergency_id
+            `WITH fuori AS (
+                 SELECT b.id AS bene_id, COALESCE(ult.quantita, 1) AS quantita, s.destinatario_tipo, s.destinatario_nome,
+                        s.destinatario_user_id, s.destinatario_squadra_id, s.ultimo_movimento_il AS fuori_da,
+                        ult.emergency_id
+                 FROM beni b
+                 JOIN beni_situazione s ON s.bene_id = b.id
+                 LEFT JOIN LATERAL (
+                     SELECT m.emergency_id, m.quantita FROM movimenti m
+                     WHERE m.bene_id = b.id ORDER BY m.quando DESC, m.id DESC LIMIT 1
+                 ) ult ON true
+                 WHERE s.destinatario_tipo = 'officina'
+                    OR (b.gestione = 'singolo' AND s.destinatario_tipo IN ('persona', 'squadra', 'veicolo'))
+                 UNION ALL
+                 SELECT d.bene_id, d.quantita, d.detentore_tipo, d.detentore_nome, d.user_id, d.squadra_id, d.da_quando,
+                        (SELECT m.emergency_id FROM movimenti m WHERE m.id = d.ultima_consegna)
+                 FROM (${SQL_SFUSI_IN_CARICO}) d WHERE d.quantita > 0
+             )
+             SELECT b.id AS bene_id, b.denominazione, b.tipo AS tipo_bene, b.matricola, b.gestione, b.taglia,
+                    b.unita_misura, f.quantita,
+                    f.destinatario_tipo, f.destinatario_nome, f.destinatario_user_id, f.destinatario_squadra_id,
+                    f.fuori_da, EXTRACT(DAY FROM NOW() - f.fuori_da)::int AS giorni_fuori,
+                    (b.tipo = 'dpi' AND f.destinatario_tipo = 'persona') AS volontario_cancellato,
+                    f.emergency_id, e.code AS emergenza_codice, e.name AS emergenza_nome, e.status AS emergenza_stato
+             FROM fuori f
+             JOIN beni b ON b.id = f.bene_id
+             LEFT JOIN emergencies e ON e.id = f.emergency_id
              WHERE b.dismesso_il IS NULL
-               AND s.destinatario_tipo IN ('persona', 'squadra', 'veicolo', 'officina')
-               AND EXTRACT(DAY FROM NOW() - s.ultimo_movimento_il)::int >= $1
+               AND EXTRACT(DAY FROM NOW() - f.fuori_da)::int >= $1
                -- Un DPI addosso a un volontario ancora iscritto è in
                -- dotazione, non in ritardo.
-               AND NOT (b.tipo = 'dpi' AND s.destinatario_tipo = 'persona'
-                        AND s.destinatario_user_id IS NOT NULL)
-             ORDER BY s.ultimo_movimento_il`, [giorni]);
+               AND NOT (b.tipo = 'dpi' AND f.destinatario_tipo = 'persona' AND f.destinatario_user_id IS NOT NULL)
+             ORDER BY f.fuori_da, b.id`, [giorni]);
         return r.rows;
     }
 
@@ -1781,6 +1845,30 @@ export function registraRotteMagazzino(app, ctx) {
         } catch (e) {
             logger.error('Errore GET da-recuperare:', e);
             res.status(500).json({ message: 'Errore nel calcolare cosa resta fuori.' });
+        }
+    });
+
+    async function sottoScorta() {
+        const r = await pool.query(
+            `SELECT b.id AS bene_id, b.denominazione, b.tipo AS tipo_bene, b.taglia, b.unita_misura, b.modello_id,
+                    u.nome AS ubicazione, s.in_magazzino, s.fuori,
+                    COALESCE(b.scorta_minima, m.scorta_minima) AS scorta_minima
+             FROM beni b
+             JOIN beni_situazione s ON s.bene_id = b.id
+             LEFT JOIN modelli_dpi m ON m.id = b.modello_id
+             LEFT JOIN ubicazioni u ON u.id = b.ubicazione_id
+             WHERE b.dismesso_il IS NULL AND b.gestione = 'quantita' AND NOT COALESCE(m.nascosto, false)
+               AND s.in_magazzino < COALESCE(b.scorta_minima, m.scorta_minima)
+             ORDER BY LOWER(b.denominazione), b.id`);
+        return r.rows;
+    }
+
+    app.get('/api/magazzino/sotto-scorta', async (req, res) => {
+        try {
+            res.json(await sottoScorta());
+        } catch (e) {
+            logger.error('Errore GET sotto-scorta:', e);
+            res.status(500).json({ message: 'Errore nel calcolare cosa sta finendo.' });
         }
     });
 
@@ -1873,13 +1961,14 @@ export function registraRotteMagazzino(app, ctx) {
         const fuori = destinatario.includi_da_recuperare
             ? await daRecuperare(config.giorni_avviso_recupero)
             : [];
+        const scorte = await sottoScorta();
 
-        if (!scadenze.length && !fuori.length && !opzioni.anchePerNiente) {
+        if (!scadenze.length && !fuori.length && !scorte.length && !opzioni.anchePerNiente) {
             return { inviato: false, niente: true };
         }
 
-        const html = componiEmailAvvisi(destinatario, scadenze, fuori);
-        const testo = componiTestoAvvisi(destinatario, scadenze, fuori);
+        const html = componiEmailAvvisi(destinatario, scadenze, fuori, scorte);
+        const testo = componiTestoAvvisi(destinatario, scadenze, fuori, scorte);
         const oggetto = scadenze.length
             ? `[ORION] Magazzino: ${scadenze.length} scadenz${scadenze.length === 1 ? 'a' : 'e'} da guardare`
             : '[ORION] Magazzino: riepilogo';
@@ -1897,7 +1986,10 @@ export function registraRotteMagazzino(app, ctx) {
         return { testo: `Fra ${giorniRestanti} gg`, colore: '#15803d' };
     }
 
-    function componiEmailAvvisi(destinatario, scadenze, fuori) {
+    const conTaglia = (b) => b.taglia && String(b.taglia).toLowerCase() !== 'unica' ? `${b.denominazione} ${b.taglia}` : b.denominazione;
+    const quantiFuori = (f) => f.gestione === 'quantita' ? `, ${Number(f.quantita)} ${f.unita_misura}` : '';
+
+    function componiEmailAvvisi(destinatario, scadenze, fuori, scorte) {
         const e = escapeHtml;
         const cella = 'padding: 10px; border-bottom: 1px solid #e2e8f0; color: #334155;';
         const intestazione = 'padding: 12px 10px; border-bottom: 2px solid #cbd5e1; color: #64748b; text-align: left;';
@@ -1936,9 +2028,26 @@ export function registraRotteMagazzino(app, ctx) {
                         <th style="${intestazione} text-align: right;">Da</th>
                     </tr></thead>
                     <tbody>${fuori.map(f => `<tr>
-                        <td style="${cella}"><strong>${e(f.denominazione)}</strong></td>
+                        <td style="${cella}"><strong>${e(conTaglia(f))}</strong>${e(quantiFuori(f))}</td>
                         <td style="${cella}">${e(f.destinatario_nome || '-')}${f.volontario_cancellato ? ' <span style="color:#dc2626;">(non più iscritto)</span>' : ''}</td>
                         <td style="${cella} text-align: right;">${e(String(f.giorni_fuori))} gg</td>
+                    </tr>`).join('')}</tbody>
+                </table>`;
+        }
+
+        if (scorte.length) {
+            corpo += `
+                <h3 style="color: #1e293b; margin: 24px 0 8px 0;">Sta finendo</h3>
+                <table style="width: 100%; border-collapse: collapse; font-size: 0.95rem;">
+                    <thead style="background-color: #f8fafc;"><tr>
+                        <th style="${intestazione}">Bene</th>
+                        <th style="${intestazione} text-align: right;">In magazzino</th>
+                        <th style="${intestazione} text-align: right;">Scorta minima</th>
+                    </tr></thead>
+                    <tbody>${scorte.map(b => `<tr>
+                        <td style="${cella}"><strong>${e(conTaglia(b))}</strong></td>
+                        <td style="${cella} text-align: right;">${e(`${Number(b.in_magazzino)} ${b.unita_misura}`)}</td>
+                        <td style="${cella} text-align: right;">${e(String(Number(b.scorta_minima)))}</td>
                     </tr>`).join('')}</tbody>
                 </table>`;
         }
@@ -1957,7 +2066,7 @@ export function registraRotteMagazzino(app, ctx) {
             </div>`;
     }
 
-    function componiTestoAvvisi(destinatario, scadenze, fuori) {
+    function componiTestoAvvisi(destinatario, scadenze, fuori, scorte) {
         const righe = [`Magazzino: cosa guardare (${new Date().toLocaleDateString('it-IT')})`, ''];
         if (scadenze.length) {
             righe.push('SCADENZE');
@@ -1968,10 +2077,15 @@ export function registraRotteMagazzino(app, ctx) {
         }
         if (fuori.length) {
             righe.push('MATERIALE FUORI DA TEMPO');
-            fuori.forEach(f => righe.push(`- ${f.denominazione}: ${f.destinatario_nome || '-'}, da ${f.giorni_fuori} giorni`));
+            fuori.forEach(f => righe.push(`- ${conTaglia(f)}${quantiFuori(f)}: ${f.destinatario_nome || '-'}, da ${f.giorni_fuori} giorni`));
             righe.push('');
         }
-        if (!scadenze.length && !fuori.length) {
+        if (scorte.length) {
+            righe.push('STA FINENDO');
+            scorte.forEach(b => righe.push(`- ${conTaglia(b)}: ${Number(b.in_magazzino)} ${b.unita_misura}, scorta minima ${Number(b.scorta_minima)}`));
+            righe.push('');
+        }
+        if (!scadenze.length && !fuori.length && !scorte.length) {
             righe.push('Niente in scadenza e niente fuori da recuperare.');
             righe.push('');
         }
@@ -2250,7 +2364,7 @@ export function registraRotteMagazzino(app, ctx) {
         const config = await leggiConfig();
         const scadenze = await scadenzeEntro(30);
         const fuori = await daRecuperare(config.giorni_avviso_recupero);
-        return { scadenze: scadenze.length, fuori: fuori.length };
+        return { scadenze: scadenze.length, fuori: fuori.length, scorte: (await sottoScorta()).length };
     }
 
     return { registraMovimento, bloccaBeni, inviaAvvisiScadenze, leggiConfig, pulisciIdempotenza, riepilogoNotifica };

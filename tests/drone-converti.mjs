@@ -50,6 +50,10 @@ try {
     const raro = converti(`codec_name=h264\\n${fotogrammi(['I', 'P', 'P', 'P', 'P'])}`);
     verifica('con un solo fotogramma chiave in cinque secondi (i DJI) si converte, per chi apre la diretta a metà', raro.testo.includes('libx264')
         && /fotogrammi chiave rari, conversione/.test(raro.uscita), raro.uscita);
+    const pesante = (kbit) => `codec_name=h264\\n${Array.from({ length: 150 }, (_, i) => `key_frame=${i % 60 ? 0 : 1}\\npts_time=${(i / 30).toFixed(6)}\\npkt_size=${Math.round(kbit * 1000 / 8 / 30)}\\npict_type=${i % 60 ? 'P' : 'I'}\\n`).join('')}`;
+    const matrice = converti(pesante(13000));
+    verifica('un video da 13 Mbit/s, come quello del Matrice 4E, si alleggerisce', matrice.testo.includes('libx264') && /1[23]\d{3} kbit\/s, conversione/.test(matrice.uscita), matrice.uscita);
+    verifica('uno da 3 Mbit/s si copia', converti(pesante(3000)).argomenti?.includes('copy'));
     const sempre = converti(`codec_name=h264\\n${fotogrammi(['I', 'P', 'P', 'I', 'P'])}`, { ORION_DRONE_CONVERTI: 'sempre' });
     verifica('con ORION_DRONE_CONVERTI=sempre si converte anche il video che si potrebbe copiare', sempre.testo.includes('libx264')
         && /conversione per la sala \(ORION_DRONE_CONVERTI=sempre\)/.test(sempre.uscita), sempre.uscita);

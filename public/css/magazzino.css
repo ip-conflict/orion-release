@@ -1013,3 +1013,27 @@ button.azione-avviso { background: none; border: none; padding: 0; cursor: point
 .elenco-persone li { padding: 9px 10px; border-radius: 6px; cursor: pointer; }
 .elenco-persone li:hover, .elenco-persone li[aria-selected="true"] { background: var(--secondary-bg-color); }
 .elenco-persone li.nessuno { cursor: default; color: var(--text-muted); }
+
+.magazzino-semplice .solo-avanzata,
+body:not(.magazzino-semplice) .solo-semplice { display: none !important; }
+
+.scelta-modalita {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    margin: 12px 0 24px;
+}
+.scelta-modalita label {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 14px;
+    border: 1px solid var(--border-color, #d7dee6);
+    border-radius: 10px;
+    cursor: pointer;
+}
+.scelta-modalita label:has(input:checked) { border-color: var(--primary-color, #2563eb); }
+.scelta-modalita strong { display: block; margin-bottom: 2px; }
+.scelta-modalita input { margin-top: 3px; }
+
+.etichetta-famiglia.sta-finendo { border-color: #f59e0b; }

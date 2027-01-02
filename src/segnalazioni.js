@@ -21,6 +21,7 @@ import { RADICE_DATI } from './percorsi.js';
 
 // Il centro operativo segna ferma una posizione dopo cinque minuti.
 export const MINUTI_SUBENTRO = 3;
+const ANNULLO_CHIUSURA_MS = 60 * 1000;
 // Un punto preso dalle celle telefoniche sbaglia anche di chilometri: darebbe squadre entrate in zone dove non sono.
 const PRECISIONE_PER_LE_ZONE_M = 200;
 
@@ -547,11 +548,18 @@ export function registraRotteSegnalazioni(app) {
                         SELECT 1 FROM report_team_assignments b JOIN reports r ON r.id = b.report_id
                          WHERE b.squadra_id = a.squadra_id AND r.id <> $1 AND r.status = ANY($2::varchar[]))
                      RETURNING a.nome_radio`, [reportId, ACTIVE_REPORT_STATUSES_BACKEND]);
-                const tenute = await client.query(
-                    `UPDATE report_team_assignments SET stato = 'assegnata', stato_il = NOW()
-                      WHERE report_id = $1 AND squadra_id IS NOT NULL RETURNING squadra_id, nome_radio`, [reportId]);
-                squadreRichiamate = tenute.rows;
-                if (tenute.rowCount) logEntries.push(`Riapertura: di nuovo assegnate ${tenute.rows.map(s => s.nome_radio).join(', ')}.`);
+                // Chi annulla una chiusura appena fatta per sbaglio non deve richiamare chi è già sul posto.
+                const appenaChiusa = receivedUpdates.annulla_chiusura === true
+                    && Date.now() - new Date(currentReport.updated_at).getTime() < ANNULLO_CHIUSURA_MS;
+                const tenute = appenaChiusa
+                    ? await client.query(
+                        'SELECT squadra_id, nome_radio, stato FROM report_team_assignments WHERE report_id = $1 AND squadra_id IS NOT NULL', [reportId])
+                    : await client.query(
+                        `UPDATE report_team_assignments SET stato = 'assegnata', stato_il = NOW()
+                          WHERE report_id = $1 AND squadra_id IS NOT NULL RETURNING squadra_id, nome_radio, stato`, [reportId]);
+                squadreRichiamate = tenute.rows.filter(s => s.stato === 'assegnata');
+                if (appenaChiusa) logEntries.push('Chiusura annullata.');
+                else if (tenute.rowCount) logEntries.push(`Riapertura: di nuovo assegnate ${tenute.rows.map(s => s.nome_radio).join(', ')}.`);
                 if (tolte.rowCount) logEntries.push(`Riapertura: ${tolte.rows.map(s => s.nome_radio).join(', ')} intanto su un altro intervento, non più assegnate a questo.`);
             }
 

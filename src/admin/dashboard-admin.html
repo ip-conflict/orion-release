@@ -28,17 +28,17 @@
                 <li id="sidebar-settings"><a href="/admin/dashboard-admin.html" class="active"><i class="fas fa-cogs" style="width: 20px;"></i> Impostazioni</a></li>
                 <li id="sidebar-segreteria" style="display: none;"><a href="/admin-segreteria.html"><i class="fas fa-folder-open" style="width: 20px;"></i> Segreteria</a></li>
                 <li id="sidebar-magazzino" style="display: none;"><a href="/magazzino.html"><i class="fas fa-boxes-stacked" style="width: 20px;"></i> Magazzino</a></li>
-                <li id="sidebar-users"><a href="/admin/admin.html"><i class="fas fa-users" style="width: 20px;"></i> Gestione Utenti</a></li>
-                <li id="sidebar-teams"><a href="/admin/squadre.html"><i class="fas fa-truck-pickup" style="width: 20px;"></i> Gestione Squadre</a></li>
-                <li id="sidebar-archive"><a href="/admin/archive.html"><i class="fas fa-archive" style="width: 20px;"></i> Archivio Emergenze</a></li>
+                <li id="sidebar-users"><a href="/admin/admin.html"><i class="fas fa-users" style="width: 20px;"></i> Utenti</a></li>
+                <li id="sidebar-teams"><a href="/admin/squadre.html"><i class="fas fa-truck-pickup" style="width: 20px;"></i> Squadre</a></li>
+                <li id="sidebar-archive"><a href="/admin/archive.html"><i class="fas fa-archive" style="width: 20px;"></i> Archivio emergenze</a></li>
                 <li id="sidebar-sistema" style="display: none;"><a href="/admin/sistema.html"><i class="fas fa-shield-halved" style="width: 20px;"></i> Sistema</a></li>
             </ul>
         </nav>
 
         <main class="admin-content">
-            <header class="content-header" style="margin-bottom: 30px;">
-                <h1 style="margin: 0; font-size: 2rem;">Pannello Amministrazione</h1>
-                <p style="margin: 5px 0 0 0; color: var(--text-muted);">Personalizza le configurazioni di base del sistema</p>
+            <header class="content-header">
+                <h1>Impostazioni</h1>
+                <p style="margin: 5px 0 0 0; color: var(--text-muted);">Moduli, associazione, mappa, posta e registro delle operazioni</p>
             </header>
 
             <div class="impostazioni-layout">
@@ -74,29 +74,28 @@
                         <h2>Moduli</h2>
                         <p class="sezione-spiega">Gli interruttori valgono subito, senza premere Salva.</p>
 
-                        <div class="form-group" style="padding: 25px; background: rgba(16, 185, 129, 0.03); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 12px; margin-bottom: 30px;">
+                        <div class="form-group modulo">
                             
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <div class="modulo-testata">
                                 <div>
-                                    <h3 style="margin: 0 0 5px 0; font-size: 1.2rem; color: var(--text-color); display: flex; align-items: center; gap: 10px;">
-                                        Modulo Segreteria
-                                    </h3>
-                                    <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Attiva il fascicolo sanitario, la gestione corsi e il registro DPI.</p>
+                                    <h3>Segreteria</h3>
+                                    <p class="modulo-spiega">Attiva il fascicolo sanitario, la gestione corsi e il registro DPI.</p>
                                 </div>
                                 <label class="modern-toggle">
-                                    <input type="checkbox" id="enable-segreteria" name="segreteria_enabled">
+                                    <input type="checkbox" id="enable-segreteria" aria-label="Segreteria" name="segreteria_enabled">
                                     <span class="toggle-slider"></span>
                                 </label>
                             </div>
 
-                            <div id="segreteria-constraints" style="display: none; margin-top: 25px; padding-top: 25px; border-top: 1px dashed rgba(16, 185, 129, 0.3);">
+                            <details id="segreteria-constraints" class="opzioni-modulo" style="display: none;">
+                                <summary>Opzioni: vincoli di squadra e avvisi di scadenza</summary>
                                 <p style="margin: 0 0 15px 0; font-size: 0.95rem; font-weight: 600; color: var(--text-color); display: flex; align-items: center; gap: 8px;">Vincoli per l'inserimento in Squadra Operativa
                                 </p>
                                 
-                                <label class="option-card" style="cursor: pointer;">
-                                    <div style="display: flex; flex-direction: column; gap: 4px; padding-right: 20px;">
-                                        <span style="font-weight: 600; font-size: 0.95rem; color: var(--text-color);">Blocco Visita Medica</span>
-                                        <span style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Impedisci l'inserimento se la <strong style="color: var(--danger-text);">Visita Medica</strong> del volontario è scaduta o assente.</span>
+                                <label class="option-card">
+                                    <div class="opzione-testo">
+                                        <strong>Blocco Visita Medica</strong>
+                                        <span class="modulo-spiega">Impedisci l'inserimento se la <strong style="color: var(--danger-text);">Visita Medica</strong> del volontario è scaduta o assente.</span>
                                     </div>
                                     <div class="modern-toggle">
                                         <input type="checkbox" id="block-on-medical">
@@ -104,10 +103,10 @@
                                     </div>
                                 </label>
                                 
-                                <label class="option-card" style="cursor: pointer;">
-                                    <div style="display: flex; flex-direction: column; gap: 4px; padding-right: 20px;">
-                                        <span style="font-weight: 600; font-size: 0.95rem; color: var(--text-color);">Blocco Corso Base</span>
-                                        <span style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Impedisci l'inserimento se il <strong style="color: var(--warning-text);">Corso Base Sicurezza</strong> del volontario è scaduto o assente.</span>
+                                <label class="option-card">
+                                    <div class="opzione-testo">
+                                        <strong>Blocco Corso Base</strong>
+                                        <span class="modulo-spiega">Impedisci l'inserimento se il <strong style="color: var(--warning-text);">Corso Base Sicurezza</strong> del volontario è scaduto o assente.</span>
                                     </div>
                                     <div class="modern-toggle">
                                         <input type="checkbox" id="block-on-course">
@@ -124,10 +123,10 @@
                                 <p style="margin: 0 0 15px 0; font-size: 0.95rem; font-weight: 600; color: var(--text-color); display: flex; align-items: center; gap: 8px;">Notifiche Scadenze (Corsi e Visite)
                                 </p>
 
-                                <label class="option-card" style="cursor: pointer;">
-                                    <div style="display: flex; flex-direction: column; gap: 4px; padding-right: 20px;">
-                                        <span style="font-weight: 600; font-size: 0.95rem; color: var(--text-color);">Notifica il Volontario</span>
-                                        <span style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Invia un'email (e un avviso sull'app) all'interessato nei giorni di preavviso scelti qui sotto.</span>
+                                <label class="option-card">
+                                    <div class="opzione-testo">
+                                        <strong>Notifica il Volontario</strong>
+                                        <span class="modulo-spiega">Invia un'email (e un avviso sull'app) all'interessato nei giorni di preavviso scelti qui sotto.</span>
                                     </div>
                                     <div class="modern-toggle">
                                         <input type="checkbox" id="notify-user">
@@ -148,10 +147,10 @@
                                         <strong>Variabili supportate:</strong> <code>{NOME}</code>, <code>{COGNOME}</code>, <code>{REQUISITO}</code>, <code>{SCADENZA}</code>
                                     </p>
                                 </div>
-                                <label class="option-card" style="cursor: pointer;">
-                                    <div style="display: flex; flex-direction: column; gap: 4px; padding-right: 20px;">
-                                        <span style="font-weight: 600; font-size: 0.95rem; color: var(--text-color);">Riepilogo mensile della segreteria</span>
-                                        <span style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Invia ad amministratori e segreteria un riepilogo ogni 1° del mese con lo storico (-3 mesi) e le previsioni (+3 mesi).</span>
+                                <label class="option-card">
+                                    <div class="opzione-testo">
+                                        <strong>Riepilogo mensile della segreteria</strong>
+                                        <span class="modulo-spiega">Invia ad amministratori e segreteria un riepilogo ogni 1° del mese con lo storico (-3 mesi) e le previsioni (+3 mesi).</span>
                                     </div>
                                     <div class="modern-toggle">
                                         <input type="checkbox" id="notify-admins">
@@ -169,27 +168,26 @@
                                     <small style="color: var(--text-muted);">Usa le impostazioni salvate: se le hai appena cambiate, prima salva.</small>
                                 </div>
                                 <div id="report-ora-esito" style="margin-top: 10px; font-size: 0.9rem;"></div>
-                            </div>
+                            </details>
                         </div>
 
-                        <div class="form-group" style="padding: 25px; background: rgba(59, 130, 246, 0.03); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px; margin-bottom: 30px;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="form-group modulo">
+                            <div class="modulo-testata">
                                 <div>
-                                    <h3 style="margin: 0 0 5px 0; font-size: 1.2rem; color: var(--text-color); display: flex; align-items: center; gap: 10px;">
-                                        Modulo Magazzino
-                                    </h3>
-                                    <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Attiva la gestione di DPI, attrezzature e veicoli: consegne, rientri, scadenze e verbali.</p>
+                                    <h3>Magazzino</h3>
+                                    <p class="modulo-spiega">Attiva la gestione di DPI, attrezzature e veicoli: consegne, rientri, scadenze e verbali.</p>
                                 </div>
                                 <label class="modern-toggle">
-                                    <input type="checkbox" id="enable-magazzino" name="magazzino_enabled">
+                                    <input type="checkbox" id="enable-magazzino" aria-label="Magazzino" name="magazzino_enabled">
                                     <span class="toggle-slider"></span>
                                 </label>
                             </div>
 
-                            <div id="magazzino-note" style="display: none; margin-top: 25px; padding-top: 25px; border-top: 1px dashed rgba(59, 130, 246, 0.3);">
+                            <details id="magazzino-note" class="opzioni-modulo" style="display: none;">
+                                <summary>Come funziona</summary>
                                 <div style="padding: 12px 15px; background: rgba(59, 130, 246, 0.05); border-left: 4px solid #3b82f6; border-radius: 6px;">
                                     <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;">Chi tiene l'inventario deve avere il ruolo <strong>Magazziniere</strong>, che si assegna da
-                                        <em>Gestione Utenti</em>. Consegne e rientri invece li registra qualunque operatore: in
+                                        <em>Utenti</em>. Consegne e rientri invece li registra qualunque operatore: in
                                         emergenza non si aspetta il magazziniere per prendere una pala.<br>
                                         Le opzioni di funzionamento (blocco dei mezzi scaduti, conferma dei DPI, avvisi sul materiale
                                         non rientrato), le categorie e le ubicazioni stanno nella scheda <strong>Impostazioni</strong> della pagina Magazzino.
@@ -201,57 +199,53 @@
                                         tornano appena lo si riaccende.
                                     </p>
                                 </div>
-                            </div>
+                            </details>
                         </div>
 
-                        <div class="form-group" style="padding: 25px; background: rgba(59, 130, 246, 0.03); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px; margin-bottom: 30px;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="form-group modulo">
+                            <div class="modulo-testata">
                                 <div>
-                                    <h3 style="margin: 0 0 5px 0; font-size: 1.2rem; color: var(--text-color); display: flex; align-items: center; gap: 10px;">
-                                        Modulo Funzioni di supporto
-                                    </h3>
-                                    <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Le funzioni del COC secondo il metodo Augustus: a ogni segnalazione si affidano incarichi alle funzioni, con il perché e, alla fine, l'esito.</p>
+                                    <h3>Funzioni di supporto</h3>
+                                    <p class="modulo-spiega">Le funzioni del COC secondo il metodo Augustus: a ogni segnalazione si affidano incarichi alle funzioni, con il perché e, alla fine, l'esito.</p>
                                 </div>
                                 <label class="modern-toggle">
-                                    <input type="checkbox" id="enable-funzioni" name="funzioni_enabled">
+                                    <input type="checkbox" id="enable-funzioni" aria-label="Funzioni di supporto" name="funzioni_enabled">
                                     <span class="toggle-slider"></span>
                                 </label>
                             </div>
-                            <p style="margin: 15px 0 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">Quali funzioni usare, i loro nomi e chi ne fa parte si decidono nella pagina <a href="/admin/funzioni.html">Funzioni</a>, anche prima di accendere il modulo. Spento, in sala non compare niente; riacceso, incarichi e membri tornano come erano.</p>
+                            <details class="opzioni-modulo"><summary>Come funziona</summary><p class="modulo-spiega">Quali funzioni usare, i loro nomi e chi ne fa parte si decidono nella pagina <a href="/admin/funzioni.html">Funzioni</a>, anche prima di accendere il modulo. Spento, in sala non compare niente; riacceso, incarichi e membri tornano come erano.</p></details>
                         </div>
 
-                        <div class="form-group" style="padding: 25px; background: rgba(59, 130, 246, 0.03); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px; margin-bottom: 30px;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="form-group modulo">
+                            <div class="modulo-testata">
                                 <div>
-                                    <h3 style="margin: 0 0 5px 0; font-size: 1.2rem; color: var(--text-color); display: flex; align-items: center; gap: 10px;">
-                                        Modulo Attività e calendario
-                                    </h3>
-                                    <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Esercitazioni, addestramenti, servizi e riunioni con le convocazioni, le risposte dal telefono e le presenze; nel calendario anche le scadenze.</p>
+                                    <h3>Attività e calendario</h3>
+                                    <p class="modulo-spiega">Esercitazioni, addestramenti, servizi e riunioni con le convocazioni, le risposte dal telefono e le presenze; nel calendario anche le scadenze.</p>
                                 </div>
                                 <label class="modern-toggle">
-                                    <input type="checkbox" id="enable-attivita" name="attivita_enabled">
+                                    <input type="checkbox" id="enable-attivita" aria-label="Attività e calendario" name="attivita_enabled">
                                     <span class="toggle-slider"></span>
                                 </label>
                             </div>
-                            <p style="margin: 15px 0 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">Le attività le organizza chi ha il permesso "Organizzare attività e presenze" (il Coordinatore lo ha già). Spento, il calendario sparisce da web e app; attività e presenze restano. Le presenze delle emergenze si contano comunque.</p>
+                            <details class="opzioni-modulo"><summary>Come funziona</summary><p class="modulo-spiega">Le attività le organizza chi ha il permesso "Organizzare attività e presenze" (il Coordinatore lo ha già). Spento, il calendario sparisce da web e app; attività e presenze restano. Le presenze delle emergenze si contano comunque.</p></details>
                         </div>
 
-                        <div class="form-group" style="padding: 25px; background: rgba(59, 130, 246, 0.03); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px; margin-bottom: 30px;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="form-group modulo">
+                            <div class="modulo-testata">
                                 <div>
-                                    <h3 style="margin: 0 0 5px 0; font-size: 1.2rem; color: var(--text-color); display: flex; align-items: center; gap: 10px;">
-                                        Orion Voice
-                                    </h3>
-                                    <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Il push-to-talk durante le emergenze: le squadre parlano sul loro canale o tutte sul Generale, la sala ascolta e risponde dal centro operativo, ogni messaggio finisce nel diario della segnalazione.</p>
+                                    <h3>Orion Voice</h3>
+                                    <p class="modulo-spiega">Il push-to-talk durante le emergenze: le squadre parlano sul loro canale o tutte sul Generale, la sala ascolta e risponde dal centro operativo, ogni messaggio finisce nel diario della segnalazione.</p>
                                 </div>
                                 <label class="modern-toggle">
-                                    <input type="checkbox" id="enable-voce" name="voce_enabled">
+                                    <input type="checkbox" id="enable-voce" aria-label="Orion Voice" name="voce_enabled">
                                     <span class="toggle-slider"></span>
                                 </label>
                             </div>
+                            <details class="opzioni-modulo">
+                            <summary>Opzioni: canali, tasto PARLA e trascrizione</summary>
                             <div style="margin-top: 15px; display: flex; align-items: center; gap: 10px;">
                                 <label class="modern-toggle">
-                                    <input type="checkbox" id="enable-voce-canali" name="voce_canali_enabled">
+                                    <input type="checkbox" id="enable-voce-canali" aria-label="Canali permanenti" name="voce_canali_enabled">
                                     <span class="toggle-slider"></span>
                                 </label>
                                 <span><strong>Canali permanenti</strong>: la radio anche fuori dalle emergenze, per i gruppi che la chiedono. Si entra solo su invito e chi non ne fa parte non sente né legge, amministratori compresi. Prima di accenderla scrivi il trattamento nell'informativa e nella valutazione d'impatto.</span>
@@ -284,69 +278,28 @@
                                 </div>
                                 <p id="voce-trascrizione-stato" style="margin: 6px 0 0; font-size: 0.85rem; color: var(--text-muted);"></p>
                             </div>
-                            <p style="margin: 15px 0 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">La voce c'è solo a emergenza aperta, esercitazioni comprese. In sala sentono e parlano i membri della squadra Sala operativa; ogni postazione può cambiare il suo tasto dal pannello Orion Voice. L'audio resta con l'emergenza archiviata, entra nei backup e si cancella quando si elimina l'emergenza. Serve l'app Android aggiornata; prima di accenderlo aggiornate la valutazione d'impatto (DPIA) e l'informativa. La trascrizione gira su questo server, senza servizi esterni: il modello si scarica una volta (da 142 a 547 MB) e il più accurato chiede più memoria e più tempo; la pagina dice quanti secondi di calcolo servono per ogni secondo di voce.</p>
+                            <p class="modulo-spiega">La voce c'è solo a emergenza aperta, esercitazioni comprese. In sala sentono e parlano i membri della squadra Sala operativa; ogni postazione può cambiare il suo tasto dal pannello Orion Voice. L'audio resta con l'emergenza archiviata, entra nei backup e si cancella quando si elimina l'emergenza. Serve l'app Android aggiornata; prima di accenderlo aggiornate la valutazione d'impatto (DPIA) e l'informativa. La trascrizione gira su questo server, senza servizi esterni: il modello si scarica una volta (da 142 a 547 MB) e il più accurato chiede più memoria e più tempo; la pagina dice quanti secondi di calcolo servono per ogni secondo di voce.</p>
+                            </details>
                         </div>
 
-                        <div class="form-group" style="padding: 25px; background: rgba(59, 130, 246, 0.03); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px; margin-bottom: 30px;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="form-group modulo">
+                            <div class="modulo-testata">
                                 <div>
-                                    <h3 style="margin: 0 0 5px 0; font-size: 1.2rem; color: var(--text-color);">Drone</h3>
-                                    <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Le riprese del drone in diretta nel centro operativo e sullo schermo a parete, registrate con l'emergenza.</p>
+                                    <h3>QR sul tesserino</h3>
+                                    <p class="modulo-spiega">Chi lo inquadra vede i dati del volontario, di norma solo quando c'è un'emergenza aperta.</p>
                                 </div>
                                 <label class="modern-toggle">
-                                    <input type="checkbox" id="enable-drone" name="drone_enabled">
+                                    <input type="checkbox" id="badge-qr-enabled" aria-label="Usa i QR dei volontari">
                                     <span class="toggle-slider"></span>
                                 </label>
                             </div>
-                            <p id="drone-configurazione" class="messaggio" hidden></p>
-                            <div id="drone-installa" hidden style="margin-top: 12px; display: grid; gap: 8px; max-width: 460px;">
-                                <label for="drone-installa-password" style="color: var(--text-color); font-weight: 600;">La tua password, per confermare</label>
-                                <input type="password" id="drone-installa-password" autocomplete="current-password" style="padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color);">
-                                <button type="button" id="drone-installa-btn" class="button-style">Installa il drone su questo server</button>
-                                <small style="color: var(--text-muted); font-size: 0.85rem;">Lo fa l'agente del server: MediaMTX parte accanto a ORION, che si riavvia per qualche secondo, e il firewall del server apre le due porte del drone. L'inoltro delle porte sul router resta da fare a mano.</small>
-                                <ol id="drone-installa-passi" hidden style="margin: 4px 0 0; padding-left: 20px; font-size: 0.9rem;"></ol>
-                                <p id="drone-installa-esito" class="messaggio" hidden></p>
-                            </div>
-                            <div id="drone-porte-blocco" hidden style="margin-top: 15px;">
-                                <label for="drone-max-dirette" style="color: var(--text-color); font-weight: 600;">Droni in onda insieme, al massimo</label>
-                                <input type="number" id="drone-max-dirette" name="drone_max_dirette" min="1" max="20" placeholder="3" style="padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); max-width: 120px;">
-                                <p id="drone-porte" style="margin: 10px 0 0; font-size: 0.9rem; color: var(--text-color); line-height: 1.5;"></p>
-                            </div>
-                            <div id="drone-fisse" hidden style="margin-top: 15px; display: grid; gap: 8px;">
-                                <strong style="color: var(--text-color);">Chiavi fisse dei droni dell'associazione</strong>
-                                <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">Si inserisce una volta sul radiocomando e vale in ogni emergenza o simulazione aperta, finché non la togli o la rigeneri; senza emergenza aperta il server la respinge. Se il radiocomando si perde o passa ad altri, toglila subito.</p>
-                                <div id="drone-fisse-elenco" style="display: grid; gap: 6px;"></div>
-                                <!-- Non un form: sta dentro quello delle impostazioni, e il browser ignora un form annidato. -->
-                                <div id="drone-fisse-nuova" style="display: flex; gap: 8px; flex-wrap: wrap;">
-                                    <input type="text" id="drone-fisse-nome" maxlength="80" placeholder="Matrice 4E dell'associazione" aria-label="Nome del drone" style="flex: 1; min-width: 200px; padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color);">
-                                    <button type="button" id="drone-fisse-dai" class="button-style">Dai una chiave fissa</button>
-                                </div>
-                                <div id="drone-fisse-scheda"></div>
-                            </div>
-                            <p style="margin: 15px 0 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">Il drone trasmette al server con il programma MediaMTX, che si installa insieme a ORION (manuale tecnico, "Il drone"). Le chiavi per il pilota si danno dal centro operativo, una per emergenza o simulazione, e smettono di valere alla chiusura; ai droni dell'associazione si può dare qui sopra una chiave fissa, che vale in ogni emergenza aperta finché non la si toglie. Le riprese restano cifrate con l'emergenza, entrano nei backup e si cancellano quando si elimina l'emergenza. Riprendono persone e case: prima di accenderlo aggiornate la valutazione d'impatto (DPIA) e l'informativa.</p>
-                        </div>
-
-                        <div class="form-group" style="padding: 25px; background: rgba(59, 130, 246, 0.03); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px; margin-bottom: 30px;">
-                            <div>
-                                <h3 style="margin: 0 0 5px 0; font-size: 1.2rem; color: var(--text-color); display: flex; align-items: center; gap: 10px;">
-                                    Tesserino QR Pubblico
-                                </h3>
-                                <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Di default il QR del tesserino mostra i dati del volontario solo quando c'è un'emergenza aperta.</p>
-                            </div>
-                            <label class="option-card" style="cursor: pointer; margin-top: 15px;">
-                                <div style="display: flex; flex-direction: column; gap: 4px; padding-right: 20px;">
-                                    <span style="font-weight: 600; font-size: 0.95rem; color: var(--text-color);">Usa i QR dei volontari</span>
-                                    <span style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Spento, il QR sparisce dai profili, dal fascicolo della segreteria, dall'app e dai tesserini stampati da quel momento; quelli già stampati non aprono più nulla. Riacceso, tornano a funzionare gli stessi.</span>
-                                </div>
-                                <div class="modern-toggle">
-                                    <input type="checkbox" id="badge-qr-enabled">
-                                    <span class="toggle-slider"></span>
-                                </div>
-                            </label>
-                            <label class="option-card" id="riga-badge-always-on" style="cursor: pointer; margin-top: 15px;">
-                                <div style="display: flex; flex-direction: column; gap: 4px; padding-right: 20px;">
-                                    <span style="font-weight: 600; font-size: 0.95rem; color: var(--text-color);">Forza sempre attivo</span>
-                                    <span style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Attiva la verifica QR anche senza emergenza in corso (es. esercitazioni, fiere, controlli su strada). Ricordati di disattivarlo quando non serve più.</span>
+                            <details class="opzioni-modulo">
+                            <summary>Opzioni: quando mostra i dati e dove porta</summary>
+                            <p class="modulo-spiega">Spento, il QR sparisce dai profili, dal fascicolo della segreteria, dall'app e dai tesserini stampati da quel momento; quelli già stampati non aprono più nulla. Riacceso, tornano a funzionare gli stessi.</p>
+                            <label class="option-card" id="riga-badge-always-on">
+                                <div class="opzione-testo">
+                                    <strong>Forza sempre attivo</strong>
+                                    <span class="modulo-spiega">Attiva la verifica QR anche senza emergenza in corso (es. esercitazioni, fiere, controlli su strada). Ricordati di disattivarlo quando non serve più.</span>
                                 </div>
                                 <div class="modern-toggle">
                                     <input type="checkbox" id="badge-qr-always-on">
@@ -356,27 +309,23 @@
                             <div style="margin-top: 15px; display: flex; flex-direction: column; gap: 6px;">
                                 <label for="badge-qr-rimando" style="margin: 0; font-weight: 600;">Pagina da aprire quando il QR non mostra i dati</label>
                                 <input type="url" id="badge-qr-rimando" name="badge_qr_rimando" maxlength="500" placeholder="https://www.facebook.com/la-tua-associazione" autocomplete="off">
-                                <span style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Chi inquadra un tesserino fuori dall'emergenza, o con i QR spenti, va qui: la pagina Facebook dell'associazione, il sito o i contatti. Lasciato vuoto, vede una pagina che spiega cos'è ORION, senza dati del volontario.</span>
+                                <span class="modulo-spiega">Chi inquadra un tesserino fuori dall'emergenza, o con i QR spenti, va qui: la pagina Facebook dell'associazione, il sito o i contatti. Lasciato vuoto, vede una pagina che spiega cos'è ORION, senza dati del volontario.</span>
                             </div>
+                            </details>
                         </div>
 
-                        <div class="form-group" style="padding: 25px; background: rgba(59, 130, 246, 0.03); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px; margin-bottom: 30px;">
-                            <div>
-                                <h3 style="margin: 0 0 5px 0; font-size: 1.2rem; color: var(--text-color); display: flex; align-items: center; gap: 10px;">
-                                    App Android
-                                </h3>
-                                <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Chi accede al web da un telefono Android se la vede proporre dopo l'accesso (non gli esterni).</p>
-                            </div>
-                            <label class="option-card" style="cursor: pointer; margin-top: 15px;">
-                                <div style="display: flex; flex-direction: column; gap: 4px; padding-right: 20px;">
-                                    <span style="font-weight: 600; font-size: 0.95rem; color: var(--text-color);">Disponibile al personale</span>
-                                    <span style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;">Spenta, il web non propone l'app, dal server non si scarica e non arrivano avvisi di versioni nuove. Chi l'ha già installata continua a usarla.</span>
+                        <div class="form-group modulo">
+                            <div class="modulo-testata">
+                                <div>
+                                    <h3>App Android</h3>
+                                    <p class="modulo-spiega">Chi accede al web da un telefono Android se la vede proporre dopo l'accesso (non gli esterni).</p>
                                 </div>
-                                <div class="modern-toggle">
-                                    <input type="checkbox" id="app-android-enabled">
+                                <label class="modern-toggle">
+                                    <input type="checkbox" id="app-android-enabled" aria-label="App Android disponibile al personale">
                                     <span class="toggle-slider"></span>
-                                </div>
-                            </label>
+                                </label>
+                            </div>
+                            <details class="opzioni-modulo"><summary>Come funziona</summary><p class="modulo-spiega">Spenta, il web non propone l'app, dal server non si scarica e non arrivano avvisi di versioni nuove. Chi l'ha già installata continua a usarla.</p></details>
                         </div>
 
                         </section>
@@ -731,30 +680,143 @@
                 <div class="settings-panel" style="width: 100%; background: var(--surface-color); padding: 30px; border-radius: 12px; border: 1px solid var(--border-color); box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
                     <h2 style="margin-top: 0; font-size: 1.3rem; margin-bottom: 8px;">Funzioni sperimentali</h2>
                     <div style="margin-bottom: 20px; padding: 12px 15px; background: rgba(245, 158, 11, 0.06); border-left: 4px solid #f59e0b; border-radius: 6px;">
-                        <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;"><strong>Sono ancora in sviluppo</strong>: possono sbagliare e cambiare da una versione all'altra. Provatele in esercitazione prima di usarle in emergenza. Sono spente finché non le accendete, e spegnerle non tocca il resto di ORION.</p>
+                        <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.6;"><strong>Sono ancora in sviluppo</strong>: possono sbagliare e cambiare da una versione all'altra. Provatele in esercitazione prima di usarle in emergenza. Sono spente finché non le accendete, e spegnerle non tocca il resto di ORION. Gli interruttori valgono subito, senza premere Salva.</p>
                     </div>
 
-                    <div class="form-group" style="padding: 25px; background: rgba(59, 130, 246, 0.03); border: 1px solid rgba(59, 130, 246, 0.2); border-radius: 12px; margin-bottom: 30px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div class="form-group modulo">
+                        <div class="modulo-testata">
                             <div>
-                                <h3 style="margin: 0 0 5px 0; font-size: 1.2rem; color: var(--text-color); display: flex; align-items: center; gap: 10px;">
-                                    Percorsi sicuri
-                                </h3>
-                                <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted);">Il telefono calcola la strada che evita strade chiuse, zone interdette e zone di pericolo inserite in ORION, e la passa a Google Maps.</p>
+                                <h3>Percorsi sicuri</h3>
+                                <p class="modulo-spiega">Il telefono calcola la strada che evita strade chiuse, zone interdette e zone di pericolo inserite in ORION, e la passa a Google Maps.</p>
                             </div>
                             <label class="modern-toggle">
-                                <input type="checkbox" id="enable-percorsi" name="percorsi_enabled">
+                                <input type="checkbox" id="enable-percorsi" aria-label="Percorsi sicuri" name="percorsi_enabled">
                                 <span class="toggle-slider"></span>
                             </label>
                         </div>
                         <div style="margin-top: 15px; display: flex; align-items: center; gap: 10px;">
                             <label class="modern-toggle">
-                                <input type="checkbox" id="enable-guida" name="guida_enabled">
+                                <input type="checkbox" id="enable-guida" aria-label="Orion Maps" name="guida_enabled">
                                 <span class="toggle-slider"></span>
                             </label>
                             <span><strong>Orion Maps</strong>: il navigatore dentro l'app, con le indicazioni a voce e il ricalcolo se la sala chiude una strada. Il volontario sceglie ogni volta fra Orion Maps e Google Maps. Funziona solo con i Percorsi sicuri accesi.</span>
                         </div>
-                        <p style="margin: 15px 0 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">Il server scarica da OpenStreetMap le strade del territorio una volta al mese e le distribuisce ai telefoni. Quale territorio si sceglie più sopra, in <a href="#sez-piano">Livelli del piano</a>. Spenti, l'app apre il navigatore con il controllo di sempre. Serve una versione dell'app che conosce i percorsi; prima di accenderli aggiornate la valutazione d'impatto (DPIA) e l'informativa.</p>
+                        <p class="modulo-spiega">Il server scarica da OpenStreetMap le strade del territorio una volta al mese e le distribuisce ai telefoni. Quale territorio si sceglie in <a href="#sez-piano">Livelli del piano</a>. Spenti, l'app apre il navigatore con il controllo di sempre. Serve una versione dell'app che conosce i percorsi; prima di accenderli aggiornate la valutazione d'impatto (DPIA) e l'informativa.</p>
+                    </div>
+
+                    <div id="blocco-corsi" class="form-group modulo">
+                        <div class="modulo-testata">
+                            <div>
+                                <h3>Corsi d'acqua</h3>
+                                <p class="modulo-spiega">Il livello dei fiumi nel centro operativo, nelle sole stazioni che scegliete voi. Dati ARPAV, per ora solo in Veneto, non convalidati: non sostituiscono i bollettini ufficiali.</p>
+                            </div>
+                            <label class="modern-toggle">
+                                <input type="checkbox" id="enable-corsi" aria-label="Corsi d'acqua" name="corsi_enabled">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div id="corsi-scelta" class="corsi-scelta" hidden>
+                            <div class="corsi-due">
+                                <div>
+                                    <div class="corsi-filtri">
+                                        <label>Luogo<output id="corsi-luogo">Centro della mappa</output></label>
+                                        <label for="corsi-raggio">Entro
+                                            <select id="corsi-raggio"><option value="5">5 km</option><option value="10">10 km</option><option value="15" selected>15 km</option><option value="25">25 km</option><option value="40">40 km</option></select>
+                                        </label>
+                                    </div>
+                                    <input type="search" id="corsi-cerca" placeholder="Cerca un altro fiume o Comune" aria-label="Cerca un altro fiume o Comune" autocomplete="off">
+                                    <div id="corsi-elenco" class="corsi-elenco"></div>
+                                </div>
+                                <div>
+                                    <div id="corsi-mappa" class="corsi-mappa"></div>
+                                    <p class="modulo-spiega">Blu le stazioni scelte, grigie le altre: un clic sul pallino la aggiunge o la toglie. Un clic sulla mappa, o la lente, sposta il luogo.</p>
+                                </div>
+                            </div>
+                            <h4>Le vostre stazioni</h4>
+                            <p class="modulo-spiega">Soglie in metri sopra lo zero di ogni stazione: due stazioni non si confrontano fra loro. Gli avvisi arrivano a chi può aprire le emergenze, dopo due misure di seguito.</p>
+                            <div id="corsi-scelte" class="corsi-scelte"></div>
+                            <label for="corsi-origine">Da dove vengono le soglie</label>
+                            <input type="text" id="corsi-origine" maxlength="200" placeholder="Per esempio: piano comunale di protezione civile, 2024">
+                            <div class="gruppo-azioni" style="margin-top: 14px;">
+                                <button type="button" id="corsi-salva" class="button-style">Salva le stazioni</button>
+                                <span id="corsi-esito" class="nota" role="status"></span>
+                            </div>
+                            <div id="corsi-storico" hidden>
+                                <h4>Storico</h4>
+                                <p class="modulo-spiega"><span id="corsi-storico-dal"></span> Più piene ci sono dentro, migliori diventano le previsioni. <a href="/api/corsi-acqua/storico.csv" download>Scarica lo storico (CSV)</a></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group modulo">
+                        <div class="modulo-testata">
+                            <div>
+                                <h3>Drone</h3>
+                                <p class="modulo-spiega">Le riprese del drone in diretta nel centro operativo e sullo schermo a parete, registrate con l'emergenza.</p>
+                            </div>
+                            <label class="modern-toggle">
+                                <input type="checkbox" id="enable-drone" aria-label="Drone" name="drone_enabled">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <p id="drone-configurazione" class="messaggio" hidden></p>
+                        <div id="drone-installa" hidden style="margin-top: 12px; display: grid; gap: 8px; max-width: 460px;">
+                            <label for="drone-installa-password" style="color: var(--text-color); font-weight: 600;">La tua password, per confermare</label>
+                            <input type="password" id="drone-installa-password" autocomplete="current-password" style="padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color);">
+                            <button type="button" id="drone-installa-btn" class="button-style">Installa il drone su questo server</button>
+                            <small style="color: var(--text-muted); font-size: 0.85rem;">Lo fa l'agente del server: MediaMTX parte accanto a ORION, che si riavvia per qualche secondo, e il firewall del server apre le tre porte del drone. Resta da fare a mano l'inoltro sul router, o l'apertura nelle regole di rete del fornitore cloud (su AWS il Security Group).</small>
+                            <ol id="drone-installa-passi" hidden style="margin: 4px 0 0; padding-left: 20px; font-size: 0.9rem;"></ol>
+                            <p id="drone-installa-esito" class="messaggio" hidden></p>
+                        </div>
+                        <div id="drone-porte-blocco" hidden style="margin-top: 15px;">
+                            <label for="drone-max-dirette" style="color: var(--text-color); font-weight: 600;">Droni in onda insieme, al massimo</label>
+                            <input type="number" id="drone-max-dirette" form="settings-form" name="drone_max_dirette" min="1" max="20" placeholder="3" style="padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color); max-width: 120px;">
+                            <p id="drone-porte" style="margin: 10px 0 0; font-size: 0.9rem; color: var(--text-color); line-height: 1.5;"></p>
+                        </div>
+                        <div id="drone-fisse" hidden style="margin-top: 15px; display: grid; gap: 8px;">
+                            <strong style="color: var(--text-color);">Chiavi fisse dei droni dell'associazione</strong>
+                            <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">Si inserisce una volta sul radiocomando e vale in ogni emergenza o simulazione aperta, finché non la togli o la rigeneri; senza emergenza aperta il server la respinge. Se il radiocomando si perde o passa ad altri, toglila subito.</p>
+                            <div id="drone-fisse-elenco" style="display: grid; gap: 6px;"></div>
+                            <div id="drone-fisse-nuova" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                <input type="text" id="drone-fisse-nome" maxlength="80" placeholder="Matrice 4E dell'associazione" aria-label="Nome del drone" style="flex: 1; min-width: 200px; padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-color); color: var(--text-color);">
+                                <button type="button" id="drone-fisse-dai" class="button-style">Dai una chiave fissa</button>
+                            </div>
+                            <div id="drone-fisse-scheda"></div>
+                        </div>
+                        <p class="modulo-spiega">Il drone trasmette al server con il programma MediaMTX, che si installa insieme a ORION (manuale tecnico, "Il drone"). Le chiavi per il pilota si danno dal centro operativo, una per emergenza o simulazione, e smettono di valere alla chiusura; ai droni dell'associazione si può dare qui sopra una chiave fissa, che vale in ogni emergenza aperta finché non la si toglie. Le riprese restano cifrate con l'emergenza, entrano nei backup e si cancellano quando si elimina l'emergenza. Riprendono persone e case: prima di accenderlo aggiornate la valutazione d'impatto (DPIA) e l'informativa.</p>
+                    </div>
+
+                    <div id="blocco-telegram" class="form-group modulo">
+                        <h3>Bot di Telegram</h3>
+                        <p style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+                            Facoltativo: il bot dell'associazione porta nel gruppo Telegram l'apertura delle emergenze,
+                            le chiamate a tutti e le attività aperte, con i tasti per rispondere; le chiamate mirate e gli
+                            avvisi personali arrivano in privato a chi ha collegato il proprio account dal profilo. Le
+                            risposte valgono come dall'app. Non passano mai SOS, voce, posizioni, foto o dati sanitari, e
+                            il bot non legge i messaggi del gruppo.
+                        </p>
+                        <div id="stato-telegram" class="griglia-stato" aria-live="polite"></div>
+                        <details id="guida-telegram" class="guida-pannello">
+                            <summary>Come si crea il bot (una volta, circa 5 minuti)</summary>
+                            <ol>
+                                <li>Con il telefono dell'associazione scrivi su Telegram a <strong>@BotFather</strong> il comando <code>/newbot</code>, scegli il nome e l'indirizzo del bot.</li>
+                                <li>BotFather risponde con il codice del bot (numeri, due punti, una lunga sequenza): copialo qui sotto e salva.</li>
+                                <li>Aggiungi il bot al gruppo dell'associazione, premi <em>Codice per il gruppo</em> e scrivi nel gruppo il comando che compare. Lascia accesa la modalità privacy del bot: legge solo i comandi.</li>
+                            </ol>
+                        </details>
+                        <div class="campi-collegamento">
+                            <label class="campo" for="telegram-token">
+                                <span>Codice del bot</span>
+                                <input type="password" id="telegram-token" autocomplete="off" spellcheck="false" placeholder="123456789:AA…">
+                            </label>
+                        </div>
+                        <div class="gruppo-azioni" style="margin-top: 20px;">
+                            <button type="button" id="btn-salva-telegram" class="button-style">Salva</button>
+                            <button type="button" id="btn-codice-telegram" class="button-style button-secondary" hidden>Codice per il gruppo</button>
+                            <button type="button" id="btn-scollega-telegram" class="button-style button-secondary" hidden>Scollega</button>
+                            <span id="esito-telegram" class="nota" role="status"></span>
+                        </div>
+                        <p id="comando-telegram" class="nota" hidden></p>
                     </div>
                 </div>
             </div>
@@ -787,11 +849,13 @@
     <script src="/js/dashboard-admin.js"></script>
     <script src="/vendor/qrcode/qrcode.min.js"></script>
     <script src="/js/drone-chiavi-fisse.js" defer></script>
+    <script src="/js/admin-telegram.js" defer></script>
     <script src="/js/admin-privacy.js" defer></script>
     <script src="/vendor/togeojson/togeojson.umd.js"></script>
     <script src="/js/admin-mappa-piano.js" defer></script>
     <script src="/vendor/geoman/leaflet-geoman.min.js" defer></script>
     <script src="/js/admin-strade.js" defer></script>
+    <script src="/js/admin-corsi.js" defer></script>
 
 </body>
 </html>

@@ -6,9 +6,11 @@
 //
 // Apre e chiude un'emergenza sua (se non ce n'è una aperta) e toglie quello
 // che crea. Va lanciata su un'istanza di collaudo.
+// Il richiamo automatico si aspetta davvero: la prova dura un minuto.
 //   ORION_URL=http://localhost:3010 ORION_ADMIN_PASSWORD=... node tests/chiamate.mjs
 
 import 'dotenv/config';
+import pg from 'pg';
 import { accediConFetch, PASSWORD_PROVA } from './accesso-prova.mjs';
 
 const BASE = (process.env.ORION_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -147,6 +149,76 @@ try {
         verifica('chi non risponde ed è irraggiungibile è da chiamare', senza.length > 0 && senza.every(p => p.da_chiamare), senza.map(p => [p.id, p.da_chiamare]));
         const ri = await chiama(`/api/chiamate/${idRep}/richiama`, { method: 'POST', token: coord.token, body: {} });
         verifica('quando hanno risposto tutti non si richiama -> 409', ri.stato === 409, ri);
+
+        const e = await nuovo('Elio'), f = await nuovo('Fulvia'), g = await nuovo('Gino'), h = await nuovo('Ida');
+        const avvisi = async (p) => (await chiama('/api/app/avvisi', { method: 'POST', token: p.token, body: { dispositivo: 'Telefono di prova' } })).corpo?.avvisi;
+        const conAvvisi = async (percorso, token, body) => {
+            const r = await fetch(BASE + percorso, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { Authorization: `Avvisi ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) } });
+            return { stato: r.status, corpo: await r.json().catch(() => null) };
+        };
+        const diSala = async (id) => (await chiama('/api/disponibilita', { token: coord.token })).corpo?.persone?.find(p => p.id === id);
+        const [tE, tF, tG, tH] = [await avvisi(e), await avvisi(f), await avvisi(g), await avvisi(h)];
+        const nuova = await chiama('/api/chiamate', { method: 'POST', token: coord.token, body: { criterio: 'scelti', persone: [e.id, f.id, g.id, h.id], minuti_attesa: 1 } });
+        const idNuova = nuova.corpo?.chiamata?.id;
+        verifica('con il telefono collegato si raggiungono tutti', nuova.stato === 201 && nuova.corpo?.irraggiungibili?.length === 0 && nuova.corpo?.chiamata?.richiamo_automatico === true, nuova);
+        await attesa(500);
+        verifica('finché il telefono non legge, la chiamata non risulta ricevuta', !(await diSala(e.id))?.ricevuta_il);
+        const coda = (await conAvvisi('/api/avvisi/notifiche', tE)).corpo?.notifiche || [];
+        verifica('il telefono trova la chiamata', coda.some(n => n.tipo === 'chiamata' && n.riferimento_id === idNuova), coda);
+        await attesa(300);
+        verifica('e la sala la vede ricevuta', !!(await diSala(e.id))?.ricevuta_il && !(await diSala(f.id))?.ricevuta_il);
+
+        const db = new pg.Client({ host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 5432), user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_DATABASE });
+        await db.connect();
+        const conApp = async (id) => (await chiama('/api/chiamate/candidati', { token: coord.token })).corpo?.persone?.find(p => p.id === id)?.app;
+        const silenzio = (giorni) => db.query("UPDATE token_avvisi SET creato_il = NOW() - make_interval(days => $2), usato_il = NOW() - make_interval(days => $2) WHERE user_id = $1", [h.id, giorni]);
+        await silenzio(6);
+        const seiGiorni = await conApp(h.id);
+        await silenzio(8);
+        verifica('un telefono che tace da più di una settimana non conta come raggiunto', seiGiorni === true && await conApp(h.id) === false);
+        await silenzio(0);
+        await db.end();
+
+        verifica('dalla notifica un token sbagliato -> 401', (await conAvvisi(`/api/avvisi/chiamate/${idNuova}/risposta`, 'inventato', { risposta: 'arrivo' })).stato === 401);
+        verifica('e senza token -> 401', (await chiama(`/api/avvisi/chiamate/${idNuova}/risposta`, { method: 'POST', token: e.token, body: { risposta: 'arrivo' } })).stato === 401);
+        verifica('non si risponde a una chiamata di altri -> 404', (await conAvvisi(`/api/avvisi/chiamate/${idRep}/risposta`, tE, { risposta: 'arrivo' })).stato === 404);
+        const dallaNotifica = await conAvvisi(`/api/avvisi/chiamate/${idNuova}/risposta`, tE, { risposta: 'ritardo', minuti: 30 });
+        verifica('Elio risponde dalla notifica, senza sessione', dallaNotifica.stato === 200 && dallaNotifica.corpo?.minuti_ritardo === 30 && (await diSala(e.id))?.stato === 'in_arrivo', dallaNotifica);
+
+        const radio2 = ['Sierra', 'Romeo', 'Quebec', 'Papa'].find(x => !usati.has(x));
+        const sq2 = await chiama('/api/squadre', { method: 'POST', token: coord.token, body: { nome_radio: radio2, nome: 'Campo 2', membri: [{ username: f.username }] } });
+        if (sq2.corpo?.squadraId) squadre.push(sq2.corpo.squadraId);
+        const fulvia = await diSala(f.id);
+        verifica('chi entra in squadra senza rispondere non è più da chiamare', fulvia?.squadra === radio2 && fulvia?.da_chiamare === false, fulvia);
+        verifica('e non vede più la chiamata', !((await chiama('/api/chiamate/mie', { token: f.token })).corpo || []).some(x => x.id === idNuova));
+
+        let richiamo = null;
+        for (let i = 0; i < 110 && !richiamo; i++) {
+            await attesa(500);
+            richiamo = ((await chiama('/api/notifiche', { token: g.token })).corpo?.notifiche || []).find(n => n.tipo === 'chiamata' && /^Rispondi alla chiamata/.test(n.titolo));
+        }
+        verifica('a metà attesa chi non ha risposto viene richiamato da solo', !!richiamo);
+        const richiamati = async (p) => ((await chiama('/api/notifiche', { token: p.token })).corpo?.notifiche || []).some(n => /^Rispondi alla chiamata/.test(n.titolo));
+        verifica('chi ha risposto o è in squadra no', !(await richiamati(e)) && !(await richiamati(f)));
+        const aMano = await chiama(`/api/chiamate/${idNuova}/richiama`, { method: 'POST', token: coord.token, body: {} });
+        verifica('anche il richiamo a mano salta chi è in squadra', aMano.stato === 200 && aMano.corpo?.richiamati === 2, aMano);
+
+        verifica('un volontario non dice "siamo abbastanza" -> 403', (await chiama('/api/chiamate/basta', { method: 'POST', token: g.token, body: {} })).stato === 403);
+        verifica('e nemmeno un esterno -> 403', (await chiama('/api/chiamate/basta', { method: 'POST', token: est.token, body: {} })).stato === 403);
+        const basta = await chiama('/api/chiamate/basta', { method: 'POST', token: coord.token, body: {} });
+        verifica('la sala dice "siamo abbastanza"', basta.stato === 200 && basta.corpo?.avvisati >= 2, basta);
+        await attesa(500);
+        const diGino = (await chiama('/api/notifiche', { token: g.token })).corpo?.notifiche || [];
+        verifica('chi non aveva risposto lo sa, e la chiamata sparisce', diGino.some(n => n.tipo === 'chiamata_chiusa' && n.categoria === 'emergenza') && !diGino.some(n => n.tipo === 'chiamata' && n.riferimento_id === idNuova), diGino);
+        verifica('chi aveva detto che arriva non riceve niente', !((await chiama('/api/notifiche', { token: e.token })).corpo?.notifiche || []).some(n => n.tipo === 'chiamata_chiusa'));
+        verifica('un "arrivo" dopo la chiusura -> 409', (await conAvvisi(`/api/avvisi/chiamate/${idNuova}/risposta`, tG, { risposta: 'arrivo' })).corpo?.basta === true);
+        verifica('chi era già in arrivo cambia ancora risposta', (await conAvvisi(`/api/avvisi/chiamate/${idNuova}/risposta`, tE, { risposta: 'arrivo' })).stato === 200);
+        quadro = (await chiama('/api/disponibilita', { token: coord.token })).corpo;
+        verifica('nel quadro non resta nessuno da chiamare', quadro?.conteggi?.da_chiamare === 0 && quadro?.conteggi?.non_servono >= 2, quadro?.conteggi);
+        verifica('una chiamata chiusa non si richiama -> 409', (await chiama(`/api/chiamate/${idNuova}/richiama`, { method: 'POST', token: coord.token, body: {} })).stato === 409);
+        verifica('due volte non si chiude -> 409', (await chiama('/api/chiamate/basta', { method: 'POST', token: coord.token, body: {} })).stato === 409);
+        const ancora = await chiama('/api/chiamate', { method: 'POST', token: coord.token, body: { criterio: 'scelti', persone: [h.id], richiamo_automatico: false } });
+        verifica('dopo si può chiamare di nuovo', ancora.stato === 201 && (await diSala(h.id))?.non_serve === false && (await conAvvisi(`/api/avvisi/chiamate/${ancora.corpo?.chiamata?.id}/risposta`, tH, { risposta: 'no' })).stato === 200, ancora);
 
         await chiama(`/api/disponibilita/${c.id}`, { method: 'PUT', token: coord.token, body: { stato: 'arrivato' } });
         await attesa(1200);

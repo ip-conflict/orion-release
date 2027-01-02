@@ -17,7 +17,7 @@ dotenv.config({ quiet: true });
 
 const RADICE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CARTELLA_PROVE = path.join(RADICE, 'tests');
-const NON_SUITE = new Set(['accesso-prova', 'batteria', 'bollettino-finto', 'container', 'drive-finto', 'google-finto', 'mediamtx-finto', 'posta-finta', 'telegram-finto', 'voce-app-prepara']);
+const NON_SUITE = new Set(['accesso-prova', 'arpav-finto', 'batteria', 'bollettino-finto', 'container', 'drive-finto', 'google-finto', 'mediamtx-finto', 'posta-finta', 'telegram-finto', 'voce-app-prepara']);
 const CON_EMERGENZA = new Set(['voce', 'voce-sala', 'voce-trascrizione', 'websocket-app']);
 const TEMPO_MASSIMO_MS = 7 * 60 * 1000;
 // Insieme fanno due terzi del tempo e aspettano davvero (pagine nel browser, codici e sessioni che scadono):
@@ -60,6 +60,7 @@ const ambiente = {
     ORION_ADMIN_USER: ADMIN,
     // I servizi finti li avviano le prove stesse (allerta.mjs e firebase.mjs): qui solo gli indirizzi.
     ORION_ALLERTA_URL: process.env.ORION_ALLERTA_URL || 'http://127.0.0.1:3099/latest_all.zip',
+    ORION_FIUMI_URL: process.env.ORION_FIUMI_URL || 'http://127.0.0.1:3093',
     ORION_GOOGLE_TOKEN_URL: process.env.ORION_GOOGLE_TOKEN_URL || 'http://127.0.0.1:3098/token',
     ORION_FCM_URL: process.env.ORION_FCM_URL || 'http://127.0.0.1:3098',
     ORION_DRIVE_AUTH_URL: 'http://127.0.0.1:3095/o/oauth2/v2/auth',
@@ -93,6 +94,7 @@ const AMBIENTE_DELLA_PROVA = {
     registri: { ORION_DEBUG_ORA_MS: '4000', ORION_DRONE_REGISTRO: path.join(USCITA, 'mediamtx.log') },
     drone: { ORION_DRONE_REGISTRO: path.join(USCITA, 'mediamtx-drone.log') },
     'canali-permanenti': { ORION_CANALI_PULIZIA_MS: '2000' },
+    'clic-aree': { ORION_TELEGRAM_URL: 'http://127.0.0.1:3094' },
     telegram: { ORION_TELEGRAM_URL: 'http://127.0.0.1:3094', ORION_TELEGRAM_AGGIORNA_MS: '500' },
     voce: { ORION_SOS_ALLARGA_MS: '3000' }
 };

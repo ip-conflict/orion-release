@@ -237,7 +237,8 @@ async function loadSquadreAdmin() {
             tr.style.cursor = 'pointer';
             
             tr.addEventListener('click', () => {
-                openEditModalAdmin(squadra);
+                if (puoComporreSquadre()) openEditModalAdmin(squadra);
+                else showTeamDetailsPanel(squadra);
             });
 
             const memberCount = squadra.membri ? squadra.membri.length : 0;
@@ -264,7 +265,7 @@ async function loadSquadreAdmin() {
                 </td>
                 <td style="text-align: right; white-space: nowrap;">
                     ${squadra.coc ? '<span class="bollino info" title="Chi lavora in sala: dura quanto l\'emergenza">Sala</span>'
-                        : `<button class="btn-icon-action btn-delete-record delete-btn" title="Elimina" data-team-id="${squadra.id}"><i class="fas fa-trash"></i></button>`}
+                        : !puoComporreSquadre() ? '' : `<button class="btn-icon-action btn-delete-record delete-btn" title="Elimina" data-team-id="${squadra.id}"><i class="fas fa-trash"></i></button>`}
                 </td>
             `;
 
@@ -585,7 +586,9 @@ function showTeamDetailsPanel(squadra) {
     if (squadra.membri && squadra.membri.length > 0) {
         squadra.membri.forEach(membro => {
             const li = document.createElement('li');
-            li.textContent = `${membro.nome || ''} ${membro.cognome || ''} (${membro.username || 'N/D'})`;
+            li.textContent = `${membro.nome || ''} ${membro.cognome || ''}`;
+            if (membro.caposquadra) li.append(Object.assign(document.createElement('span'), { className: 'bollino-caposquadra', textContent: 'caposquadra' }));
+            if (membro.telefono) li.append(' · ', Object.assign(document.createElement('a'), { href: `tel:${membro.telefono.replace(/[^0-9+]/g, '')}`, textContent: membro.telefono }));
             teamDetailMemberListUl.appendChild(li);
         });
     } else {
@@ -607,6 +610,7 @@ quandoPronto(async () => {
     console.log("Pagina Admin Squadre caricata.");
     await loadAndApplyBranding();
     
+    if (newTeamBtn) newTeamBtn.hidden = !puoComporreSquadre();
     if (newTeamBtn) newTeamBtn.addEventListener('click', openCreateModalAdmin);
     else console.error("Pulsante 'Nuova squadra' non trovato.");
 
@@ -642,6 +646,7 @@ quandoPronto(async () => {
 
     await loadSquadreAdmin();
 
+    if (!puoComporreSquadre()) return;
     if (parametriPagina.get('nuova') === '1') {
         openCreateModalAdmin();
     } else if (parametriPagina.get('squadra')) {

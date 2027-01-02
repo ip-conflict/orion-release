@@ -173,7 +173,7 @@ async function eseguiTest() {
             ['/api/admin/users', 'elenco utenti amministrativo'],
             ['/api/branding/settings/full', 'impostazioni complete'],
             ['/admin/dashboard-admin.html', 'pagina Impostazioni'],
-            ['/admin/admin.html', 'pagina Gestione Utenti'],
+            ['/admin/admin.html', 'pagina Utenti'],
             ['/admin/archive.html', 'pagina Archivio']
         ];
         for (const [percorso, nome] of prove) {
@@ -1960,16 +1960,18 @@ async function eseguiTest() {
         const usati = new Set((squadre.corpo || []).map(s => s.nome_radio));
         const vuoto = await volontario.chiamata('/api/esterni-temporanei', { method: 'POST', body: { nome: '   ' } });
         verifica('senza nome -> 400', vuoto.stato === 400, `HTTP ${vuoto.stato}`);
+        const conSquadra = await volontario.chiamata('/api/esterni-temporanei', { method: 'POST', body: { nome: 'Mario Soccorso', nuova_squadra: { nome_radio: 'Zulu' } } });
+        verifica("un volontario non crea una squadra passando dall'accesso di un esterno -> 403", conSquadra.stato === 403, `HTTP ${conSquadra.stato}`);
         let creato = null;
         let libero = null;
         for (const n of ['Zulu', 'Yankee', 'X-ray', 'Whiskey', 'Victor', 'Uniform', 'Tango', 'Sierra', 'Romeo', 'Quebec', 'Papa'].filter(n => !usati.has(n))) {
             libero = n;
-            creato = await volontario.chiamata('/api/esterni-temporanei', {
+            creato = await admin.chiamata('/api/esterni-temporanei', {
                 method: 'POST', body: { nome: 'Mario Soccorso', ente: 'Croce Rossa', nuova_squadra: { nome_radio: n, nome: 'Ambulanza CRI prova' } }
             });
             if (creato.stato !== 400 || !/nome radio/.test(creato.corpo?.message || '')) break;
         }
-        verifica("un volontario al COC crea l'accesso con un nome, e una squadra nuova",
+        verifica("chi apre le emergenze crea l'accesso con un nome, e una squadra nuova",
             creato.stato === 201 && /\/accesso\.html#c=/.test(creato.corpo?.link || '') && creato.corpo?.squadra?.nome_radio === libero,
             `HTTP ${creato.stato} ${JSON.stringify(creato.corpo)}`);
         const codice = creato.corpo?.codice;
@@ -2233,7 +2235,7 @@ async function eseguiTest() {
             `${revoca.stato}/${dopoRevoca.stato} ${JSON.stringify(dopoRevoca.corpo)}`);
 
         if (!giaAperta) {
-            const secondo = await volontario.chiamata('/api/esterni-temporanei', {
+            const secondo = await admin.chiamata('/api/esterni-temporanei', {
                 method: 'POST', body: { nome: 'Luca Tecnico', ente: 'Comune', squadra_id: idSquadra }
             });
             const tecnico = creaClient();

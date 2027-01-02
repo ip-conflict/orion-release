@@ -205,6 +205,12 @@ registro* (i verbali di consegna e l'elenco di tutti i movimenti) e
 *Impostazioni* (le regole del magazzino, le categorie, le ubicazioni e i propri
 avvisi via email).
 
+- **Semplice o avanzato.** Nelle *Impostazioni* del magazzino si sceglie se
+  tenere solo l'essenziale (consegne, rientri, verbali, scadenze e scorte) o
+  anche tagliandi, manutenzioni, costi, libretti, categorie ed etichette. Le
+  installazioni nuove partono dal semplice. Cambiare non cancella niente.
+- **Scorta minima** per il materiale a quantità e per le taglie dei DPI: sotto
+  quel numero compare in *Scade e manca* e nel riepilogo via email.
 - **Consegna e rientro** li registra qualunque operatore collegato: in
   emergenza non si aspetta il magazziniere per prendere una pala, e ogni
   movimento porta comunque il nome di chi l'ha fatto. **Carichi, dismissioni,

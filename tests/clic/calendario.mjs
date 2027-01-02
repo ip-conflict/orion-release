@@ -40,7 +40,11 @@ controlla('il volontario convocato vede "aspetta la tua risposta"', await v.isVi
 await v.locator('#da-rispondere a').first().click(); await assesta(v, 1200);
 await v.click('#att-si'); await assesta(v, 1500);
 controlla('risponde "sì" e la risposta resta', /sì|si\b/i.test(await v.textContent('#att-risposta-attuale').catch(() => '')) || (await api(admin, `/api/attivita/${att?.id}`)).corpo?.persone?.find(x => x.id === n.id)?.risposta === 'si');
+controlla('dopo il sì compaiono i due modi di aggiungerla al calendario', await v.isVisible('#att-evento') && new URL(await v.getAttribute('#att-evento-google', 'href')).searchParams.get('text') === `Esercitazione argini ${suf}`);
 await v.screenshot({ path: `${OUT}/cal-risposta.png` });
+await v.click('#att-no'); await assesta(v, 1200);
+controlla('chi si ritira non li vede più', !(await v.isVisible('#att-nel-calendario')));
+await v.click('#att-si'); await assesta(v, 1200);
 await v.keyboard.press('Escape');
 await v.click('#btn-assenza'); await assesta(v, 600);
 const dopodomani = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);

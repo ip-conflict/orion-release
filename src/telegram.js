@@ -13,7 +13,7 @@ import { fusoOrario } from './date.js';
 import { permessiDi } from './permessi.js';
 import { debugModulo } from './registroMemoria.js';
 import { notifiche } from './tempoReale.js';
-import { contaRisposteChiamata, quandoSiChiama, quandoSiRisponde, rispondiAllaChiamata } from './chiamate.js';
+import { contaRisposteChiamata, quandoBasta, quandoSiChiama, quandoSiRisponde, rispondiAllaChiamata } from './chiamate.js';
 import { attivitaAccese, contaRisposteAttivita, quandoNasceAttivita, quandoSiRispondeAttivita, rispondiAllAttivita } from './attivita.js';
 import { quandoSiApreEmergenza } from './emergenze.js';
 
@@ -28,7 +28,7 @@ const AGGIORNA_OGNI_MS = Number(process.env.ORION_TELEGRAM_AGGIORNA_MS) || 5_000
 const MINUTI_RITARDO = 30;
 const CATEGORIE = ['emergenza', 'personale'];
 // L'SOS e la voce non escono mai da ORION; chiamate e convocazioni arrivano già con i loro tasti.
-const NON_INOLTRARE = new Set(['sos', 'chiamata', 'convocazione']);
+const NON_INOLTRARE = new Set(['sos', 'chiamata', 'chiamata_chiusa', 'convocazione']);
 
 class ErroreTelegram extends Error {
     constructor(messaggio, codice = null, parametri = null) {
@@ -126,6 +126,7 @@ async function mandaAPersona(userId, testo, tasti = null) {
     }
 }
 
+const BASTA = 'Siamo abbastanza: non serve partire. Grazie lo stesso.';
 const TASTI_CHIAMATA = (id) => [[
     { text: 'Arrivo', callback_data: `c:${id}:arrivo` },
     { text: 'In ritardo', callback_data: `c:${id}:ritardo` },
@@ -178,6 +179,17 @@ async function annunciaChiamata({ chiamata, ctx, criterio, persone }) {
     }
 }
 
+async function annunciaCheBasta({ ctx, chiamate, persone }) {
+    const c = await leggiConfig();
+    if (!configurato(c) || ctx.simulazione) return;
+    try {
+        for (const x of chiamate) await aggiornaConteggi('chiamata', x.id);
+        for (const id of persone) await mandaAPersona(id, `✅ ${titoloContesto(ctx)}\n${BASTA}`);
+    } catch (e) {
+        await segnaErrore(e, 'Siamo abbastanza');
+    }
+}
+
 async function annunciaAttivita({ attivita, convocati }) {
     const c = await leggiConfig();
     if (!configurato(c)) return;
@@ -221,11 +233,12 @@ async function aggiornaConteggi(tipo, id) {
     const { rows } = await pool.query('SELECT chat_id, message_id, testo FROM telegram_messaggi WHERE tipo = $1 AND riferimento_id = $2', [tipo, id]);
     if (!rows.length) return;
     const n = tipo === 'chiamata' ? await contaRisposteChiamata(id) : await contaRisposteAttivita(id);
+    const basta = tipo === 'chiamata' && !!(await pool.query('SELECT chiusa_il FROM chiamate WHERE id = $1', [id])).rows[0]?.chiusa_il;
     for (const m of rows) {
         try {
             await chiamaApi('editMessageText', {
-                chat_id: m.chat_id, message_id: Number(m.message_id), text: `${m.testo}\n\n${rigaConteggi(tipo, n)}`,
-                reply_markup: { inline_keyboard: tipo === 'chiamata' ? TASTI_CHIAMATA(id) : TASTI_ATTIVITA(id) }
+                chat_id: m.chat_id, message_id: Number(m.message_id), text: `${m.testo}\n\n${rigaConteggi(tipo, n)}${basta ? `\n${BASTA}` : ''}`,
+                reply_markup: { inline_keyboard: basta ? [] : tipo === 'chiamata' ? TASTI_CHIAMATA(id) : TASTI_ATTIVITA(id) }
             });
         } catch (e) {
             // Telegram rifiuta un testo identico a quello che c'è: non è un errore.
@@ -316,7 +329,7 @@ async function suMessaggio(m) {
     const privata = m.chat?.type === 'private';
     if (comando === '/collega' && !privata) {
         if (!(await usaCodice(argomento, 'gruppo'))) {
-            return manda(m.chat.id, 'Codice non valido o scaduto: prendine uno nuovo dalla pagina Sistema di ORION.');
+            return manda(m.chat.id, 'Codice non valido o scaduto: prendine uno nuovo dalle Impostazioni di ORION, in Funzioni sperimentali.');
         }
         await aggiornaConfig({ gruppo: { chat_id: m.chat.id, titolo: m.chat.title || null, collegato_il: new Date().toISOString() }, gruppo_perso: false });
         await registraAudit(null, 'telegram.gruppo_collegato', { dettagli: { gruppo: m.chat.title || null } });
@@ -379,6 +392,7 @@ export function registraWebhookTelegram(app) {
 export function registraRotteTelegram(app, { soloAdmin }) {
     quandoSiApreEmergenza((e) => annunciaEmergenza(e).catch(err => logger.error('[Telegram]', err)));
     quandoSiChiama((x) => annunciaChiamata(x).catch(err => logger.error('[Telegram]', err)));
+    quandoBasta((x) => annunciaCheBasta(x).catch(err => logger.error('[Telegram]', err)));
     quandoNasceAttivita((x) => annunciaAttivita(x).catch(err => logger.error('[Telegram]', err)));
     quandoSiRisponde((tipo, id) => programmaConteggi(tipo, id));
     quandoSiRispondeAttivita((tipo, id) => programmaConteggi(tipo, id));

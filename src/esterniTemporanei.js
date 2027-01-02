@@ -3,6 +3,7 @@
 
 import crypto from 'crypto';
 import { leggiQualifica } from './costanti.js';
+import { puoComporreSquadre } from './permessoSquadre.js';
 
 const GIORNI_CODICE = 7;
 const impronta = (valore) => crypto.createHash('sha256').update(String(valore)).digest('hex');
@@ -125,7 +126,7 @@ export function registraRotteEsterniTemporanei(app, ctx) {
                 `<p><a href="${link}">${link}</a></p><p>Vale fino alla chiusura dell'emergenza. Non inoltrarlo: chi lo apre entra al posto tuo.</p>`);
             return esito?.success !== false;
         } catch (e) {
-            logger.warn(`[Esterni temporanei] Email a ${email} non inviata: ${e.message}`);
+            logger.warn(`[Esterni temporanei] Invito per l'emergenza ${emergenza.code} non inviato: ${e.message}`);
             return false;
         }
     }
@@ -142,6 +143,9 @@ export function registraRotteEsterniTemporanei(app, ctx) {
         const qualifica = leggiQualifica(req.body?.qualifica);
         if (qualifica.errore) return res.status(400).json({ message: qualifica.errore });
         if (email && !EMAIL.test(email)) return res.status(400).json({ message: "L'indirizzo email non sembra valido." });
+        if ((req.body?.squadra_id || req.body?.nuova_squadra) && !await puoComporreSquadre(req)) {
+            return res.status(403).json({ message: "Per mettere l'esterno in una squadra serve chi può comporle: crea l'accesso senza squadra." });
+        }
 
         const [primo, ...resto] = nome.split(' ');
         const nomeU = primo.slice(0, 50);

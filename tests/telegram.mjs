@@ -149,6 +149,16 @@ try {
     await attesa(800);
     verifica('togliendo la spunta "anche su Telegram" non parte', daNonMandare.stato === 201 && scritto(5001, /Chiamata dei volontari/).length === 1);
 
+    await pool.query('DELETE FROM disponibilita WHERE user_id = $1', [anna.id]);
+    const nelGruppoPrimaDiBasta = scritto(GRUPPO).length;
+    const basta = await chiama('/api/chiamate/basta', { method: 'POST', token: admin, body: {} });
+    const chiuso = await aspetta(() => finto.di('editMessageText').map(x => x.corpo).filter(c => String(c.chat_id) === String(GRUPPO) && /Siamo abbastanza/.test(c.text)).at(-1));
+    verifica('"Siamo abbastanza" toglie i tasti dal messaggio del gruppo, senza scriverne un altro', basta.stato === 200
+        && chiuso?.reply_markup?.inline_keyboard?.length === 0 && scritto(GRUPPO).length === nelGruppoPrimaDiBasta, chiuso || basta);
+    verifica('e lo dice in privato a chi non aveva risposto, una volta sola', !!(await aspetta(() => scritto(5001, /Siamo abbastanza/).length)) && scritto(5001, /Siamo abbastanza/).length === 1);
+    await manda({ callback_query: { id: 'q4', from: { id: 5001 }, data: `c:${mirata.corpo.chiamata.id}:arrivo`, message: { message_id: 1, chat: { id: 5001, type: 'private' } } } });
+    verifica('un "Arrivo" toccato dopo non vale, e lo spiega', /abbastanza/.test((await aspetta(() => finto.di('answerCallbackQuery').find(c => c.corpo.callback_query_id === 'q4')))?.corpo?.text || ''));
+
     await chiama('/api/notifiche/prova', { method: 'POST', token: anna.token, body: {} });
     verifica('gli avvisi personali arrivano in privato, solo col titolo', /Prova degli avvisi ORION\nApri ORION per i dettagli\./.test((await aspetta(() => scritto(5001, /Prova degli avvisi/).at(-1)))?.corpo?.text || ''));
     await chiama('/api/telegram/mio', { method: 'PUT', token: anna.token, body: { categorie: ['emergenza'] } });

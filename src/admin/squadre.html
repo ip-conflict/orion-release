@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestione Squadre - ORION</title>
+    <title>Squadre - ORION</title>
     <link rel="icon" href="/favicon.ico" type="image/x-icon">
     <link rel="stylesheet" href="/css/theme.css">
     <link rel="stylesheet" href="/css/componenti.css">
@@ -25,19 +25,19 @@
                 <!-- Nascosti di partenza e svelati solo agli amministratori dal
                      codice della pagina. -->
                 <li id="sidebar-settings" style="display: none;"><a href="/admin/dashboard-admin.html"><i class="fas fa-cogs" style="width: 20px;"></i> Impostazioni</a></li>
-                <li id="sidebar-users" style="display: none;"><a href="/admin/admin.html"><i class="fas fa-users" style="width: 20px;"></i> Gestione Utenti</a></li>
-                <li id="sidebar-archive" style="display: none;"><a href="/admin/archive.html"><i class="fas fa-archive" style="width: 20px;"></i> Archivio Emergenze</a></li>
+                <li id="sidebar-users" style="display: none;"><a href="/admin/admin.html"><i class="fas fa-users" style="width: 20px;"></i> Utenti</a></li>
+                <li id="sidebar-archive" style="display: none;"><a href="/admin/archive.html"><i class="fas fa-archive" style="width: 20px;"></i> Archivio emergenze</a></li>
                 <li id="sidebar-sistema" style="display: none;"><a href="/admin/sistema.html"><i class="fas fa-shield-halved" style="width: 20px;"></i> Sistema</a></li>
-                <li><a href="/admin/squadre.html" class="active"><i class="fas fa-truck-pickup" style="width: 20px;"></i> Gestione Squadre</a></li>
+                <li><a href="/admin/squadre.html" class="active"><i class="fas fa-truck-pickup" style="width: 20px;"></i> Squadre</a></li>
             
                 <li id="sidebar-magazzino" style="display: none;"><a href="/magazzino.html"><i class="fas fa-boxes-stacked" style="width: 20px;"></i> Magazzino</a></li>
             </ul>
         </nav>
 
         <main class="admin-content">
-            <header class="content-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+            <header class="content-header testata-con-azioni">
                 <div>
-                    <h1 style="margin: 0; font-size: 2rem;">Gestione Squadre</h1>
+                    <h1>Squadre</h1>
                     <p style="margin: 5px 0 0 0; color: var(--text-muted);">Organizza i team e assegna i volontari</p>
                 </div>
                 <button id="admin-new-team-btn" class="button-style">
@@ -166,17 +166,13 @@
             </form>
         </div>
     </div>
-    <div id="admin-team-detail-panel" style="display: none;">
-        <div class="panel-header">
-            <h3>Dettaglio Squadra: <span id="team-detail-prefix"></span> <small id="team-detail-optional-name" style="font-weight:normal;"></small></h3>
-            <button id="close-team-detail-btn" title="Chiudi Dettagli">&times;</button>
+    <div id="admin-team-detail-panel" class="modal" style="display: none;">
+        <div class="modal-content" style="max-width: 480px;">
+            <span id="close-team-detail-btn" class="close" title="Chiudi">&times;</span>
+            <h2 style="margin-top: 0;"><span id="team-detail-prefix"></span> <small id="team-detail-optional-name" style="font-weight: normal;"></small></h2>
+            <ul id="team-detail-member-list" class="membri-squadra"></ul>
+            <p class="nota-squadra">Le squadre le compone chi apre le emergenze o è nella Sala operativa.</p>
         </div>
-        <div class="panel-content">
-            <h4>Membri</h4>
-            <ul id="team-detail-member-list" style="list-style: none; padding: 0; margin: 0; max-height: 15vh; overflow-y: auto;">
-                <li>Caricamento...</li>
-            </ul>
-            </div>
     </div>
 
     <script src="/vendor/js-cookie/js.cookie.min.js"></script>

@@ -1,6 +1,5 @@
 import { controllaPassword } from './password.js';
 import bcrypt from 'bcrypt';
-import crypto from 'crypto';
 import fs from 'fs';
 import logger from './logger.js';
 import { generateUsername, importUsersFromExcel, leggiCampiAnagrafici } from './anagrafica.js';
@@ -9,11 +8,11 @@ import { COSTO_BCRYPT, authenticateToken, checkAdminOrSegreteriaRole, checkAdmin
 import { richiedePermesso } from './permessi.js';
 import { sistemaBeniInCarico } from './beniInUscita.js';
 import { uploadExcelMulter, uploadPhoto, verifyExcelUpload, verifySingleUploadedImage } from './caricamenti.js';
-import { domainName } from './config.js';
 import { ACTIVE_REPORT_STATUSES_BACKEND, leggiQualifica } from './costanti.js';
 import { pool } from './db.js';
 import { inviaEmailEntro, sendEmailUtility } from './email.js';
 import { adminLimiter, passwordLimiter } from './middleware/rateLimiters.js';
+import { datiInvito, emailInvito, nuovoInvito } from './inviti.js';
 import { confermaPassword } from './passwordDiConferma.js';
 import { qrVolontariAttivi } from './pubbliche.js';
 import { proteggiCaricati } from './cifratura.js';
@@ -287,14 +286,11 @@ export function registraRotteUtenti(app) {
             
             const finalUsername = await generateUsername(cleanNomeTrimmed, cleanCognomeTrimmed, client);
             
-            // Il link si consegna anche a mano, stampato.
-            const resetToken = crypto.randomBytes(32).toString('hex');
-            const tokenHash = await bcrypt.hash(resetToken, 10);
-            const expireDate = new Date(Date.now() + 7 * 24 * 3600000);
+            const invito = await nuovoInvito();
 
             const result = await client.query(
-                'INSERT INTO users (nome, cognome, username, email, role, reset_token, reset_token_expires, ente, qualifica) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id, username, nome, cognome, email, role, ente, qualifica',
-                [cleanNomeTrimmed, cleanCognomeTrimmed, finalUsername, sanitizedEmail, role, tokenHash, expireDate, provenienza.ente, provenienza.qualifica]
+                'INSERT INTO users (nome, cognome, username, email, role, reset_token, reset_token_expires, ente, qualifica, invito_impronta) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id, username, nome, cognome, email, role, ente, qualifica',
+                [cleanNomeTrimmed, cleanCognomeTrimmed, finalUsername, sanitizedEmail, role, invito.tokenHash, invito.scade, provenienza.ente, provenienza.qualifica, invito.codiceImpronta]
             );
             
             await scriviRuoli(client, result.rows[0].id, ruoliRichiesti);
@@ -302,7 +298,7 @@ export function registraRotteUtenti(app) {
             await client.query('COMMIT');
             const newUser = { ...result.rows[0], ruoli: ruoliRichiesti };
             
-            const magicLink = `https://${domainName}/reset-password.html?token=${resetToken}&id=${newUser.id}`;
+            const consegna = datiInvito(invito, newUser.id);
             
             let emailSent = false;
             let emailError = null;
@@ -311,8 +307,8 @@ export function registraRotteUtenti(app) {
             if (sanitizedEmail) {
                 const emailResult = await inviaEmailEntro(ATTESA_EMAIL_MS,
                     sanitizedEmail,
-                    "Benvenuto in ORION - Attiva il tuo account",
-                    `Ciao ${newUser.nome},\n\nIl tuo account ORION è stato creato.\nUsername: ${newUser.username}\n\nClicca sul link sottostante per impostare la tua password e attivare l'account (valido per 7 giorni):\n\n${magicLink}`
+                    "Benvenuto in ORION: il tuo primo accesso",
+                    await emailInvito({ ...newUser, ...consegna })
                 );
                 emailSent = emailResult.success;
                 emailError = emailResult.error;
@@ -321,7 +317,7 @@ export function registraRotteUtenti(app) {
             
             logger.info(`Utente ${newUser.username} (ID: ${newUser.id}) creato. Email inviata: ${emailInCorso ? 'in corso' : emailSent}`);
             
-            res.status(201).json({ ...newUser, magicLink, emailSent, emailError, emailInCorso });
+            res.status(201).json({ ...newUser, ...consegna, emailSent, emailError, emailInCorso });
             registraAudit(req, 'utente.creato', { tipo: 'utente', id: newUser.id, dettagli: { username: newUser.username, ruoli: ruoliRichiesti.join(', ') } });
 
         } catch (error) {
@@ -506,13 +502,11 @@ export function registraRotteUtenti(app) {
 
         try {
             if (await rifiutaSeTemporaneo(userIdToReset, res)) return;
-            const resetToken = crypto.randomBytes(32).toString('hex');
-            const tokenHash = await bcrypt.hash(resetToken, 10);
-            const expireDate = new Date(Date.now() + 7 * 24 * 3600000);
+            const invito = await nuovoInvito();
 
             const result = await pool.query(
-                'UPDATE users SET password = NULL, reset_token = $1, reset_token_expires = $2 WHERE id = $3 RETURNING id, username, email', 
-                [tokenHash, expireDate, userIdToReset]
+                'UPDATE users SET password = NULL, reset_token = $1, reset_token_expires = $2, invito_impronta = $4 WHERE id = $3 RETURNING id, username, nome, email', 
+                [invito.tokenHash, invito.scade, userIdToReset, invito.codiceImpronta]
             );
 
             if (result.rowCount === 0) {
@@ -522,7 +516,7 @@ export function registraRotteUtenti(app) {
             await chiudiSessioni(userIdToReset);
 
             const resetUser = result.rows[0];
-            const magicLink = `https://${domainName}/reset-password.html?token=${resetToken}&id=${resetUser.id}`;
+            const consegna = datiInvito(invito, resetUser.id);
             
             let emailSent = false;
             let emailError = null;
@@ -531,8 +525,8 @@ export function registraRotteUtenti(app) {
             if (resetUser.email) {
                 const emailResult = await inviaEmailEntro(ATTESA_EMAIL_MS,
                     resetUser.email,
-                    "ORION - Ripristino Password",
-                    `Ciao ${resetUser.username},\n\nUn amministratore ha resettato la tua password.\nClicca sul link sottostante per impostarne una nuova (valido per 7 giorni):\n\n${magicLink}`
+                    "ORION: scegli la nuova password",
+                    await emailInvito({ ...resetUser, ...consegna }, { azzerata: true })
                 );
                 emailSent = emailResult.success;
                 emailError = emailResult.error;
@@ -542,7 +536,7 @@ export function registraRotteUtenti(app) {
             registraAudit(req, 'utente.password_resettata', { tipo: 'utente', id: userIdToReset, dettagli: { username: resetUser.username } });
             res.status(200).json({ 
                 message: `Magic Link generato con successo.`,
-                magicLink: magicLink,
+                ...consegna,
                 emailSent: emailSent,
                 emailError: emailError,
                 emailInCorso
@@ -580,8 +574,8 @@ export function registraRotteUtenti(app) {
                     if (!account.email) continue;
                     const emailResult = await sendEmailUtility(
                         account.email,
-                        "Benvenuto in ORION - Attiva il tuo account",
-                        `Ciao,\n\nIl tuo account ORION è stato creato.\nUsername: ${account.username}\n\nClicca sul link sottostante per impostare la tua password e attivare l'account (valido per 7 giorni):\n\n${account.magicLink}`
+                        "Benvenuto in ORION: il tuo primo accesso",
+                        await emailInvito(account)
                     );
                     if (emailResult.success) { emailsSent++; account.email_inviata = true; }
                 }

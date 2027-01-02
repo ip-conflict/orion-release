@@ -23,6 +23,7 @@ import { cifraturaPronta, inviaFile, leggiFile, proteggiCaricati } from './cifra
 import { sigillaChiusura } from './integrita.js';
 import { copiaCopione, copioniDisponibili } from './copione.js';
 import { allegaBollettinoInVigore } from './allerta.js';
+import { annotaCorsiAllApertura } from './corsiAcqua.js';
 import { RADICE_DATI } from './percorsi.js';
 
 const allApertura = new Set();
@@ -195,7 +196,10 @@ export async function apriEmergenza(req, { codice, nome = null, azzeraSquadre = 
     });
     annunciaStatoEmergenza();
     avvisaClienti('reload_squadre');
-    if (!simulazione) allegaBollettinoInVigore();
+    if (!simulazione) {
+        allegaBollettinoInVigore();
+        annotaCorsiAllApertura();
+    }
     return {
         emergency: activeEmergency,
         squadre_sciolte: squadreSciolte,

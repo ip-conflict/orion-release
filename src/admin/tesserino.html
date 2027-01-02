@@ -48,6 +48,14 @@
         .tz-elenco .tz-voce { display: flex; align-items: center; gap: 6px; }
         .tz-elenco .nascosto button { color: var(--text-muted); text-decoration: line-through; }
         .tz-pulsanti { display: flex; flex-direction: column; gap: 8px; }
+        #tz-modelli-riquadro { margin-bottom: 22px; }
+        .tz-modelli { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+        @media (max-width: 800px) { .tz-modelli { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .tz-modelli button { display: flex; flex-direction: column; gap: 8px; border: 2px solid var(--border-color); border-radius: 10px; background: var(--bg-color); color: var(--text-color); padding: 10px; font: inherit; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+        .tz-modelli button:hover { border-color: #2563eb; }
+        .tz-modelli button[aria-pressed="true"] { border-color: #2563eb; background: rgba(37, 99, 235, 0.12); }
+        .tz-modelli svg { width: 100%; height: auto; display: block; border-radius: 3.7% / 5.9%; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+        .tz-modelli span { margin-top: auto; }
         .tz-vuoto { color: var(--text-muted); font-size: 0.88rem; margin: 0; }
         .tz-modificato { color: var(--warning-text, #b45309); font-weight: 600; }
         [hidden] { display: none !important; }
@@ -64,11 +72,23 @@
         </nav>
 
         <main class="admin-content">
-            <header class="content-header" style="margin-bottom: 14px;">
-                <h1 style="margin: 0; font-size: 2rem;">Aspetto del tesserino</h1>
+            <header class="content-header">
+                <h1>Aspetto del tesserino</h1>
                 <p style="margin: 5px 0 0 0; color: var(--text-muted);"><a href="/admin/dashboard-admin.html">Impostazioni</a> › Tesserino di riconoscimento</p>
             </header>
             <p class="tz-nota">Trascina gli elementi per spostarli e i quadratini agli angoli per cambiarne la misura; le misure precise si scrivono a destra, in millimetri. Il QR e il codice a barre non scendono sotto la misura che serve per leggerli, e stanno sempre su bianco. Finché non sposti niente gli elementi si dispongono da soli e si adattano a ogni volontario: senza QR o senza codice fiscale lo spazio si ridistribuisce. Spostandone uno restano dove li metti. I colori si cambiano senza perdere la disposizione automatica. Il retro è facoltativo: QR, codice fiscale, scritta centrale, loghi e bandiere si possono spostare lì, e solo allora il tesserino si stampa su due facciate.</p>
+
+            <section class="tz-riquadro" id="tz-modelli-riquadro" aria-labelledby="tz-modelli-titolo">
+                <div class="tz-strumenti">
+                    <h2 id="tz-modelli-titolo" style="margin: 0;">Modelli pronti</h2>
+                    <div class="tz-facce" role="group" aria-label="Facciate dei modelli">
+                        <button type="button" id="tz-modelli-fronte" aria-pressed="true">Solo fronte</button>
+                        <button type="button" id="tz-modelli-retro" aria-pressed="false">Fronte e retro</button>
+                    </div>
+                    <span class="tz-vuoto">Scegline uno e poi, se vuoi, cambialo qui sotto. Vale solo dopo "Salva".</span>
+                </div>
+                <div class="tz-modelli" id="tz-modelli"></div>
+            </section>
 
             <div class="tz-griglia">
                 <section>
@@ -140,6 +160,7 @@
     <script src="/vendor/pdfmake/vfs_fonts.js"></script>
     <script src="/js/codice-barre.js"></script>
     <script src="/js/tesserino.js"></script>
+    <script src="/js/modelli-tesserino.js"></script>
     <script src="/js/admin-tesserino.js" defer></script>
 </body>
 </html>

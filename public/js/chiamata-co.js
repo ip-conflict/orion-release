@@ -25,7 +25,7 @@
     .chp-riga .chp-det { color: var(--text-muted); font-size: 0.8rem; width: 100%; }
     .chp-riga a.chp-tel { font-weight: 700; color: var(--danger-text); text-decoration: none; }
     .chp-riga button, .chp-azioni button, .chp-chiamate button { font: inherit; font-size: 0.8rem; font-weight: 600; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-color); cursor: pointer; }
-    .chp-riga button.primario, .chp-azioni button.primario, .chp-invia { background: var(--button-bg); color: var(--button-text); border-color: transparent; }
+    .chp-riga button.primario, .chp-azioni button.primario { background: var(--button-bg); color: var(--button-text); border-color: transparent; }
     .chp-vuoto { color: var(--text-muted); font-style: italic; font-size: 0.85rem; padding: 4px 0; }
     .chp-chiamate { font-size: 0.82rem; }
     .chp-chiamate li { margin-bottom: 4px; }
@@ -47,7 +47,7 @@
     .chp-riassunto strong { font-size: 1.05rem; }
     .chp-piede { display: flex; gap: 8px; justify-content: flex-end; }
     .chp-piede button { font: inherit; font-weight: 700; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-color); color: var(--text-color); cursor: pointer; }
-    .chp-piede .chp-invia { border-color: transparent; }
+    .chp-piede .chp-invia { background: var(--button-bg); color: var(--button-text); border-color: transparent; }
     .chp-invia:disabled { opacity: .5; cursor: not-allowed; }
     .chp-velo [hidden] { display: none !important; }
     /* La fascia di chi è stato chiamato */
@@ -188,6 +188,7 @@
 
         const azioni = el('div', 'chp-azioni');
         if (quadro.puo_chiamare) azioni.appendChild(bottone('📣 Chiama volontari', 'primario', apriModulo));
+        if (quadro.puo_chiamare && quadro.chiamate.some(ch => !ch.chiusa_il)) azioni.appendChild(bottone('Siamo abbastanza', '', chiediBasta));
         azioni.appendChild(bottone('+ È arrivato qualcuno senza chiamata', '', apriArrivo));
         finestra.appendChild(azioni);
 
@@ -195,18 +196,19 @@
         const persone = quadro.persone;
         const daChiamare = persone.filter(p => p.da_chiamare);
         const inSede = persone.filter(p => p.stato === 'arrivato' && !p.squadra);
-        const inSquadra = persone.filter(p => p.stato === 'arrivato' && p.squadra);
+        const inSquadra = persone.filter(p => p.squadra && ['arrivato', 'senza_risposta'].includes(p.stato));
         const inArrivo = persone.filter(p => p.stato === 'in_arrivo');
-        const attesa = persone.filter(p => p.stato === 'senza_risposta' && !p.da_chiamare);
+        const attesa = persone.filter(p => p.stato === 'senza_risposta' && !p.da_chiamare && !p.squadra && !p.non_serve);
+        const nonServe = persone.filter(p => p.non_serve && !p.squadra);
         const no = persone.filter(p => p.stato === 'non_disponibile');
         const congedati = persone.filter(p => p.stato === 'congedato');
 
         sezione(corpo, 'Da chiamare a voce', daChiamare, p => riga(p, [
             bottone('Arriva', 'primario', () => cambia(p.id, 'in_arrivo')),
             bottone('Non viene', '', () => cambia(p.id, 'non_disponibile'))
-        ], p.avvisato_app || p.avvisato_email
-            ? `Chiamato alle ${ora(p.chiamato_il)}, nessuna risposta.`
-            : 'Non ha né l\'app con gli avvisi né l\'email: la chiamata non gli è arrivata.'),
+        ], p.avvisato_app || p.avvisato_email || p.ricevuta_il
+            ? `Chiamato alle ${ora(p.chiamato_il)}, nessuna risposta. ${ricezione(p)}`.trim()
+            : 'Non si raggiunge: non ha l\'app con gli avvisi, o il telefono non si collega da una settimana, e non è partita un\'email.'),
         { classe: 'voce', spiega: 'Telefona: non hanno risposto in tempo, o non si raggiungono dall\'app né per email.' });
 
         sezione(corpo, 'In sede, senza squadra', inSede, p => riga(p, [
@@ -222,13 +224,17 @@
 
         sezione(corpo, 'In attesa di risposta', attesa, p => riga(p, [
             bottone('È arrivato', '', () => cambia(p.id, 'arrivato'))
-        ], `Chiamato alle ${ora(p.chiamato_il)}.`));
+        ], `Chiamato alle ${ora(p.chiamato_il)}. ${ricezione(p)}`.trim()));
 
-        sezione(corpo, 'In squadra', inSquadra, p => riga(p, [], `Squadra ${p.squadra}, arrivato alle ${ora(p.arrivato_il)}.`));
+        sezione(corpo, 'In squadra', inSquadra, p => riga(p, [], `Squadra ${p.squadra}${p.arrivato_il ? `, arrivato alle ${ora(p.arrivato_il)}` : ''}.`));
 
         sezione(corpo, 'Non vengono', no, p => riga(p, [
             bottone('Arriva lo stesso', '', () => cambia(p.id, 'in_arrivo'))
         ], p.nota || ''));
+
+        sezione(corpo, 'Non servono più', nonServe, p => riga(p, [
+            bottone('È arrivato', '', () => cambia(p.id, 'arrivato'))
+        ]), { spiega: 'Non avevano risposto quando avete detto che siete abbastanza.' });
 
         if (congedati.length) {
             const det = el('details', 'chp-dettagli');
@@ -242,8 +248,8 @@
             const ul = el('ul', 'chp-chiamate');
             const nomiCriteri = { tutti: 'Tutti', reperibili: 'Reperibili', corso: 'Per corso', scelti: 'Scelti a mano' };
             for (const ch of [...quadro.chiamate].reverse()) {
-                const li = el('li', '', `${ora(ch.creata_il)} · ${nomiCriteri[ch.criterio]} · ${ch.chiamati} chiamati · da ${ch.creata_da_nome || '—'}${ch.messaggio ? ` · "${ch.messaggio}"` : ''} `);
-                if (quadro.puo_chiamare) li.appendChild(bottone('Richiama chi non ha risposto', '', async () => {
+                const li = el('li', '', `${ora(ch.creata_il)} · ${nomiCriteri[ch.criterio]} · ${ch.chiamati} chiamati · da ${ch.creata_da_nome || '—'}${ch.messaggio ? ` · "${ch.messaggio}"` : ''}${ch.richiamo_automatico_il ? ` · richiamo automatico alle ${ora(ch.richiamo_automatico_il)}` : ''}${ch.chiusa_il ? ` · chiusa alle ${ora(ch.chiusa_il)} da ${ch.chiusa_da_nome || '—'}` : ''} `);
+                if (quadro.puo_chiamare && !ch.chiusa_il) li.appendChild(bottone('Richiama chi non ha risposto', '', async () => {
                     try {
                         const r = await fetchApi(`/api/chiamate/${ch.id}/richiama`, { method: 'POST', body: '{}' });
                         notifica(r.richiamati === 1 ? 'Richiamata una persona.' : `Richiamate ${r.richiamati} persone.`, 'successo');
@@ -259,6 +265,43 @@
                 : 'Nessuna chiamata ancora. Chiamare spetta a chi coordina.'));
         }
         finestra.appendChild(corpo);
+        velo.replaceChildren(finestra);
+    }
+
+    function ricezione(p) {
+        if (p.ricevuta_il) return `Ricevuta alle ${ora(p.ricevuta_il)}.`;
+        return p.avvisato_app ? 'Il telefono non l\'ha ancora ricevuta.' : '';
+    }
+
+    function chiediBasta() {
+        const attesi = quadro.persone.filter(p => p.stato === 'senza_risposta' && !p.squadra && !p.non_serve).length;
+        velo.dataset.modulo = 'basta';
+        const finestra = el('div', 'chp-finestra');
+        const testa = el('div', 'chp-testa');
+        testa.append(el('h2', '', 'Siamo abbastanza?'), bottone('×', 'chp-chiudi', () => disegnaPannello()));
+        const modulo = el('div', 'chp-modulo');
+        modulo.append(
+            el('div', 'chp-riassunto', attesi === 1 ? 'La persona che non ha ancora risposto riceve l\'avviso di non partire.'
+                : attesi ? `Le ${attesi} persone che non hanno ancora risposto ricevono l'avviso di non partire.`
+                    : 'Hanno già risposto tutti: la chiamata si chiude senza avvisare nessuno.'),
+            el('p', 'chp-spiega', 'Chi ha detto che arriva non riceve niente e resta in arrivo: se non serve, telefonagli. Per chiamare ancora si fa una chiamata nuova.')
+        );
+        const piede = el('div', 'chp-piede');
+        const invia = bottone('Siamo abbastanza', 'chp-invia', async () => {
+            invia.disabled = true;
+            try {
+                const r = await fetchApi('/api/chiamate/basta', { method: 'POST', body: corpoCtx() });
+                notifica(r.avvisati === 1 ? 'Chiamata chiusa: avvisata una persona.' : `Chiamata chiusa: avvisate ${r.avvisati} persone.`, 'successo');
+                delete velo.dataset.modulo;
+                await caricaQuadro();
+            } catch (e) {
+                notifica(e.message, 'errore');
+                invia.disabled = false;
+            }
+        });
+        piede.append(bottone('Annulla', '', () => disegnaPannello()), invia);
+        modulo.appendChild(piede);
+        finestra.append(testa, modulo);
         velo.replaceChildren(finestra);
     }
 
@@ -374,6 +417,10 @@
         selAttesa.style.width = 'auto';
         attesaRiga.append('Chi non risponde entro ', selAttesa, ' va chiamato a voce.');
         modulo.appendChild(attesaRiga);
+        const cRichiamo = el('input'); cRichiamo.type = 'checkbox'; cRichiamo.checked = true;
+        const lRichiamo = el('label');
+        lRichiamo.append(cRichiamo, ' Richiama da solo una volta, a metà dell\'attesa, chi non ha risposto');
+        modulo.appendChild(lRichiamo);
 
         const riassunto = el('div', 'chp-riassunto');
         modulo.appendChild(riassunto);
@@ -413,8 +460,9 @@
                 fuori.assenti && `${fuori.assenti} assenti oggi`
             ].filter(Boolean);
             if (resto.length) riassunto.appendChild(el('div', '', `Restano fuori: ${resto.join(', ')}.`));
-            if (irraggiungibili) riassunto.appendChild(el('div', '', `${irraggiungibili} non hanno l'app con gli avvisi${cEmail.checked ? ' né l\'email' : ''}: compariranno fra quelli da chiamare a voce.`));
+            if (irraggiungibili) riassunto.appendChild(el('div', '', `${irraggiungibili} non si raggiungono (senza app con gli avvisi, o telefono fermo da una settimana${cEmail.checked ? ', e senza email' : ''}): compariranno fra quelli da chiamare a voce.`));
             if (!cApp.checked && !cEmail.checked) riassunto.appendChild(el('div', '', 'Scegli almeno un modo di avviso.'));
+            lRichiamo.hidden = !cApp.checked;
             invia.disabled = !partono.length || (!cApp.checked && !cEmail.checked);
             invia.textContent = partono.length ? `Chiama (${partono.length})` : 'Chiama';
         }
@@ -448,7 +496,7 @@
                         criterio: k, corso_id: k === 'corso' ? Number(selCorso.value) : undefined,
                         persone: k === 'scelti' ? [...scelti] : undefined,
                         messaggio: testo.value, avviso_app: cApp.checked, avviso_email: cEmail.checked,
-                        minuti_attesa: Number(selAttesa.value), telegram: valoreSpuntaTelegram(lTelegram)
+                        minuti_attesa: Number(selAttesa.value), richiamo_automatico: cRichiamo.checked, telegram: valoreSpuntaTelegram(lTelegram)
                     })
                 });
                 notifica(r.chiamati === 1 ? 'Chiamata partita: 1 persona.' : `Chiamata partita: ${r.chiamati} persone.`, 'successo');
@@ -500,7 +548,7 @@
     document.head.appendChild(stile);
     document.getElementById('chiamata-btn')?.addEventListener('click', apriPannello);
     document.addEventListener('ws:reload_disponibili', () => caricaQuadro());
-    document.addEventListener('ws:notifica', (e) => { if (e.detail?.notifica?.tipo === 'chiamata') controllaMie(); });
+    document.addEventListener('ws:notifica', (e) => { if (/^chiamata/.test(e.detail?.notifica?.tipo || '')) controllaMie(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && velo) chiudiPannello(); });
 
     window.Chiamata = {

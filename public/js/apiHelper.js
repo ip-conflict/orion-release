@@ -294,6 +294,11 @@ function haPermesso(...codici) {
     return codici.some(c => miei.includes(c));
 }
 
+// Dipende anche dall'essere nella Sala operativa: lo calcola il server, decidono comunque le rotte.
+function puoComporreSquadre() {
+    try { return localStorage.getItem('componeSquadre') === 'true'; } catch (e) { return false; }
+}
+
 // Gli stessi nomi di NOMI_RUOLI in src/permessi.js: un ruolo si scrive in un modo solo in tutte le pagine.
 const NOMI_DEI_RUOLI = {
     admin: 'Amministratore', coordinatore: 'Coordinatore', segreteria: 'Segreteria',
@@ -312,6 +317,7 @@ function salvaRuoliEPermessi(dati) {
         if (dati?.role) localStorage.setItem('userRole', dati.role);
         if (Array.isArray(dati?.ruoli) && dati.ruoli.length) localStorage.setItem('userRuoli', JSON.stringify(dati.ruoli));
         if (Array.isArray(dati?.permessi)) localStorage.setItem('userPermessi', JSON.stringify(dati.permessi));
+        if (typeof dati?.compone_squadre === 'boolean') localStorage.setItem('componeSquadre', String(dati.compone_squadre));
     } catch (e) { /* senza memoria si rilegge a ogni pagina */ }
 }
 

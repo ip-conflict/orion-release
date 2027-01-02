@@ -4,6 +4,7 @@ import { creaRicerca, calcolaPercorso, cercaIndirizzi, distanzaMetri, distanzaLe
 import { percorsoConLeChiusure } from '/js/percorso-sala.js';
 import { montaElementiMappa, creaControlloLivelli, aggiungiCartografia } from '/js/mappa-elementi.js';
 import { aggiungiRadar } from '/js/radar-meteo.js';
+import { aggiungiCorsiAcqua } from '/js/corsi-acqua.js';
 
 let elementiMappa = null;
 // Finché non sono arrivate restano null: un percorso calcolato senza non può dire di evitarle.
@@ -588,6 +589,7 @@ function initMap() {
     const controlloLivelli = creaControlloLivelli(baseMaps, overlayMaps, { position: 'bottomleft' }).addTo(map);
     aggiungiCartografia(map, controlloLivelli, [osmLayer, satelliteLayer]);
     aggiungiRadar(map, controlloLivelli);
+    aggiungiCorsiAcqua(map, controlloLivelli, { mostraAvviso });
     livelloPercorso = L.layerGroup().addTo(map);
     elementiMappa = montaElementiMappa(map, controlloLivelli, {
         calcolaPercorso,
@@ -730,6 +732,9 @@ function htmlSquadreAssegnate(assegnate) {
         return `<span class="squadra-assegnata">${cartellino}${sceltaStatoSquadra(t)}${contatto}</span>`;
     }).join(' ');
 }
+
+const PULSANTE_PUNTO = { scegli: '<i class="fas fa-map-marker-alt"></i> Mappa', annulla: '<i class="fas fa-times" style="color: var(--danger-text);"></i> Annulla' };
+const luogoDi = (report, senza) => report.location_address || (report.latitude != null && report.longitude != null ? 'Punto sulla mappa' : senza);
 
 const STATI_SQUADRA = [['assegnata', 'Assegnata'], ['partita', 'Partita'], ['sul_posto', 'Sul posto'], ['conclusa', 'Intervento concluso'], ['rientrata', 'Rientrata']];
 const ETICHETTE_STATO_SQUADRA = Object.fromEntries(STATI_SQUADRA);
@@ -1134,7 +1139,6 @@ function updateEmergencyStatusUI(emergencyData) {
             }
             toggleDocsPanelBtn.classList.remove('is-active');
             toggleDocsPanelBtn.style.display = 'none';
-            toggleDocsPanelBtn.innerHTML = '<i class="fas fa-folder"></i>';
         }
     }
     loadEmergencyDocuments(activeEmergency ? activeEmergency.id : null);
@@ -1145,7 +1149,6 @@ function updateEmergencyStatusUI(emergencyData) {
 
     showOnlyClosedReports = false;
     if (toggleClosedBtn) {
-        toggleClosedBtn.textContent = 'Mostra chiuse';
         toggleClosedBtn.disabled = !activeEmergency;
     }
     toggleReportActions(!!activeEmergency); 
@@ -1712,8 +1715,6 @@ async function showReportDetails(reportId) {
                 <h2 style="margin: 0; font-size: 1.15rem; line-height: 1.2; color: var(--text-color); font-weight: 700;">
                     ${escapeHTML(report.title || 'N/D')}
                 </h2>
-                <div id="action-bar-icons" style="display: flex; gap: 6px; flex-shrink: 0;">
-                    </div>
             </div>
 
             <div style="display: flex; align-items: center; gap: 8px; font-size: 0.75rem; flex-wrap: wrap; margin-bottom: 12px;">
@@ -1728,11 +1729,20 @@ async function showReportDetails(reportId) {
 
             ${hazardHTML}
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px 15px; font-size: 0.8rem; background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px; margin-bottom: 10px;">
+            <div class="descrizione-segnalazione">
+                <!-- L'unico campo in cui vogliamo del markup: gli a capo. La lista
+                     degli attributi e' VUOTA di proposito: con la sola lista dei tag,
+                     un <br style="position:fixed;inset:0"> resta un <br> valido e
+                     copre lo schermo della sala operativa. -->
+                ${DOMPurify.sanitize(report.description || '<em style="color:var(--text-muted);">Nessuna descrizione.</em>', { ALLOWED_TAGS: ['br'], ALLOWED_ATTR: [], ALLOW_DATA_ATTR: false })}
+            </div>
+            <div id="action-bar-icons" class="azioni-segnalazione"></div>
+
+            <div class="dati-segnalazione">
                 <div style="display: flex; gap: 8px; align-items: flex-start;">
                     <i class="fas fa-map-marker-alt" style="color: var(--info-text); margin-top: 2px; width: 14px; text-align: center;"></i>
                     <div style="flex: 1; min-width: 0;">
-                        <div id="dyn-address" style="font-weight: 600; line-height: 1.2;">${escapeHTML(report.location_address || 'Indirizzo N/D')}</div>
+                        <div id="dyn-address" style="font-weight: 600; line-height: 1.2;">${escapeHTML(luogoDi(report, 'Indirizzo N/D'))}</div>
                         <div id="dyn-coords" style="color: var(--text-muted); font-size: 0.7rem; margin-top: 2px;">${coordsText}</div>
                     </div>
                 </div>
@@ -1743,7 +1753,7 @@ async function showReportDetails(reportId) {
                         <div style="font-weight: 600; color: var(--success-text); margin-top: 2px;"><i class="fas fa-phone-alt" style="font-size: 0.7rem;"></i> ${escapeHTML(report.reporter_contact || 'N/D')}</div>
                     </div>
                 </div>
-                <div style="display: flex; gap: 12px; align-items: center; grid-column: 1 / -1; border-top: 1px solid var(--border-light-color); padding-top: 12px;">
+                <div style="display: flex; gap: 12px; align-items: center; grid-column: 1 / -1; border-top: 1px solid var(--border-light-color); padding-top: 8px;">
                     <i class="fas fa-truck-pickup" style="color: #8b5cf6; width: 14px; text-align: center; font-size: 1.1rem;"></i>
                     <div style="flex: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                         <span style="font-weight: 700; color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px;">Squadre Assegnate:</span>
@@ -1754,13 +1764,6 @@ async function showReportDetails(reportId) {
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px;">
-                <div style="background: var(--bg-color); padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.8rem; max-height: 70px; overflow-y: auto; line-height: 1.4;">
-                    <!-- L'unico campo in cui vogliamo del markup: gli a capo. La lista
-                         degli attributi e' VUOTA di proposito: con la sola lista dei tag,
-                         un <br style="position:fixed;inset:0"> resta un <br> valido e
-                         copre lo schermo della sala operativa. -->
-                    ${DOMPurify.sanitize(report.description || '<em style="color:var(--text-muted);">Nessuna descrizione.</em>', { ALLOWED_TAGS: ['br'], ALLOWED_ATTR: [], ALLOW_DATA_ATTR: false })}
-                </div>
                 <div id="dynamic-image-gallery" style="display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px;"></div>
             </div>
         `;
@@ -1842,15 +1845,12 @@ async function showReportDetails(reportId) {
             });
         }
 
-        const btnStyle = "width: 26px; height: 26px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-size: 0.85rem;";
-        
         if (reportIsModifiableByCurrentUser) {
             const updateCoordsBtn = document.createElement('button');
             updateCoordsBtn.id = 'details-panel-update-coords-btn';
             updateCoordsBtn.className = 'button-style button-secondary';
-            updateCoordsBtn.style.cssText = btnStyle;
-            updateCoordsBtn.title = 'Mappa';
-            updateCoordsBtn.innerHTML = isUpdatingCoordsFromPanel && reportIdForCoordUpdate === report.id ? '<i class="fas fa-times" style="color: var(--danger-text);"></i>' : '<i class="fas fa-map-marker-alt"></i>';
+            updateCoordsBtn.title = 'Scegli il punto sulla mappa';
+            updateCoordsBtn.innerHTML = isUpdatingCoordsFromPanel && reportIdForCoordUpdate === report.id ? PULSANTE_PUNTO.annulla : PULSANTE_PUNTO.scegli;
             updateCoordsBtn.addEventListener('click', () => {
                 if (isUpdatingCoordsFromPanel && reportIdForCoordUpdate === report.id) cancelCoordinateUpdateFromPanel();
                 else initiateCoordinateUpdateFromPanel(report.id);
@@ -1862,18 +1862,14 @@ async function showReportDetails(reportId) {
             const editBtn = document.createElement('button');
             editBtn.id = 'bottom-panel-edit-btn';
             editBtn.className = 'button-style button-secondary';
-            editBtn.style.cssText = btnStyle;
-            editBtn.title = 'Modifica';
-            editBtn.innerHTML = '<i class="fas fa-pencil-alt"></i>';
+            editBtn.innerHTML = '<i class="fas fa-pencil-alt"></i> Modifica';
             editBtn.addEventListener('click', () => openEditModal(report.id));
             actionBarIcons.appendChild(editBtn);
 
             const addImgBtn = document.createElement('button');
             addImgBtn.id = 'details-panel-add-images-btn';
             addImgBtn.className = 'button-style button-secondary';
-            addImgBtn.style.cssText = btnStyle;
-            addImgBtn.title = 'Foto';
-            addImgBtn.innerHTML = '<i class="fas fa-camera"></i>';
+            addImgBtn.innerHTML = '<i class="fas fa-camera"></i> Foto';
             addImgBtn.onclick = () => { if (reportImageUploadInput) reportImageUploadInput.click(); };
             actionBarIcons.appendChild(addImgBtn);
         }
@@ -1882,9 +1878,7 @@ async function showReportDetails(reportId) {
         printLink.href = `/print-report.html?id=${reportId}`;
         printLink.target = '_blank';
         printLink.className = 'button-style button-secondary';
-        printLink.style.cssText = btnStyle;
-        printLink.title = 'Stampa';
-        printLink.innerHTML = '<i class="fas fa-print"></i>';
+        printLink.innerHTML = '<i class="fas fa-print"></i> Stampa';
         actionBarIcons.appendChild(printLink);
 
         bottomPanelUpdatesList.innerHTML = '';
@@ -1962,7 +1956,7 @@ function initiateCoordinateUpdateFromPanel(reportId) {
 
     const coordButton = document.getElementById('details-panel-update-coords-btn');
     if (coordButton) {
-        coordButton.innerHTML = '<i class="fas fa-times" style="color: var(--danger-text);"></i>'; 
+        coordButton.innerHTML = PULSANTE_PUNTO.annulla;
         coordButton.title = 'Annulla Selezione Coordinate';
     }
 
@@ -2020,8 +2014,8 @@ function cancelCoordinateUpdateFromPanel() {
     
     const coordButton = document.getElementById('details-panel-update-coords-btn');
     if (coordButton) { 
-        coordButton.innerHTML = '<i class="fas fa-map-marker-alt"></i>';
-        coordButton.title = 'Modifica Coordinate Mappa';
+        coordButton.innerHTML = PULSANTE_PUNTO.scegli;
+        coordButton.title = 'Scegli il punto sulla mappa';
     }
     
     reportIdForCoordUpdate = null; 
@@ -2113,6 +2107,7 @@ async function handleSaveStatus(report, newStatus, feedbackElement, buttonElemen
 
         console.log(`Stato report ${reportId} aggiornato a ${newStatus} nel backend.`);
         feedbackElement.textContent = 'Stato salvato!';
+        if (isClosingReport && ACTIVE_REPORT_STATUSES.includes(originalStatus)) offriAnnullaChiusura(updatedReportData, originalStatus);
         feedbackElement.style.color = 'green';
 
         if (reportMarkerReferences[reportId]) {
@@ -2181,8 +2176,28 @@ function openCreateModal() {
     mapSelectionFeedback.textContent = '';
     deactivateMapSelectionMode();
     createReportModal.style.display = 'flex';
+    document.getElementById('create-title').focus();
     console.log("Modale creazione aperto.");
 }
+
+// Esc chiude la finestra solo se non c'è niente da perdere.
+[createReportForm, editReportForm, uploadDocForm, openEmergencyForm].forEach(modulo => {
+    modulo?.addEventListener('input', () => { modulo.dataset.toccato = 'si'; });
+    modulo?.addEventListener('reset', () => { delete modulo.dataset.toccato; });
+});
+const inVista = (finestra) => !!finestra && finestra.style.display !== 'none';
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    const toccato = (modulo) => modulo?.dataset.toccato === 'si';
+    if (inVista(teamMembersModal)) closeTeamMembersModal();
+    else if (inVista(assignTeamModal)) closeAssignTeamModal();
+    else if (inVista(createReportModal)) {
+        const altro = document.querySelector('#create-tipo [aria-checked="true"]')?.dataset.tipo !== 'altro' || createLatitudeInput.value;
+        if (!toccato(createReportForm) && !altro) closeCreateModal();
+    } else if (inVista(editReportModal)) { if (!toccato(editReportForm)) closeEditModal(); }
+    else if (inVista(uploadDocModal)) { if (!toccato(uploadDocForm)) closeUploadDocModal(); }
+    else if (inVista(openEmergencyModalElement)) { if (!toccato(openEmergencyForm)) closeEmergencyModal(); }
+});
 
 function closeCreateModal() {
     if (!createReportModal) return;
@@ -2385,6 +2400,7 @@ function onMapClickSelectCoordEdit(e) {
         tempSelectionMarker = L.marker(e.latlng, { icon: defaultReportIcon }).addTo(map);
     }
 
+    editReportForm.dataset.toccato = 'si';
     editReportModal.style.display = 'flex';
     deactivateMapSelectionModeEdit();
     console.log("Coordinate selezionate su mappa (Edit), modale ri-mostrato.");
@@ -2454,6 +2470,7 @@ async function handleEditReportSubmit(event) {
         console.log('Report aggiornato:', savedReport);
         closeEditModal();
         if (restaInCoda(savedReport, 'La modifica')) return;
+        if (savedReport.status === 'Closed' && ACTIVE_REPORT_STATUSES.includes(updatedData.stato_atteso)) offriAnnullaChiusura(savedReport, updatedData.stato_atteso);
         if (currentlyDisplayedReportId === parseInt(reportId, 10)) {
             showReportDetails(parseInt(reportId, 10));
         }
@@ -2609,6 +2626,7 @@ async function updateTeamStatusPanel() {
             }
 
             let statusText = '';
+            let breve = 'libera';
             let statusClass = 'team-available';
             const targetInfo = team.active_target_info;
             const prefix = team.nome_radio || 'N/D';
@@ -2617,6 +2635,7 @@ async function updateTeamStatusPanel() {
             if (team.coc) {
                 statusClass = 'team-coc';
                 statusText = `(${team.membri?.length || 0} in sala)`;
+                breve = `(${team.membri?.length || 0})`;
                 isStale = false;
             } else if (!targetInfo) {
                 statusText = '(Libera)';
@@ -2628,13 +2647,15 @@ async function updateTeamStatusPanel() {
                 const statoSquadra = ETICHETTE_STATO_SQUADRA[targetInfo.stato] || 'Assegnata';
                 if (progressiveNumber !== null && progressiveNumber !== undefined) {
                     statusText = `(${statoSquadra} &rarr; #${progressiveNumber})`;
+                    breve = `${!targetInfo.stato || targetInfo.stato === 'assegnata' ? '&rarr;' : statoSquadra.toLowerCase()} #${progressiveNumber}`;
                 } else {
                     statusText = `(Assegnata &rarr; ID: ${targetInfo.report_id})`;
+                    breve = '&rarr; assegnata';
                     console.warn(`[updateTeamStatusPanel] Num. progressivo per report ${targetInfo.report_id} non trovato in active_target_info. Mostro ID.`);
                 }
             }
 
-            const newInnerHTML = `${window.Qualifiche?.bollino(team.qualifica) || ''}<strong>${escapeHTML(prefix)}</strong>${escapeHTML(optionalName)} <span class="team-current-status">${statusText}</span>`;
+            const newInnerHTML = `${window.Qualifiche?.bollino(team.qualifica) || ''}<strong>${escapeHTML(team.coc ? 'Sala' : prefix)}</strong> <span class="team-current-status">${breve}</span>`;
             const capo = team.caposquadra ? `\nCaposquadra: ${nomePersona(team.caposquadra)}${team.caposquadra.telefono ? ' · ' + team.caposquadra.telefono : ''}` : '';
             const newTitle = `Squadra: ${prefix}${optionalName}\nID: ${team.id}\nStato: ${statusText.replace('&rarr;', '→')}\nMembri: ${team.membri?.length || 0}${capo}`;
             const newClassName = `team-status-item ${statusClass}${team.qualifica ? ' squadra-esterna' : ''}${isStale ? ' team-marker-stale' : ''}`;
@@ -2940,9 +2961,7 @@ async function handleToggleClosedReports() {
 
     try {
         showOnlyClosedReports = !showOnlyClosedReports;
-        if (toggleClosedBtn) {
-            toggleClosedBtn.textContent = showOnlyClosedReports ? 'Mostra attive' : 'Mostra chiuse';
-        }
+        aggiornaRiepilogo();
         await loadReports(1, 25, showOnlyClosedReports, activeEmergency?.id);
     } catch (error) {
         console.error("Errore durante il cambio di vista dei report:", error);
@@ -3355,7 +3374,7 @@ function setupWebSocketListeners() {
                             document.getElementById('dyn-hazard-testo').textContent = updatedReport.environmental_hazard || '';
                         }
                         const elAddress = document.getElementById('dyn-address');
-                        if (elAddress) elAddress.textContent = updatedReport.location_address || 'Indirizzo N/D';
+                        if (elAddress) elAddress.textContent = luogoDi(updatedReport, 'Indirizzo N/D');
                         const elCoords = document.getElementById('dyn-coords');
                         if (elCoords) elCoords.textContent = updatedReport.latitude ? `${parseFloat(updatedReport.latitude).toFixed(5)}, ${parseFloat(updatedReport.longitude).toFixed(5)}` : 'Non presenti';
 
@@ -3561,6 +3580,7 @@ function setupWebSocketListeners() {
                 localStorage.removeItem('userRole');
                 localStorage.removeItem('userRuoli');
                 localStorage.removeItem('userPermessi');
+                localStorage.removeItem('componeSquadre');
                 localStorage.removeItem('username');   
                 const userId = getCurrentUserId();
                 if (userId) { 
@@ -3652,6 +3672,7 @@ document.addEventListener('ws:deleted_emergency_document', (event) => {
             const isVisible = emergencyDocsManagementDiv.style.display === 'flex';
             
             if (!isVisible) {
+                if (document.body.classList.contains('dettaglio-in-colonna') && currentlyDisplayedReportId) closeBottomPanel();
                 emergencyDocsManagementDiv.style.display = 'flex';
                 if (reportListContainer) reportListContainer.style.display = 'none';
 
@@ -3842,12 +3863,12 @@ async function apriMenuSquadra(squadra, ancora) {
         caricaDestinazioni(squadra, elenco);
     }
 
-    menu.appendChild(voceMenuSquadra(puoGestireSquadre() && !squadra.caposquadra && squadra.membri?.length
+    menu.appendChild(voceMenuSquadra(puoComporreSquadre() && !squadra.caposquadra && squadra.membri?.length
         ? `Membri (${squadra.membri.length}) e caposquadra` : `Membri (${squadra.membri?.length || 0})`, () => {
         chiudiMenuSquadra();
         openTeamMembersModal(squadra);
     }));
-    if (puoGestireSquadre()) {
+    if (puoComporreSquadre()) {
         menu.appendChild(voceMenuSquadra('Modifica la squadra', () => {
             window.location.href = `/admin/squadre.html?squadra=${squadra.id}&da=centro`;
         }));
@@ -3929,13 +3950,14 @@ function preparaScorciatoieSquadre() {
     nuova.href = '/admin/squadre.html?nuova=1&da=centro';
     nuova.className = 'scorciatoia-squadre';
     nuova.title = 'Crea una squadra';
-    nuova.innerHTML = '<i class="fas fa-plus"></i> Nuova';
+    nuova.innerHTML = '<i class="fas fa-plus"></i> Nuova<span class="solo-computer">squadra</span>';
     const tutte = document.createElement('a');
     tutte.href = '/admin/squadre.html';
     tutte.className = 'scorciatoia-squadre';
     tutte.title = 'Tutte le squadre';
     tutte.innerHTML = '<i class="fas fa-list"></i>';
-    gruppo.append(nuova, tutte);
+    if (puoComporreSquadre()) gruppo.append(nuova);
+    gruppo.append(tutte);
     pannello.appendChild(gruppo);
 }
 
@@ -3996,7 +4018,7 @@ function disegnaMembriSquadra(teamData) {
         teamMembersModalList.innerHTML = '<li>Nessun membro assegnato.</li>';
         return;
     }
-    const gestisce = puoGestireSquadre();
+    const gestisce = puoComporreSquadre();
     if (gestisce) {
         const nota = document.createElement('li');
         nota.className = 'nota-caposquadra';
@@ -4151,6 +4173,8 @@ function createOrUpdateReportRow(report, appendToEnd = false) {
     const motivoSenzaSquadra = MOTIVI_SENZA_SQUADRA[report.no_team_reason] || null;
     const attesaCritica = !terminale && !squadreAssegnate && !motivoSenzaSquadra && attesa.minuti >= MINUTI_ATTESA_CRITICA;
 
+    const daAssegnare = !squadreAssegnate && !motivoSenzaSquadra && !terminale;
+
     card.dataset.chiaveOrdine = chiaveOrdinamentoReport(report);
     card.dataset.aperta = report.created_at || '';
     card.dataset.situazione = situazioneSegnalazione(report);
@@ -4172,7 +4196,7 @@ function createOrUpdateReportRow(report, appendToEnd = false) {
             <span class="inbox-time${attesaCritica ? ' attesa-critica' : ''}" title="Aperta ${attesa.testo} fa">${attesa.testo}</span>
         </div>
         <div class="inbox-preview">
-            <i class="fas fa-map-marker-alt" style="font-size:0.7rem; opacity:0.7;"></i> ${escapeHTML(report.location_address || 'Posizione non indicata')}
+            <i class="fas fa-map-marker-alt" style="font-size:0.7rem; opacity:0.7;"></i> ${escapeHTML(luogoDi(report, 'Posizione non indicata'))}
         </div>
         ${htmlUltimaNota(ultimaNotaDi(report))}
         ${window.Funzioni?.etichette(report.incarichi) ? `<div class="inbox-funzioni">${window.Funzioni.etichette(report.incarichi)}</div>` : ''}
@@ -4183,9 +4207,9 @@ function createOrUpdateReportRow(report, appendToEnd = false) {
                 : (motivoSenzaSquadra
                     ? `<span class="squadra-tag squadra-non-richiesta" title="${escapeHTML(motivoSenzaSquadra.descrizione)}"><i class="fas fa-hand-paper" style="font-size:0.6rem;"></i> ${motivoSenzaSquadra.etichetta}</span>`
                     : (terminale ? '' : `<span class="squadra-tag squadra-mancante${attesaCritica ? ' attesa-critica' : ''}">DA ASSEGNARE</span>`))}
-            <span class="bollino piccolo ${tonoStato}">
+            ${daAssegnare && report.status === 'New' ? '' : `<span class="bollino piccolo ${tonoStato}">
                 ${escapeHTML(ETICHETTA_STATO[report.status] || report.status || 'N/D')}
-            </span>
+            </span>`}
             ${report.latitude === null ? '<i class="fas fa-exclamation-circle" style="color: var(--danger-text); font-size: 0.8rem;" title="Coordinate Mancanti"></i>' : ''}
         </div>
     `;
@@ -4542,7 +4566,7 @@ function aggiornaChiudiTutti() {
         tutti.type = 'button';
         tutti.className = 'avvisi-chiudi-tutti';
         tutti.addEventListener('click', () => {
-            contenitore.querySelectorAll('.avviso-novita').forEach(a => a.remove());
+            contenitore.querySelectorAll('.avviso-novita').forEach(a => { a.suChiusura?.(); a.remove(); });
             aggiornaChiudiTutti();
         });
         contenitore.prepend(tutti);
@@ -4550,11 +4574,12 @@ function aggiornaChiudiTutti() {
     tutti.textContent = `Chiudi tutti gli avvisi (${quanti})`;
 }
 
-function mostraAvviso({ titolo, testo, urgente, reportId }) {
+function mostraAvviso({ titolo, testo, urgente, reportId, azione, durata, chiudiCon, suChiusura }) {
     const contenitore = document.getElementById('contenitore-avvisi');
 
     const avviso = document.createElement('div');
-    avviso.className = 'avviso-novita' + (urgente ? ' avviso-urgente' : '');
+    avviso.className = 'avviso-novita' + (urgente ? ' avviso-urgente' : '') + (chiudiCon ? ' avviso-due-righe' : '');
+    avviso.suChiusura = suChiusura;
     if (reportId) avviso.dataset.reportId = String(Number(reportId));
     avviso.innerHTML = `
         <div class="avviso-testo">
@@ -4563,13 +4588,15 @@ function mostraAvviso({ titolo, testo, urgente, reportId }) {
         </div>
     `;
 
-    if (reportId) {
+    const suPulsante = azione || (reportId && { testo: 'Vai', fai: () => reportListBody?.querySelector(`.inbox-card[data-report-id="${reportId}"]`)?.click() });
+    if (suPulsante) {
         const vai = document.createElement('button');
         vai.type = 'button';
         vai.className = 'avviso-vai';
-        vai.textContent = 'Vai';
+        vai.textContent = suPulsante.testo;
         vai.addEventListener('click', () => {
-            reportListBody?.querySelector(`.inbox-card[data-report-id="${reportId}"]`)?.click();
+            suPulsante.fai();
+            suChiusura?.();
             avviso.remove();
             aggiornaChiudiTutti();
         });
@@ -4578,17 +4605,48 @@ function mostraAvviso({ titolo, testo, urgente, reportId }) {
 
     const chiudi = document.createElement('button');
     chiudi.type = 'button';
-    chiudi.className = 'avviso-chiudi';
-    chiudi.setAttribute('aria-label', 'Chiudi avviso');
-    chiudi.innerHTML = '&times;';
-    chiudi.addEventListener('click', () => { avviso.remove(); aggiornaChiudiTutti(); });
+    if (chiudiCon) {
+        chiudi.className = 'avviso-vai avviso-visto';
+        chiudi.textContent = chiudiCon;
+    } else {
+        chiudi.className = 'avviso-chiudi';
+        chiudi.setAttribute('aria-label', 'Chiudi avviso');
+        chiudi.innerHTML = '&times;';
+    }
+    chiudi.addEventListener('click', () => { suChiusura?.(); avviso.remove(); aggiornaChiudiTutti(); });
     avviso.appendChild(chiudi);
 
     contenitore.appendChild(avviso);
     aggiornaChiudiTutti();
+    if (durata) setTimeout(() => { avviso.remove(); aggiornaChiudiTutti(); }, durata);
 
     if (urgente) suonaAvvisoUrgente();
     notificaComputer({ titolo, testo, urgente, reportId });
+    return () => { avviso.remove(); aggiornaChiudiTutti(); };
+}
+
+const DURATA_ANNULLA_CHIUSURA_MS = 10000;
+function offriAnnullaChiusura(report, statoPrima) {
+    const numero = report.emergency_report_number ?? report.id;
+    mostraAvviso({
+        titolo: 'Segnalazione chiusa',
+        testo: `#${numero} ${report.title || ''}`,
+        durata: DURATA_ANNULLA_CHIUSURA_MS,
+        azione: {
+            testo: 'Annulla',
+            fai: async () => {
+                try {
+                    await fetchApi(`/api/reports/${report.id}`, {
+                        method: 'PUT',
+                        body: JSON.stringify({ status: statoPrima, stato_atteso: 'Closed', annulla_chiusura: true })
+                    });
+                    showTemporaryFeedback(`#${numero} di nuovo aperta`, 'success');
+                } catch (e) {
+                    showTemporaryFeedback(`Chiusura non annullata: ${e.message}`, 'error', 8000);
+                }
+            }
+        }
+    });
 }
 
 // Le notifiche del computer servono il permesso e una connessione sicura (https).
@@ -4616,9 +4674,10 @@ function notificaComputer({ titolo, testo, urgente, reportId }) {
 function preparaAvvisiComputer() {
     const pulsante = document.getElementById('avvisi-computer-btn');
     if (!pulsante || !('Notification' in window) || !window.isSecureContext) return;
-    const aggiorna = () => { pulsante.hidden = Notification.permission !== 'default'; };
+    const aggiorna = () => { pulsante.style.display = Notification.permission === 'default' ? '' : 'none'; };
     aggiorna();
-    pulsante.addEventListener('click', async () => {
+    pulsante.addEventListener('click', async (e) => {
+        e.preventDefault();
         try { await Notification.requestPermission(); } catch { /* il browser non lo chiede */ }
         aggiorna();
         if (Notification.permission === 'granted') {
@@ -4631,6 +4690,16 @@ function preparaAvvisiComputer() {
     });
 }
 preparaAvvisiComputer();
+
+// In testata c'è posto solo sul computer: sul telefono il pulsante resta accanto al titolo dell'elenco.
+const telefono = window.matchMedia('(max-width: 760px)');
+function collocaDocumenti() {
+    if (!toggleDocsPanelBtn) return;
+    if (telefono.matches) document.getElementById('titolo-colonna')?.after(toggleDocsPanelBtn);
+    else document.getElementById('rubrica-btn')?.after(toggleDocsPanelBtn);
+}
+telefono.addEventListener('change', collocaDocumenti);
+document.addEventListener('DOMContentLoaded', collocaDocumenti);
 
 function aggiornaBadgeSezioni() {
     if (!toggleDocsPanelBtn) return;
@@ -4645,13 +4714,12 @@ function aggiornaBadgeSezioni() {
     }
 
     const etichetta = documentiInVista
-        ? '<i class="fas fa-arrow-left"></i> Elenco'
-        : '<i class="fas fa-folder"></i> Documenti';
+        ? '<i class="fas fa-arrow-left"></i><span class="etichetta-testata"> Segnalazioni</span>'
+        : '<i class="fas fa-folder"></i><span class="etichetta-testata"> Documenti</span>';
     toggleDocsPanelBtn.title = documentiInVista ? 'Torna alle segnalazioni' : 'Documenti dell\'emergenza';
     const titolo = document.getElementById('titolo-colonna');
     if (titolo) titolo.textContent = documentiInVista ? 'Documenti' : 'Segnalazioni';
-    const mostraChiuse = document.getElementById('toggle-closed-reports-btn');
-    if (mostraChiuse) mostraChiuse.style.display = documentiInVista ? 'none' : '';
+    aggiornaRiepilogo();
     const badge = quanti > 0
         ? `<span class="badge-sezione">${quanti > 9 ? '9+' : quanti}</span>`
         : '';
@@ -4759,10 +4827,12 @@ function appendReportRows(reports) {
         if (noReportsMsg) noReportsMsg.remove();
     } else if (reportListBody.children.length === 0) {
         const interno = !ruoliUtente().includes('esterno');
-        const vuota = !activeEmergency
+        const vuota = showOnlyClosedReports && activeEmergency
+            ? paginaVuota('Nessuna segnalazione chiusa in questa emergenza.')
+            : !activeEmergency
             ? paginaVuota('Nessuna emergenza aperta: le segnalazioni compaiono qui quando se ne apre una.')
             : paginaVuota('Qui arrivano le segnalazioni dell\'emergenza, dalle telefonate e dal campo.',
-                interno && createNewReportBtn ? { etichetta: 'Nuova segnalazione', suClick: () => createNewReportBtn.click() } : null);
+                interno && createNewReportBtn ? { etichetta: 'Nuova Segnalazione', suClick: () => createNewReportBtn.click() } : null);
         vuota.classList.add('no-reports-msg');
         reportListBody.replaceChildren(vuota);
     }
@@ -4784,10 +4854,22 @@ function aggiornaRiepilogo() {
     if (!box || !reportListBody) return;
     if (showOnlyClosedReports) filtroRiepilogo = 'tutte';
     const schede = [...reportListBody.querySelectorAll('.inbox-card')];
-    box.hidden = showOnlyClosedReports || schede.length === 0;
+    box.hidden = !activeEmergency || emergencyDocsManagementDiv?.style.display === 'flex';
+    toggleClosedBtn?.classList.toggle('attiva', showOnlyClosedReports);
+    toggleClosedBtn?.setAttribute('aria-pressed', String(showOnlyClosedReports));
     const voce = VOCI_RIEPILOGO.find(v => v.id === filtroRiepilogo) || VOCI_RIEPILOGO[0];
     schede.forEach(c => { c.hidden = !voce.prova(c) || (filtroTipo !== '' && c.dataset.tipo !== filtroTipo); });
 
+    if (showOnlyClosedReports) {
+        const aperte = document.createElement('button');
+        aperte.type = 'button';
+        aperte.className = 'voce-riepilogo';
+        aperte.textContent = 'Aperte';
+        aperte.setAttribute('aria-pressed', 'false');
+        aperte.addEventListener('click', handleToggleClosedReports);
+        box.replaceChildren(aperte, toggleClosedBtn, sceltaFiltroTipo(schede));
+        return;
+    }
     box.replaceChildren(...VOCI_RIEPILOGO.flatMap(v => {
         const quante = schede.filter(v.prova).length;
         if (v.soloSePresenti && quante === 0 && filtroRiepilogo !== v.id) return [];
@@ -4806,7 +4888,7 @@ function aggiornaRiepilogo() {
             aggiornaRiepilogo();
         });
         return [b];
-    }), sceltaFiltroTipo(schede));
+    }), toggleClosedBtn, sceltaFiltroTipo(schede));
 }
 
 if (reportListBody) {

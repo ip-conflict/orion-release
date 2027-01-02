@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import { canaliDi, prioritaConsentita, puoParlareSu } from '../src/voceCanali.js';
 import { creaParola } from '../src/voceParola.js';
 import { campioniPacchetto, leggiOggOpus, oggInWav, scriviOggOpus } from '../src/voceOgg.js';
+import { pulisciTesto, secondiDiVoce, VOCE_MINIMA_S } from '../src/voceTrascrizioneFiltri.js';
 
 let falliti = 0;
 const verifica = (descr, ok, dettaglio = '') => {
@@ -87,6 +88,30 @@ console.log('\nPer la trascrizione');
     verifica('dal contenitore Ogg si ricava un WAV a 16 kHz, mono, 16 bit', wav.toString('ascii', 0, 4) === 'RIFF' && wav.toString('ascii', 8, 12) === 'WAVE'
         && wav.readUInt32LE(24) === 16000 && wav.readUInt16LE(22) === 1 && wav.readUInt16LE(34) === 16, wav.subarray(0, 44));
     verifica('600 ms a 16 kHz: 9600 campioni', wav.readUInt32LE(40) === 9600 * 2, wav.readUInt32LE(40));
+}
+
+console.log('\nSilenzio e frasi inventate');
+{
+    // WAV a 16 kHz: pezzi di [secondi, ampiezza], tono a 220 Hz come una voce, ampiezza 0 per il silenzio.
+    const wavDi = (...pezzi) => {
+        const campioni = pezzi.flatMap(([secondi, ampiezza]) => Array.from({ length: Math.round(secondi * 16000) },
+            (_, i) => Math.round(ampiezza * 32767 * Math.sin(2 * Math.PI * 220 * i / 16000))));
+        const dati = Buffer.alloc(campioni.length * 2);
+        campioni.forEach((v, i) => dati.writeInt16LE(v, i * 2));
+        return Buffer.concat([Buffer.alloc(44), dati]);
+    };
+    const silenzio = await oggInWav(scriviOggOpus(Array.from({ length: 20 }, () => Buffer.from([11 << 3]))));
+    verifica('un messaggio di solo silenzio non va a whisper', secondiDiVoce(silenzio) < VOCE_MINIMA_S, secondiDiVoce(silenzio));
+    verifica('nemmeno un fruscio basso', secondiDiVoce(wavDi([1, 0.005])) < VOCE_MINIMA_S);
+    verifica('nemmeno un colpo di un decimo di secondo', secondiDiVoce(wavDi([0.5, 0], [0.1, 0.3], [0.5, 0])) < VOCE_MINIMA_S);
+    verifica('un "sì" di un quarto di secondo nel silenzio sì', secondiDiVoce(wavDi([0.4, 0], [0.25, 0.1], [0.4, 0])) >= VOCE_MINIMA_S,
+        secondiDiVoce(wavDi([0.4, 0], [0.25, 0.1], [0.4, 0])));
+    verifica('anche detto piano', secondiDiVoce(wavDi([0.3, 0], [0.3, 0.03])) >= VOCE_MINIMA_S);
+    verifica('i titoli dei sottotitoli si tolgono', pulisciTesto('Sottotitoli creati dalla comunità Amara.org\n') === ''
+        && pulisciTesto(' Grazie per la visione!\n') === '' && pulisciTesto('Iscriviti al canale.') === '');
+    verifica('anche in coda a una frase vera, che resta', pulisciTesto(' Bravo arrivato sul posto. Sottotitoli a cura di QTSS\n') === 'Bravo arrivato sul posto.');
+    verifica('un grazie detto davvero resta, e le parentesi di whisper no', pulisciTesto('[BLANK_AUDIO]\n Grazie a tutti.\n') === 'Grazie a tutti.'
+        && pulisciTesto(' Sì.') === 'Sì.' && pulisciTesto(' Ricevuto.') === 'Ricevuto.');
 }
 
 console.log(falliti ? `\n${falliti} verifiche fallite.` : '\nTutto a posto.');

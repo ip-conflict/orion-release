@@ -11,7 +11,7 @@ p.on('dialog', d => d.accept());
 const suf = Date.now().toString().slice(-5);
 await api(admin, '/api/branding/settings', { method: 'PUT', body: { magazzino_enabled: 'true' } });
 const configPrima = (await api(admin, '/api/magazzino/config')).corpo;
-console.log('config:', (await api(admin, '/api/magazzino/config', { method: 'PUT', body: { ...configPrima, conferma_dpi: true } })).stato);
+console.log('config:', (await api(admin, '/api/magazzino/config', { method: 'PUT', body: { ...configPrima, modalita: 'avanzata', conferma_dpi: true } })).stato);
 const n = (await api(admin, '/api/users', { method: 'POST', body: { nome: 'Marta', cognome: `Magaz${suf}`, role: 'volontario' } })).corpo;
 const q = new URL(n.magicLink).searchParams; const pw = PASSWORD_PROVA;
 await api(admin, '/api/auth/reset-password', { method: 'POST', body: { token: q.get('token'), id: Number(q.get('id')), newPassword: pw } });

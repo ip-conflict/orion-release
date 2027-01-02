@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Archivio Emergenze - ORION</title>
+    <title>Archivio emergenze - ORION</title>
     <link rel="icon" href="/favicon.ico" type="image/x-icon">
     <link rel="stylesheet" href="/css/theme.css">
     <link rel="stylesheet" href="/css/componenti.css">
@@ -25,48 +25,43 @@
                 <li id="sidebar-settings"><a href="/admin/dashboard-admin.html"><i class="fas fa-cogs" style="width: 20px;"></i> Impostazioni</a></li>
                 <li id="sidebar-segreteria" style="display: none;"><a href="/admin-segreteria.html"><i class="fas fa-folder-open" style="width: 20px;"></i> Segreteria</a></li>
                 <li id="sidebar-magazzino" style="display: none;"><a href="/magazzino.html"><i class="fas fa-boxes-stacked" style="width: 20px;"></i> Magazzino</a></li>
-                <li id="sidebar-users"><a href="/admin/admin.html"><i class="fas fa-users" style="width: 20px;"></i> Gestione Utenti</a></li>
-                <li id="sidebar-teams"><a href="/admin/squadre.html"><i class="fas fa-truck-pickup" style="width: 20px;"></i> Gestione Squadre</a></li>
-                <li id="sidebar-archive"><a href="/admin/archive.html" class="active"><i class="fas fa-archive" style="width: 20px;"></i> Archivio Emergenze</a></li>
+                <li id="sidebar-users"><a href="/admin/admin.html"><i class="fas fa-users" style="width: 20px;"></i> Utenti</a></li>
+                <li id="sidebar-teams"><a href="/admin/squadre.html"><i class="fas fa-truck-pickup" style="width: 20px;"></i> Squadre</a></li>
+                <li id="sidebar-archive"><a href="/admin/archive.html" class="active"><i class="fas fa-archive" style="width: 20px;"></i> Archivio emergenze</a></li>
                 <li id="sidebar-sistema" style="display: none;"><a href="/admin/sistema.html"><i class="fas fa-shield-halved" style="width: 20px;"></i> Sistema</a></li>
             </ul>
         </nav>
 
         <main class="admin-content">
-            <header class="content-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+            <header class="content-header testata-con-azioni">
                 <div>
-                    <h1 style="margin: 0; font-size: 2rem;">Archivio Emergenze</h1>
+                    <h1>Archivio emergenze</h1>
                     <p style="margin: 5px 0 0 0; color: var(--text-muted);">Consulta lo storico delle emergenze chiuse e delle segnalazioni</p>
                 </div>
             </header>
 
             <section class="admin-panel" style="margin-bottom: 30px; background: var(--surface-color); padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px var(--shadow-color-light); border: 1px solid var(--border-color);">
-                <h2 style="margin-top: 0; font-size: 1.2rem; display: flex; align-items: center; gap: 10px;">
-                    Seleziona Emergenza
-                </h2>
                 <!-- Le simulazioni stanno a parte: non entrano fra le emergenze. -->
                 <div class="ar-filtro" role="group" aria-label="Cosa mostrare">
                     <button type="button" class="button-style button-small" data-filtro="emergenze" aria-pressed="true">Emergenze</button>
                     <button type="button" class="button-style button-small button-secondary" data-filtro="simulazioni" aria-pressed="false">Simulazioni</button>
                     <button type="button" class="button-style button-small button-secondary" data-filtro="tutte" aria-pressed="false">Tutte</button>
                 </div>
-                <div class="ar-scelta">
-                    <select id="closed-emergency-select" aria-label="Emergenza archiviata da aprire">
-                        <option value="">-- Seleziona un'emergenza archiviata --</option>
-                    </select>
-                    <!-- Il resoconto: stampato (con la situazione finale, per la
-                         relazione) o come file di testo da allegare. -->
-                    <div class="ar-azioni" id="ar-azioni" hidden>
-                        <a id="print-resoconto-link" class="button-style button-small" href="#" target="_blank" rel="noopener"><i class="fas fa-print"></i> Stampa resoconto</a>
-                        <a id="print-tutto-link" class="button-style button-small button-secondary" href="#" target="_blank" rel="noopener" title="Il resoconto e poi ogni segnalazione per intero, con diario e foto"><i class="fas fa-print"></i> Stampa tutto</a>
-                        <a id="download-resoconto-link" class="button-style button-small button-secondary" href="#"><i class="fas fa-download"></i> Scarica .txt</a>
-                        <a id="esporta-csv-link" class="button-style button-small button-secondary" href="#" title="Le segnalazioni in un foglio di calcolo (Excel, LibreOffice)"><i class="fas fa-file-csv"></i> Foglio di calcolo</a>
-                        <a id="esporta-geojson-link" class="button-style button-small button-secondary" href="#" title="Segnalazioni, strade chiuse e zone in GeoJSON, per QGIS e i sistemi cartografici"><i class="fas fa-map"></i> Mappa (GeoJSON)</a>
-                        <a id="copione-link" class="button-style button-small button-secondary" href="#" hidden><i class="fas fa-clapperboard"></i> Copione e valutazione</a>
-                        <button type="button" id="delete-selected-emergency-btn" class="button-style button-small btn-pericolo">Elimina per sempre</button>
-                    </div>
-                </div>
+                <input type="search" id="cerca-chiuse" class="ar-cerca" placeholder="Cerca per codice o nome" aria-label="Cerca fra le emergenze archiviate" hidden>
+                <ul id="elenco-chiuse" class="ar-elenco"><li class="ar-vuoto">Caricamento...</li></ul>
+            </section>
+
+            <section id="ar-scheda" class="ar-scheda" hidden>
+                <h2 id="ar-titolo"></h2>
                 <p id="emergency-details-display" class="ar-dettagli"></p>
+                <div class="ar-azioni" id="ar-azioni">
+                    <a id="print-resoconto-link" class="button-style button-small" href="#" target="_blank" rel="noopener"><i class="fas fa-print"></i> Stampa resoconto</a>
+                    <a id="print-tutto-link" class="button-style button-small button-secondary" href="#" target="_blank" rel="noopener" title="Il resoconto e poi ogni segnalazione per intero, con diario e foto"><i class="fas fa-print"></i> Stampa tutto</a>
+                    <a id="download-resoconto-link" class="button-style button-small button-secondary" href="#"><i class="fas fa-download"></i> Scarica .txt</a>
+                    <a id="esporta-csv-link" class="button-style button-small button-secondary" href="#" title="Le segnalazioni in un foglio di calcolo (Excel, LibreOffice)"><i class="fas fa-file-csv"></i> Foglio di calcolo</a>
+                    <a id="esporta-geojson-link" class="button-style button-small button-secondary" href="#" title="Segnalazioni, strade chiuse e zone in GeoJSON, per QGIS e i sistemi cartografici"><i class="fas fa-map"></i> Mappa (GeoJSON)</a>
+                    <a id="copione-link" class="button-style button-small button-secondary" href="#" hidden><i class="fas fa-clapperboard"></i> Copione e valutazione</a>
+                </div>
             </section>
 
             <section id="archived-drone-section" class="ar-drone" hidden style="margin-bottom: 30px; background: var(--surface-color); padding: 25px; border-radius: 12px; border: 1px solid var(--border-color);">
@@ -112,6 +107,11 @@
                     </table>
                 </div> 
             </section> 
+
+            <section id="ar-elimina" class="ar-elimina" hidden>
+                <p>Eliminando l'emergenza si cancellano segnalazioni, diari, immagini, audio e documenti. Non si recuperano.</p>
+                <button type="button" id="delete-selected-emergency-btn" class="button-style btn-pericolo">Elimina per sempre</button>
+            </section>
         </main> 
     </div>
 

@@ -31,7 +31,7 @@ quandoPronto(() => {
         const quanti = () => parseInt(campo.value, 10) || 3;
         const scrivi = () => {
             document.getElementById('drone-porte').textContent = stato.configurato
-                ? `Porte da aprire in ingresso verso questo server, le stesse per tutti i droni: ${stato.porte.rtmp}/TCP (RTMP, dal drone)${stato.porte.srt ? `, ${stato.porte.srt}/UDP (SRT, dagli encoder)` : ''} e ${stato.porte.webrtc}/UDP (WebRTC, verso la sala). Banda in ingresso da prevedere: circa ${quanti() * 4} Mbit/s con ${quanti()} droni in onda; oltre il massimo il drone in più viene respinto e la sala lo vede nel pannello.`
+                ? `Porte da aprire in ingresso verso questo server, le stesse per tutti i droni: ${stato.porte.rtmp}/TCP (RTMP, dal drone)${stato.porte.srt ? `, ${stato.porte.srt}/UDP (SRT, dagli encoder)` : ''} e ${stato.porte.webrtc}/UDP (WebRTC, verso la sala). Banda in ingresso da prevedere: fino a ${quanti() * 14} Mbit/s con ${quanti()} droni in onda. Su un server in cloud (AWS e simili) le porte si aprono anche nelle regole di rete del fornitore, per esempio il Security Group. Oltre il massimo il drone in più viene respinto e la sala lo vede nel pannello.`
                 : 'Le porte le assegna attiva-drone.sh quando si installa MediaMTX su questo server.';
         };
         campo.addEventListener('input', scrivi);
@@ -91,7 +91,7 @@ quandoPronto(() => {
         const pulsante = e.currentTarget;
         const campo = document.getElementById('drone-installa-password');
         if (!campo.value) { notifica('Serve la tua password per confermare.', 'errore'); campo.focus(); return; }
-        if (!confirm('ORION si riavvia per qualche secondo e il firewall del server apre le due porte del drone. Procedo?')) return;
+        if (!confirm('ORION si riavvia per qualche secondo e il firewall del server apre le tre porte del drone. Procedo?')) return;
         pulsante.disabled = true;
         try {
             const r = await fetchApi('/api/sistema/drone/installa', { method: 'POST', body: JSON.stringify({ password: campo.value }) });
@@ -206,7 +206,7 @@ quandoPronto(() => {
                 if (cardRegionalEntityNameInput) cardRegionalEntityNameInput.value = settings.card_regional_entity_name || '';
                 await caricaAllerta(settings);
 
-                document.title = `Pannello Amministrazione - ${settings.association_name || 'ORION'}`;
+                document.title = `Impostazioni - ${settings.association_name || 'ORION'}`;
 
                 if (haRuolo('admin')) {
                     const sidebarSettings = document.getElementById('sidebar-settings');
@@ -257,6 +257,8 @@ quandoPronto(() => {
                     if (enablePercorsiBtn) enablePercorsiBtn.checked = String(settings.percorsi_enabled) === 'true';
                     const enableGuidaBtn = document.getElementById('enable-guida');
                     if (enableGuidaBtn) enableGuidaBtn.checked = String(settings.guida_enabled) === 'true';
+                    const enableCorsiBtn = document.getElementById('enable-corsi');
+                    if (enableCorsiBtn) enableCorsiBtn.checked = String(settings.corsi_enabled) === 'true';
                     fetchApi('/api/drone/stato').then(d => {
                         mostraPorteDrone(d);
                         if (!d?.configurato) preparaInstallazioneDrone();
@@ -425,6 +427,7 @@ quandoPronto(() => {
             drone_enabled: spunta('enable-drone'),
             percorsi_enabled: spunta('enable-percorsi'),
             guida_enabled: spunta('enable-guida'),
+            corsi_enabled: spunta('enable-corsi'),
             ...(maxDroneCaricato() ? { drone_max_dirette: testo(document.getElementById('drone-max-dirette')) } : {}),
             voce_canali_squadra: document.getElementById('voce-canali-squadra')?.value || 'true',
             voce_tasto: document.getElementById('voce-tasto')?.value || 'F9',
@@ -476,7 +479,7 @@ quandoPronto(() => {
         'enable-segreteria': ['segreteria_config', 'Segreteria'], 'enable-magazzino': ['magazzino_enabled', 'Magazzino'],
         'enable-funzioni': ['funzioni_enabled', 'Funzioni di supporto'], 'enable-attivita': ['attivita_enabled', 'Attività e calendario'],
         'enable-voce': ['voce_enabled', 'Orion Voice'], 'enable-voce-canali': ['voce_canali_enabled', 'Canali permanenti'], 'enable-drone': ['drone_enabled', 'Drone'], 'enable-percorsi': ['percorsi_enabled', 'Percorsi sicuri'],
-        'enable-guida': ['guida_enabled', 'Orion Maps'], 'badge-qr-enabled': ['badge_qr_enabled', 'QR dei volontari'],
+        'enable-guida': ['guida_enabled', 'Orion Maps'], 'enable-corsi': ['corsi_enabled', "Corsi d'acqua"], 'badge-qr-enabled': ['badge_qr_enabled', 'QR dei volontari'],
         'app-android-enabled': ['app_android_enabled', 'App Android']
     };
     function esitoModulo(interruttore) {
@@ -525,6 +528,7 @@ quandoPronto(() => {
         event.preventDefault();
         const mappa = controllaMappa();
         if (!mappa) {
+            portaAlCampo(mapZoomInput);
             settingsFeedback.textContent = 'Correggi i valori della mappa segnati in rosso.';
             settingsFeedback.classList.add('errore');
             return;
@@ -541,7 +545,7 @@ quandoPronto(() => {
                 smtpPassInput.value = '';
                 smtpPassInput.placeholder = 'Salvata: lascia vuoto per non cambiarla';
             }
-            if ('association_name' in daSalvare) document.title = `Pannello Amministrazione - ${daSalvare.association_name || 'ORION'}`;
+            if ('association_name' in daSalvare) document.title = `Impostazioni - ${daSalvare.association_name || 'ORION'}`;
             aggiornaBarra();
             notifica('Impostazioni salvate.', 'successo');
         } catch (error) {
@@ -558,22 +562,45 @@ quandoPronto(() => {
         copia = valoriPagina();
         aggiornaBarra();
     });
-    settingsForm?.addEventListener('input', (e) => { if (!MODULI[e.target.id]) aggiornaBarra(); });
-    settingsForm?.addEventListener('change', (e) => { if (!MODULI[e.target.id]) aggiornaBarra(); });
+    // Il massimo dei droni sta nelle sperimentali, fuori dal form: i suoi eventi al form non arrivano.
+    for (const contenitore of [settingsForm, document.getElementById('sez-sperimentali')]) {
+        contenitore?.addEventListener('input', (e) => { if (!MODULI[e.target.id]) aggiornaBarra(); });
+        contenitore?.addEventListener('change', (e) => { if (!MODULI[e.target.id]) aggiornaBarra(); });
+    }
 
     const indice = document.querySelectorAll('.impostazioni-indice a');
-    const osservatore = new IntersectionObserver((voci) => {
-        for (const v of voci) {
-            if (!v.isIntersecting) continue;
-            indice.forEach(a => a.classList.toggle('in-vista', a.getAttribute('href') === `#${v.target.id}`));
-            const tendina = document.getElementById('impostazioni-vai');
-            if (tendina) tendina.value = v.target.id;
+    const tendina = document.getElementById('impostazioni-vai');
+    const sezioni = [...document.querySelectorAll('.sezione-impostazioni, .sezione-esterna')];
+    function mostraSezione(scelta) {
+        sezioni.forEach(s => { s.hidden = s !== scelta; });
+        indice.forEach(a => {
+            const sua = a.getAttribute('href') === `#${scelta.id}`;
+            a.classList.toggle('in-vista', sua);
+            if (sua) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+        });
+        if (tendina) tendina.value = scelta.id;
+    }
+    function mostraDaIndirizzo() {
+        const punto = document.getElementById(window.location.hash.slice(1));
+        const sezione = sezioni.find(s => s.contains(punto)) || sezioni[0];
+        mostraSezione(sezione);
+        if (punto && punto !== sezione) punto.scrollIntoView();
+        else window.scrollTo(0, 0);
+    }
+    window.addEventListener('hashchange', mostraDaIndirizzo);
+    tendina?.addEventListener('change', () => { window.location.hash = tendina.value; });
+    mostraDaIndirizzo();
+
+    function portaAlCampo(campo) {
+        const sezione = sezioni.find(s => s.contains(campo));
+        if (sezione?.hidden) {
+            mostraSezione(sezione);
+            history.replaceState(null, '', `#${sezione.id}`);
         }
-    }, { rootMargin: '-15% 0px -70% 0px' });
-    document.querySelectorAll('.sezione-impostazioni, .sezione-esterna').forEach(s => osservatore.observe(s));
-    document.getElementById('impostazioni-vai')?.addEventListener('change', (e) => {
-        document.getElementById(e.target.value)?.scrollIntoView({ behavior: 'smooth' });
-    });
+        for (let d = campo.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    }
+    // Un campo sbagliato in una sezione nascosta bloccherebbe il salvataggio senza dire niente: il browser non può indicarlo.
+    document.addEventListener('invalid', (e) => portaAlCampo(e.target), true);
 
     async function handleLogoUpload() {
         if (!logoInput.files || logoInput.files.length === 0) return;

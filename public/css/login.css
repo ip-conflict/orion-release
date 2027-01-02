@@ -6,7 +6,7 @@ body {
     background-color: var(--secondary-bg-color, #f0f0f0); 
     padding: 1rem; 
     box-sizing: border-box;
-    font-family: sans-serif; /* Assicurati sia lo stesso delle altre pagine */
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
 
 .login-container {

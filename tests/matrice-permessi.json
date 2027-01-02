@@ -469,13 +469,13 @@
       "nota": "nome radio non valido: chi può riceve 400, senza creare niente",
       "attese": {
         "anonimo": "negato",
-        "volontario": "400",
-        "volontario_squadra": "400",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
         "coc": "400",
-        "funzione": "400",
+        "funzione": "negato",
         "coordinatore": "400",
-        "segreteria": "400",
-        "magazziniere": "400",
+        "segreteria": "negato",
+        "magazziniere": "negato",
         "esterno": "negato",
         "amministratore": "400"
       }
@@ -494,13 +494,13 @@
       },
       "attese": {
         "anonimo": "negato",
-        "volontario": "ok",
-        "volontario_squadra": "ok",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
         "coc": "ok",
-        "funzione": "ok",
+        "funzione": "negato",
         "coordinatore": "ok",
-        "segreteria": "ok",
-        "magazziniere": "ok",
+        "segreteria": "negato",
+        "magazziniere": "negato",
         "esterno": "negato",
         "amministratore": "ok"
       }
@@ -513,13 +513,13 @@
       },
       "attese": {
         "anonimo": "negato",
-        "volontario": "ok",
-        "volontario_squadra": "ok",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
         "coc": "ok",
-        "funzione": "ok",
+        "funzione": "negato",
         "coordinatore": "ok",
-        "segreteria": "ok",
-        "magazziniere": "ok",
+        "segreteria": "negato",
+        "magazziniere": "negato",
         "esterno": "negato",
         "amministratore": "ok"
       }
@@ -530,13 +530,13 @@
       "nota": "squadra inesistente: chi può riceve 404",
       "attese": {
         "anonimo": "negato",
-        "volontario": "404",
-        "volontario_squadra": "404",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
         "coc": "404",
-        "funzione": "404",
+        "funzione": "negato",
         "coordinatore": "404",
-        "segreteria": "404",
-        "magazziniere": "404",
+        "segreteria": "negato",
+        "magazziniere": "negato",
         "esterno": "negato",
         "amministratore": "404"
       }
@@ -694,6 +694,24 @@
         "magazziniere": "400",
         "esterno": "negato",
         "amministratore": "400"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/api/chiamate/basta",
+      "corpo": {},
+      "nota": "nessuna chiamata aperta",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "409",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "409"
       }
     },
     {
@@ -1233,6 +1251,106 @@
     },
     {
       "metodo": "GET",
+      "percorso": "/api/corsi-acqua",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "ok",
+        "volontario_squadra": "ok",
+        "coc": "ok",
+        "funzione": "ok",
+        "coordinatore": "ok",
+        "segreteria": "ok",
+        "magazziniere": "ok",
+        "esterno": "ok",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/corsi-acqua/stazioni/1/misure",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "ok",
+        "volontario_squadra": "ok",
+        "coc": "ok",
+        "funzione": "ok",
+        "coordinatore": "ok",
+        "segreteria": "ok",
+        "magazziniere": "ok",
+        "esterno": "ok",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/corsi-acqua/impostazioni",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "negato",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/corsi-acqua/storico.csv",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "negato",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "PUT",
+      "percorso": "/api/corsi-acqua/stazioni",
+      "corpo": {
+        "stazioni": [],
+        "soglie_origine": ""
+      },
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "negato",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "POST",
+      "percorso": "/api/corsi-acqua/controlla",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "negato",
+        "volontario_squadra": "negato",
+        "coc": "negato",
+        "funzione": "negato",
+        "coordinatore": "negato",
+        "segreteria": "negato",
+        "magazziniere": "negato",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
       "percorso": "/api/notifiche",
       "attese": {
         "anonimo": "negato",
@@ -1458,6 +1576,22 @@
     {
       "metodo": "GET",
       "percorso": "/api/magazzino/beni",
+      "attese": {
+        "anonimo": "negato",
+        "volontario": "ok",
+        "volontario_squadra": "ok",
+        "coc": "ok",
+        "funzione": "ok",
+        "coordinatore": "ok",
+        "segreteria": "ok",
+        "magazziniere": "ok",
+        "esterno": "negato",
+        "amministratore": "ok"
+      }
+    },
+    {
+      "metodo": "GET",
+      "percorso": "/api/magazzino/sotto-scorta",
       "attese": {
         "anonimo": "negato",
         "volontario": "ok",

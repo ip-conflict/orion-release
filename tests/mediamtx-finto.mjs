@@ -2,12 +2,14 @@
 // domanda di autorizzazione a ORION che MediaMTX fa a ogni pilota e a ogni spettatore.
 //   import { avviaMediaMtxFinto } from './mediamtx-finto.mjs'   (porta 3096, come in batteria.mjs)
 
+import { randomUUID } from 'crypto';
 import http from 'http';
 
 export function avviaMediaMtxFinto({ porta = 3096, orion, segreto }) {
     const dirette = new Map();
     const richieste = [];
     const sessioni = new Set();
+    const sessioniHls = new Set();
 
     // Come MediaMTX: chiede a ORION prima di accettare chi trasmette o chi guarda, dallo stesso ciclo che serve l'API
     // dei percorsi: finché ORION non risponde, l'elenco delle dirette aspetta.
@@ -40,7 +42,7 @@ export function avviaMediaMtxFinto({ porta = 3096, orion, segreto }) {
         // Ogni protocollo ha il suo elenco di connessioni, come in MediaMTX: chi trasmette in SRT non sta fra quelle RTMP.
         const elenco = /^\/v3\/(rtmp|srt)conns\/list$/.exec(url.pathname);
         if (req.method === 'GET' && elenco) {
-            const items = [...dirette.entries()].map(([path, d], i) => ({ id: `conn-${i}-${path.length}`, path, state: 'publish', protocollo: d.protocollo }))
+            const items = [...dirette.entries()].map(([path, d], i) => ({ id: `conn-${i}-${path.length}`, path, state: 'publish', bytesReceived: d.byte, protocollo: d.protocollo }))
                 .filter(c => (c.protocollo || 'rtmp') === elenco[1]).map(({ protocollo, ...c }) => c);
             return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ itemCount: items.length, items }));
         }
@@ -68,6 +70,14 @@ export function avviaMediaMtxFinto({ porta = 3096, orion, segreto }) {
             const stato = await autorizza({ action: 'read', path: hls[1], protocol: 'hls', user: utente || '', password: password || '', ip: '172.20.0.3' });
             if (stato !== 200) return res.writeHead(401).end();
             if (!dirette.has(hls[1])) return res.writeHead(404).end();
+            // Dalla 1.18 MediaMTX dà una sessione nell'indirizzo della playlist, e senza quella risponde 401 a tutto il resto.
+            if (hls[2] === 'index.m3u8') {
+                const s = randomUUID();
+                sessioniHls.add(s);
+                return res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' })
+                    .end(`#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,CODECS="avc1.42c01f"\nprova_stream.m3u8?session=${s}\n`);
+            }
+            if (!sessioniHls.has(url.searchParams.get('session'))) return res.writeHead(401).end();
             if (hls[2].endsWith('.m3u8')) {
                 return res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' })
                     .end('#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:1\n#EXT-X-MAP:URI="prova_init.mp4"\n#EXTINF:1.0,\nprova_seg1.mp4\n');

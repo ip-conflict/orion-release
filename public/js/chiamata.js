@@ -41,7 +41,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             scheda.appendChild(el('p', 'stato', "La chiamata è chiusa: l'emergenza o l'attività è finita."));
             return;
         }
-        scheda.appendChild(el('p', 'stato', statoLeggibile(c)));
+        const nonServe = c.basta && !['in_arrivo', 'arrivato', 'congedato'].includes(c.stato);
+        scheda.classList.toggle('chiusa', nonServe);
+        scheda.appendChild(el('p', 'stato', nonServe ? 'Siamo abbastanza: non serve partire. Grazie lo stesso.' : statoLeggibile(c)));
+        if (nonServe) return;
         if (!c.chiamato) return;
         const risposte = el('div', 'risposte');
         const bottone = (testo, classe, azione) => {
